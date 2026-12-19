@@ -9,7 +9,9 @@ from django.db.models import Exists, OuterRef, Q
 from django.db.models.lookups import IsNull
 
 from django_organizationatlas.category_names import (
-    category_name, category_name_expression, data_type_name,
+    category_name,
+    category_name_expression,
+    data_type_name,
 )
 from django_organizationatlas.country_codes import GLOBAL_COUNTRY_CODE
 from django_organizationatlas.managers.reference import FEATURE_CATEGORY
@@ -31,9 +33,9 @@ from .reference_csv import (
 )
 
 DEFAULT_DUMP_FILENAME = "dump.csv"
-REFERENCE_FIXTURE_SUFFIX = '_ref.csv'
-CATEGORY_FIXTURE_SUFFIX = '_cat.csv'
-DEFAULT_FIXTURE = 'organizationatlas_ref.csv'
+REFERENCE_FIXTURE_SUFFIX = "_ref.csv"
+CATEGORY_FIXTURE_SUFFIX = "_cat.csv"
+DEFAULT_FIXTURE = "organizationatlas_ref.csv"
 
 
 def default_fixture_path() -> Path:
@@ -114,23 +116,15 @@ def get_dump_path(path):
 
 def _reconcile_data_values(category_names):
     references = OrganizationAtlasReference.objects.filter(
-        category__name__in=category_names, default_value="",
+        category__name__in=category_names,
+        default_value="",
     ).select_related("category")
-    displays = {
-        (ref.category.name, ref.category.country_code, ref.code): ref.display_code
-        for ref in references
-    }
+    displays = {(ref.category.name, ref.category.country_code, ref.code): ref.display_code for ref in references}
     dynamic_reference = OrganizationAtlasReference.objects.filter(
         to_organizationatlasdata=OuterRef("pk"),
     ).filter(
-        (
-            Q(IsNull(OuterRef('data_type__category_id'), False))
-            & ~Q(category_id=OuterRef('data_type__category_id'))
-        )
-        | (
-            Q(IsNull(OuterRef('data_type__category_id'), True))
-            & ~Q(category__name=OuterRef("reference_category_name"))
-        )
+        (Q(IsNull(OuterRef("data_type__category_id"), False)) & ~Q(category_id=OuterRef("data_type__category_id")))
+        | (Q(IsNull(OuterRef("data_type__category_id"), True)) & ~Q(category__name=OuterRef("reference_category_name")))
         | Q(default_value__gt=""),
     )
     data = (
@@ -138,24 +132,26 @@ def _reconcile_data_values(category_names):
             Q(data_type__category__name__in=category_names)
             | Q(
                 data_type__category__isnull=True,
-                data_type__data_type__in=[
-                    data_type_name(name) for name in category_names
-                ],
+                data_type__data_type__in=[data_type_name(name) for name in category_names],
             ),
             data_type__value_type="str",
         )
         .annotate(
             reference_category_name=category_name_expression(
-                'data_type__data_type',
+                "data_type__data_type",
             ),
             has_dynamic_reference=Exists(dynamic_reference),
         )
         .filter(has_dynamic_reference=False)
         .select_related("data_type__category", "organization")
         .only(
-            'pk', 'value', 'country_code',
-            'data_type__data_type', 'data_type__category__name',
-            'data_type__category__country_code', 'organization__country_code',
+            "pk",
+            "value",
+            "country_code",
+            "data_type__data_type",
+            "data_type__category__name",
+            "data_type__category__country_code",
+            "organization__country_code",
         )
     )
     for row in data.iterator():
@@ -196,12 +192,10 @@ def import_reference_rows(rows):
         }
         code = normalize_reference_code(row["code"])
         existing = OrganizationAtlasReference.objects.filter(
-            category=category, code=code,
+            category=category,
+            code=code,
         ).first()
-        defaults["display_code"] = (
-            row.get("display_code")
-            or (existing.display_code if existing else row["code"])
-        )
+        defaults["display_code"] = row.get("display_code") or (existing.display_code if existing else row["code"])
         if "characteristics" in row:
             defaults["characteristics"] = row["characteristics"]
         if "priority" in row:
@@ -211,9 +205,7 @@ def import_reference_rows(rows):
         if "source_category" in row:
             source_name = row["source_category"]
             defaults["source_category"] = (
-                OrganizationAtlasReferenceCategory.for_name(source_name, country)
-                if source_name
-                else None
+                OrganizationAtlasReferenceCategory.for_name(source_name, country) if source_name else None
             )
         try:
             _, created = OrganizationAtlasReference.objects.update_or_create(
@@ -222,9 +214,7 @@ def import_reference_rows(rows):
                 defaults=defaults,
             )
         except ValidationError as error:
-            raise CommandError(
-                f"Invalid reference {row['category']}/{row['code']}: {error}"
-            ) from error
+            raise CommandError(f"Invalid reference {row['category']}/{row['code']}: {error}") from error
 
         if created:
             created_count += 1
@@ -277,11 +267,10 @@ def load_configured_features(features=None):
         defaults = {"source": "settings", "country_code": country_code}
         code = normalize_reference_code(feature["code"])
         existing = OrganizationAtlasReference.objects.filter(
-            category=category, code=code,
+            category=category,
+            code=code,
         ).first()
-        defaults["display_code"] = (
-            existing.display_code if existing else feature["code"]
-        )
+        defaults["display_code"] = existing.display_code if existing else feature["code"]
         if "description" in feature:
             defaults["description"] = feature["description"]
         try:
@@ -291,9 +280,7 @@ def load_configured_features(features=None):
                 defaults=defaults,
             )
         except ValidationError as error:
-            raise CommandError(
-                f"Invalid feature {feature['code']!r}: {error}"
-            ) from error
+            raise CommandError(f"Invalid feature {feature['code']!r}: {error}") from error
         if created:
             created_count += 1
         else:
@@ -309,24 +296,22 @@ def import_category_rows(rows):
     updated_count = 0
     for row in rows:
         defaults = {}
-        if row['description']:
-            defaults['description'] = row['description']
-        if 'unique' in row:
-            defaults['unique'] = row['unique']
+        if row["description"]:
+            defaults["description"] = row["description"]
+        if "unique" in row:
+            defaults["unique"] = row["unique"]
         try:
             _, created = OrganizationAtlasReferenceCategory.objects.update_or_create(
                 name=category_name(row["name"]),
                 country_code=row["country_code"] or GLOBAL_COUNTRY_CODE,
                 defaults=defaults,
                 create_defaults={
-                    'unique': category_default_unique(category_name(row['name'])),
+                    "unique": category_default_unique(category_name(row["name"])),
                     **defaults,
                 },
             )
         except ValidationError as error:
-            raise CommandError(
-                f"Invalid category {row['name']!r}: {error}"
-            ) from error
+            raise CommandError(f"Invalid category {row['name']!r}: {error}") from error
         if created:
             created_count += 1
         else:
@@ -339,7 +324,7 @@ def import_csv_file(path):
     if path.resolve().is_relative_to(fixtures_root().resolve()):
         suffix = _library_fixture_suffix(path)
         if suffix is None:
-            raise CommandError('Unknown fixture type')
+            raise CommandError("Unknown fixture type")
         return import_library_fixture(path, suffix)
     if is_category_csv(path):
         return import_category_rows(read_category_csv(path))
@@ -349,12 +334,12 @@ def import_csv_file(path):
 def import_library_fixture(path, suffix):
     """Import a library fixture according to its expected suffix."""
     if not path.name.endswith(suffix):
-        raise CommandError('Unknown fixture')
+        raise CommandError("Unknown fixture")
     if suffix == CATEGORY_FIXTURE_SUFFIX:
         return import_category_rows(read_category_csv(path))
     if suffix == REFERENCE_FIXTURE_SUFFIX:
         return import_reference_rows(read_csv(path))
-    raise CommandError('Unknown fixture type')
+    raise CommandError("Unknown fixture type")
 
 
 def _library_fixture_suffix(path):
@@ -378,11 +363,7 @@ def import_reference_from_path(path):
         if csv_path.resolve().is_relative_to(fixtures_root().resolve()):
             if importing_tree and _library_fixture_suffix(csv_path) is None:
                 continue
-        elif (
-            importing_tree
-            and not is_category_csv(csv_path)
-            and not has_reference_columns(csv_path)
-        ):
+        elif importing_tree and not is_category_csv(csv_path) and not has_reference_columns(csv_path):
             continue
         created_count, updated_count = import_csv_file(csv_path)
         total_created += created_count
@@ -407,7 +388,7 @@ def export_reference_to_path(path):
         writer = csv.DictWriter(
             csv_file,
             fieldnames=(*REFERENCE_COLUMNS, "display_code", "default_value"),
-            delimiter=";",
+            delimiter=",",
         )
         writer.writeheader()
 

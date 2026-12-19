@@ -26,10 +26,7 @@ class Command(BaseCommand):
             const="",
             default=None,
             dest="import_path",
-            help=(
-                "CSV file or directory to import. "
-                "Defaults to the CSV files under fixtures/"
-            ),
+            help=("CSV file or directory to import. Defaults to the CSV files under fixtures/"),
         )
 
     def handle(self, **options):
@@ -45,15 +42,11 @@ class Command(BaseCommand):
         if export is not None:
             path = export or Path.cwd() / "reference" / "export"
             dump_path, exported_count = export_reference_to_path(path)
-            self.stdout.write(
-                self.style.SUCCESS(f"Exported {exported_count} reference row(s) to {dump_path}")
-            )
+            self.stdout.write(self.style.SUCCESS(f"Exported {exported_count} reference row(s) to {dump_path}"))
             return
 
         path = import_path or fixtures_root()
         created_count, updated_count, file_count = import_reference_from_path(path)
         self.stdout.write(
-            self.style.SUCCESS(
-                f"Imported {file_count} file(s): {created_count} created, {updated_count} updated"
-            )
+            self.style.SUCCESS(f"Imported {file_count} file(s): {created_count} created, {updated_count} updated")
         )

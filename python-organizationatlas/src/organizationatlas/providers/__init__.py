@@ -7,7 +7,9 @@ from typing import Any
 from providerkit import ProviderBase
 
 from .. import (
+    ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS,
     ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+    ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS,
     ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS,
     ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS,
     ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
@@ -40,7 +42,7 @@ class OrganizationAtlasProvider(ProviderBase):
         "get_organization_documents": {
             "label": "Get organization documents",
             "description": "Get organization documents",
-            "format": "str",
+            "format": "list",
             "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
         },
         "get_organization_events": {
@@ -73,6 +75,36 @@ class OrganizationAtlasProvider(ProviderBase):
             "format": "list",
             "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_HISTORY_FIELDS,
         },
+        "get_regulated_financial_publications": {
+            "label": "Regulated financial publications",
+            "description": "Get regulated financial publications for an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+        },
+        "get_legal_publications": {
+            "label": "Legal publications",
+            "description": "Get legal publications for an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS,
+        },
+        "get_legal_documents": {
+            "label": "Legal documents",
+            "description": "Get legal documents for an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+        },
+        "get_accounting_documents": {
+            "label": "Accounting documents",
+            "description": "Get accounting documents for an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+        },
+        "get_administrative_data": {
+            "label": "Administrative and legal data",
+            "description": "Get administrative and legal data for an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS,
+        },
     }
 
     @property
@@ -88,22 +120,24 @@ class OrganizationAtlasProvider(ProviderBase):
     def get_normalize_data_source(self, data: dict[str, Any]) -> str:
         return json.dumps(data, ensure_ascii=False, default=str)
 
-    def get_insert_normalized_organizationatlas_id(self, data: Any, normalized: dict[str, Any], _config: dict[str, Any]) -> str | None:
+    def get_insert_normalized_organizationatlas_id(
+        self, data: Any, normalized: dict[str, Any], _config: dict[str, Any]
+    ) -> str | None:
         reference = normalized.get("reference")
         if reference in (None, ""):
             return None
         return f"{self.name}_{reference}"
 
     def response(self, *args: Any, **kwargs: Any) -> str:
-        readable = kwargs.pop('readable', False)
+        readable = kwargs.pop("readable", False)
         command = args[0]
         mode = args[2]
-        if readable and mode == 'terminal':
+        if readable and mode == "terminal":
             original_cfg = self.services_cfg
             self.services_cfg = copy.deepcopy(original_cfg)
-            self.services_cfg[command]['fields'].pop('organizationatlas_id', None)
-            self.services_cfg[command]['fields'].pop('data_source', None)
-            self.services_cfg[command]['fields'].pop('address_json', None)
+            self.services_cfg[command]["fields"].pop("organizationatlas_id", None)
+            self.services_cfg[command]["fields"].pop("data_source", None)
+            self.services_cfg[command]["fields"].pop("address_json", None)
             try:
                 return super().response(*args, **kwargs)
             finally:
@@ -111,17 +145,104 @@ class OrganizationAtlasProvider(ProviderBase):
         return super().response(*args, **kwargs)
 
 
-def get_search_organization_fields() -> dict[str, dict[str, Any]]:
-    """World search fields merged with the fields of every geographic level."""
-    from .europe import france  # geo levels must be imported to be discovered
+def _import_geo_providers() -> None:
+    import importlib
+    import pkgutil
 
-    fields: dict[str, dict[str, Any]] = {}
+    from . import europe
+
+    # Concrete providers must be imported so implemented services can be discovered.
+    for module in pkgutil.walk_packages(europe.__path__, europe.__name__ + "."):
+        importlib.import_module(module.name)
+
+
+def _provider_classes() -> list[type[OrganizationAtlasProvider]]:
+    _import_geo_providers()
+    found: list[type[OrganizationAtlasProvider]] = []
     pending: list[type[OrganizationAtlasProvider]] = [OrganizationAtlasProvider]
     while pending:
         cls = pending.pop(0)
-        fields.update(cls.services_cfg["search_organization"]["fields"])
+        found.append(cls)
         pending.extend(cls.__subclasses__())
+    return found
+
+
+def _class_covers_country(cls: type[OrganizationAtlasProvider], country_code: str) -> bool:
+    own_code = cls.__dict__.get("geo_code")
+    if own_code:
+        return str(own_code).upper() == country_code
+    own_zone = cls.__dict__.get("geo_zone")
+    if own_zone and own_zone != "world":
+        return any(_class_covers_country(sub, country_code) for sub in cls.__subclasses__())
+    return cls is OrganizationAtlasProvider or str(getattr(cls, "geo_code", "")).upper() == country_code
+
+
+def get_search_organization_fields() -> dict[str, dict[str, Any]]:
+    """World search fields merged with the fields of every geographic level."""
+    fields: dict[str, dict[str, Any]] = {}
+    for cls in _provider_classes():
+        fields.update(cls.services_cfg["search_organization"]["fields"])
     return fields
 
 
-__all__ = ['OrganizationAtlasProvider', 'get_search_organization_fields']
+_GLOBAL_ACTIONS = (
+    "get_regulated_financial_publications",
+    "get_legal_publications",
+    "get_legal_documents",
+    "get_accounting_documents",
+)
+
+
+def get_zone_actions(country_code: str) -> list[dict[str, Any]]:
+    """Services published for this country, including implemented global actions."""
+    country = (country_code or "").strip().upper()
+    if not country:
+        return []
+    world_services = set(OrganizationAtlasProvider.services_cfg)
+    actions: list[dict[str, Any]] = []
+    seen = set(world_services)
+    for cls in _provider_classes():
+        if cls is OrganizationAtlasProvider or not _class_covers_country(cls, country):
+            continue
+        zone = cls.__dict__.get("geo_country") or cls.__dict__.get("geo_zone") or ""
+        for name, cfg in cls.services_cfg.items():
+            if name in seen:
+                continue
+            seen.add(name)
+            actions.append(_zone_action(name, cfg, zone, country))
+    published = {action["name"] for action in actions}
+    for name in _GLOBAL_ACTIONS:
+        if name in published or not _country_implements(country, name):
+            continue
+        cfg = OrganizationAtlasProvider.services_cfg[name]
+        actions.append(_zone_action(name, cfg, "world", country))
+    return actions
+
+
+def _zone_action(name: str, cfg: dict[str, Any], zone: str, country: str) -> dict[str, Any]:
+    return {
+        "name": name,
+        "label": cfg.get("label") or name,
+        "description": cfg.get("description") or "",
+        "zone": zone,
+        "country_code": country,
+        "fields": cfg.get("fields") or {},
+    }
+
+
+def _country_implements(country_code: str, service: str) -> bool:
+    for cls in _provider_classes():
+        if cls.__dict__.get("abstract", False):
+            continue
+        if not _class_covers_country(cls, country_code):
+            continue
+        if callable(getattr(cls, service, None)):
+            return True
+    return False
+
+
+__all__ = [
+    "OrganizationAtlasProvider",
+    "get_search_organization_fields",
+    "get_zone_actions",
+]

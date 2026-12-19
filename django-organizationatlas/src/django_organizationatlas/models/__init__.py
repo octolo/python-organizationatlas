@@ -5,12 +5,15 @@ from .data import OrganizationAtlasData, OrganizationAtlasDataType
 from .document import OrganizationAtlasDocument
 from .event import OrganizationAtlasEvent
 from .feature import OrganizationAtlasFeatureManager
+from .grouping import OrganizationAtlasGrouping
 from .organization import OrganizationAtlasOrganization
+from .party_role import OrganizationAtlasPartyRole
 from .person import OrganizationAtlasPerson
 from .reference import OrganizationAtlasReference, OrganizationAtlasReferenceCategory
 from .related_object import OrganizationAtlasRelatedObject
 from .relation import OrganizationAtlasOrganizationRelation
 from .stakeholder import OrganizationAtlasStakeholderRelation
+from .timeline import OrganizationAtlasTimeline
 from .virtuals import (
     OrganizationAtlasProviderModel,
     OrganizationAtlasReferenceFixture,
@@ -26,7 +29,9 @@ __all__ = [
     "OrganizationAtlasDocument",
     "OrganizationAtlasEvent",
     "OrganizationAtlasFeatureManager",
+    "OrganizationAtlasGrouping",
     "OrganizationAtlasOrganization",
+    "OrganizationAtlasPartyRole",
     "OrganizationAtlasOrganizationRelation",
     "OrganizationAtlasPerson",
     "OrganizationAtlasProviderModel",
@@ -35,6 +40,7 @@ __all__ = [
     "OrganizationAtlasReferenceFixture",
     "OrganizationAtlasRelatedObject",
     "OrganizationAtlasStakeholderRelation",
+    "OrganizationAtlasTimeline",
     "OrganizationAtlasVirtualDocument",
     "OrganizationAtlasVirtualEvent",
     "OrganizationAtlasVirtualOrganization",

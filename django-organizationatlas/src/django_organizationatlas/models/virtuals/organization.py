@@ -13,17 +13,17 @@ from django_organizationatlas.managers.virtuals.organization import Organization
 
 FIELDS_ORGANIZATIONATLAS = get_search_organization_fields()
 
-organizationatlas_id_config: dict[str, Any] = FIELDS_ORGANIZATIONATLAS['organizationatlas_id']
+organizationatlas_id_config: dict[str, Any] = FIELDS_ORGANIZATIONATLAS["organizationatlas_id"]
 
 
-@define_fields_from_config(FIELDS_ORGANIZATIONATLAS, primary_key='organizationatlas_id')
+@define_fields_from_config(FIELDS_ORGANIZATIONATLAS, primary_key="organizationatlas_id")
 class OrganizationAtlasVirtualOrganization(VirtualModel):
     """Virtual model for organization suggestions from organizationatlas."""
 
     organizationatlas_id: models.CharField = models.CharField(
         max_length=500,
-        verbose_name=organizationatlas_id_config['label'],
-        help_text=organizationatlas_id_config['description'],
+        verbose_name=organizationatlas_id_config["label"],
+        help_text=organizationatlas_id_config["description"],
         primary_key=True,
     )
 
@@ -31,12 +31,12 @@ class OrganizationAtlasVirtualOrganization(VirtualModel):
 
     class Meta:
         managed = False
-        verbose_name = _('Virtual Organization')
-        verbose_name_plural = _('Virtual Organizations')
+        verbose_name = _("Virtual Organization")
+        verbose_name_plural = _("Virtual Organizations")
 
     def __str__(self) -> str:
-        denomination = getattr(self, 'denomination', None)
-        organizationatlas_id = getattr(self, 'organizationatlas_id', None)
+        denomination = getattr(self, "denomination", None)
+        organizationatlas_id = getattr(self, "organizationatlas_id", None)
         if denomination:
             return str(denomination)
         return f"Organization {organizationatlas_id or 'unknown'}"

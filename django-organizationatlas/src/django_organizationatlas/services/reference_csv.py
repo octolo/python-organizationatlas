@@ -26,7 +26,7 @@ def _require_columns(fieldnames, required):
 
 
 def _open_reader(csv_file):
-    reader = csv.DictReader(csv_file, delimiter=";")
+    reader = csv.DictReader(csv_file, delimiter=",")
     return reader, set(reader.fieldnames or [])
 
 
@@ -70,11 +70,11 @@ def _category_row(row, _fieldnames):
         "country_code": _cell(row, "country_code"),
         "description": _cell(row, "description"),
     }
-    unique = _cell(row, 'unique').lower()
+    unique = _cell(row, "unique").lower()
     if unique:
-        if unique not in {'true', 'false'}:
-            raise CommandError('Category unique must be true or false.')
-        item['unique'] = unique == 'true'
+        if unique not in {"true", "false"}:
+            raise CommandError("Category unique must be true or false.")
+        item["unique"] = unique == "true"
     return item
 
 
@@ -101,7 +101,7 @@ def read_category_csv(path):
 
 def csv_fieldnames(path):
     with Path(path).open(encoding="utf-8", newline="") as csv_file:
-        return set(csv.DictReader(csv_file, delimiter=";").fieldnames or [])
+        return set(csv.DictReader(csv_file, delimiter=",").fieldnames or [])
 
 
 def has_reference_columns(path) -> bool:

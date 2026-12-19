@@ -1,0 +1,112 @@
+category,code,description,country_code,source,default_value
+Stakeholder kind rule,2310,Société en participation entre personnes physiques,FR,organizationatlas,associate
+Stakeholder kind rule,2320,Société en participation avec personne morale,FR,organizationatlas,associate
+Stakeholder kind rule,2385,Société en participation de professions libérales,FR,organizationatlas,associate
+Stakeholder kind rule,5192,Société coopérative de banque populaire,FR,organizationatlas,adherent
+Stakeholder kind rule,5195,Association coopérative inscrite (droit local Alsace Moselle),FR,organizationatlas,adherent
+Stakeholder kind rule,5202,Société en nom collectif,FR,organizationatlas,associate
+Stakeholder kind rule,5203,Société en nom collectif coopérative,FR,organizationatlas,associate
+Stakeholder kind rule,5306,Société en commandite simple,FR,organizationatlas,associate
+Stakeholder kind rule,5307,Société en commandite simple coopérative,FR,organizationatlas,associate
+Stakeholder kind rule,5308,Société en commandite par actions,FR,organizationatlas,associate
+Stakeholder kind rule,5309,Société en commandite par actions coopérative,FR,organizationatlas,associate
+Stakeholder kind rule,5370,Société de Participations Financières de Profession Libérale Société en commandite par actions (SPFPL SCA),FR,organizationatlas,associate
+Stakeholder kind rule,5385,Société d'exercice libéral en commandite par actions,FR,organizationatlas,associate
+Stakeholder kind rule,5410,SARL nationale,FR,organizationatlas,associate
+Stakeholder kind rule,5415,SARL d'économie mixte,FR,organizationatlas,associate
+Stakeholder kind rule,5422,SARL immobilière pour le commerce et l'industrie (SICOMI),FR,organizationatlas,associate
+Stakeholder kind rule,5426,SARL immobilière de gestion,FR,organizationatlas,associate
+Stakeholder kind rule,5430,SARL d'aménagement foncier et d'équipement rural (SAFER),FR,organizationatlas,associate
+Stakeholder kind rule,5431,SARL mixte d'intérêt agricole (SMIA),FR,organizationatlas,associate
+Stakeholder kind rule,5432,SARL d'intérêt collectif agricole (SICA),FR,organizationatlas,associate
+Stakeholder kind rule,5442,SARL d'attribution,FR,organizationatlas,associate
+Stakeholder kind rule,5443,SARL coopérative de construction,FR,organizationatlas,associate
+Stakeholder kind rule,5451,SARL coopérative de consommation,FR,organizationatlas,associate
+Stakeholder kind rule,5453,SARL coopérative artisanale,FR,organizationatlas,associate
+Stakeholder kind rule,5454,SARL coopérative d'intérêt maritime,FR,organizationatlas,associate
+Stakeholder kind rule,5455,SARL coopérative de transport,FR,organizationatlas,associate
+Stakeholder kind rule,5458,SARL coopérative de production (SCOP),FR,organizationatlas,associate
+Stakeholder kind rule,5459,SARL union de sociétés coopératives,FR,organizationatlas,associate
+Stakeholder kind rule,5460,Autre SARL coopérative,FR,organizationatlas,associate
+Stakeholder kind rule,5470,Société de Participations Financières de Profession Libérale Société à responsabilité limitée (SPFPL SARL),FR,organizationatlas,associate
+Stakeholder kind rule,5485,Société d'exercice libéral à responsabilité limitée,FR,organizationatlas,associate
+Stakeholder kind rule,5498,SARL unipersonnelle,FR,organizationatlas,associate
+Stakeholder kind rule,5499,Société à responsabilité limitée (sans autre indication),FR,organizationatlas,associate
+Stakeholder kind rule,6316,Coopérative d'utilisation de matériel agricole en commun (CUMA),FR,organizationatlas,adherent
+Stakeholder kind rule,6317,Société coopérative agricole,FR,organizationatlas,adherent
+Stakeholder kind rule,6318,Union de sociétés coopératives agricoles,FR,organizationatlas,adherent
+Stakeholder kind rule,6411,Société d'assurance à forme mutuelle,FR,organizationatlas,adherent
+Stakeholder kind rule,6511,Sociétés Interprofessionnelles de Soins Ambulatoires,FR,organizationatlas,associate
+Stakeholder kind rule,6521,Société civile de placement collectif immobilier (SCPI),FR,organizationatlas,associate
+Stakeholder kind rule,6532,Société civile d'intérêt collectif agricole (SICA),FR,organizationatlas,associate
+Stakeholder kind rule,6533,Groupement agricole d'exploitation en commun (GAEC),FR,organizationatlas,associate
+Stakeholder kind rule,6534,Groupement foncier agricole,FR,organizationatlas,associate
+Stakeholder kind rule,6535,Groupement agricole foncier,FR,organizationatlas,associate
+Stakeholder kind rule,6536,Groupement forestier,FR,organizationatlas,associate
+Stakeholder kind rule,6538,Groupement foncier et rural,FR,organizationatlas,associate
+Stakeholder kind rule,6539,Société civile foncière,FR,organizationatlas,associate
+Stakeholder kind rule,6540,Société civile immobilière,FR,organizationatlas,associate
+Stakeholder kind rule,6541,Société civile immobilière de construction-vente,FR,organizationatlas,associate
+Stakeholder kind rule,6542,Société civile d'attribution,FR,organizationatlas,associate
+Stakeholder kind rule,6543,Société civile coopérative de construction,FR,organizationatlas,associate
+Stakeholder kind rule,6544,Société civile immobilière d' accession progressive à la propriété,FR,organizationatlas,associate
+Stakeholder kind rule,6551,Société civile coopérative de consommation,FR,organizationatlas,associate
+Stakeholder kind rule,6554,Société civile coopérative d'intérêt maritime,FR,organizationatlas,associate
+Stakeholder kind rule,6558,Société civile coopérative entre médecins,FR,organizationatlas,associate
+Stakeholder kind rule,6560,Autre société civile coopérative,FR,organizationatlas,associate
+Stakeholder kind rule,6561,SCP d'avocats,FR,organizationatlas,associate
+Stakeholder kind rule,6562,SCP d'avocats aux conseils,FR,organizationatlas,associate
+Stakeholder kind rule,6563,SCP d'avoués d'appel,FR,organizationatlas,associate
+Stakeholder kind rule,6564,SCP d'huissiers,FR,organizationatlas,associate
+Stakeholder kind rule,6565,SCP de notaires,FR,organizationatlas,associate
+Stakeholder kind rule,6566,SCP de commissaires-priseurs,FR,organizationatlas,associate
+Stakeholder kind rule,6567,SCP de greffiers de tribunal de commerce,FR,organizationatlas,associate
+Stakeholder kind rule,6568,SCP de conseils juridiques,FR,organizationatlas,associate
+Stakeholder kind rule,6569,SCP de commissaires aux comptes,FR,organizationatlas,associate
+Stakeholder kind rule,6571,SCP de médecins,FR,organizationatlas,associate
+Stakeholder kind rule,6572,SCP de dentistes,FR,organizationatlas,associate
+Stakeholder kind rule,6573,SCP d'infirmiers,FR,organizationatlas,associate
+Stakeholder kind rule,6574,SCP de masseurs-kinésithérapeutes,FR,organizationatlas,associate
+Stakeholder kind rule,6575,SCP de directeurs de laboratoire d'analyse médicale,FR,organizationatlas,associate
+Stakeholder kind rule,6576,SCP de vétérinaires,FR,organizationatlas,associate
+Stakeholder kind rule,6577,SCP de géomètres experts,FR,organizationatlas,associate
+Stakeholder kind rule,6578,SCP d'architectes,FR,organizationatlas,associate
+Stakeholder kind rule,6585,Autre société civile professionnelle,FR,organizationatlas,associate
+Stakeholder kind rule,6588,Société civile laitière,FR,organizationatlas,associate
+Stakeholder kind rule,6589,Société civile de moyens,FR,organizationatlas,associate
+Stakeholder kind rule,6595,Caisse locale de crédit mutuel,FR,organizationatlas,adherent
+Stakeholder kind rule,6596,Caisse de crédit agricole mutuel,FR,organizationatlas,adherent
+Stakeholder kind rule,6597,Société civile d'exploitation agricole,FR,organizationatlas,associate
+Stakeholder kind rule,6598,Exploitation agricole à responsabilité limitée,FR,organizationatlas,associate
+Stakeholder kind rule,6599,Autre société civile,FR,organizationatlas,associate
+Stakeholder kind rule,7230,Région,FR,organizationatlas,advise
+Stakeholder kind rule,7312,Commune associée et commune déléguée,FR,organizationatlas,advise
+Stakeholder kind rule,7344,Métropole,FR,organizationatlas,advise
+Stakeholder kind rule,7345,Syndicat intercommunal à vocation multiple (SIVOM),FR,organizationatlas,member
+Stakeholder kind rule,7346,Communauté de communes,FR,organizationatlas,advise
+Stakeholder kind rule,7347,Communauté de villes,FR,organizationatlas,advise
+Stakeholder kind rule,7348,Communauté d'agglomération,FR,organizationatlas,advise
+Stakeholder kind rule,7353,Syndicat intercommunal à vocation unique (SIVU),FR,organizationatlas,member
+Stakeholder kind rule,7354,Syndicat mixte fermé,FR,organizationatlas,member
+Stakeholder kind rule,7355,Syndicat mixte ouvert,FR,organizationatlas,member
+Stakeholder kind rule,7356,Commission syndicale pour la gestion des biens indivis des communes,FR,organizationatlas,member
+Stakeholder kind rule,7365,Syndicat inter hospitalier,FR,organizationatlas,member
+Stakeholder kind rule,8140,Mutualité sociale agricole,FR,organizationatlas,adherent
+Stakeholder kind rule,8210,Mutuelle,FR,organizationatlas,adherent
+Stakeholder kind rule,8250,Assurance mutuelle agricole,FR,organizationatlas,adherent
+Stakeholder kind rule,8290,Autre organisme mutualiste,FR,organizationatlas,adherent
+Stakeholder kind rule,8410,Syndicat de salariés,FR,organizationatlas,member
+Stakeholder kind rule,8420,Syndicat patronal,FR,organizationatlas,member
+Stakeholder kind rule,8450,Ordre professionnel ou assimilé,FR,organizationatlas,member
+Stakeholder kind rule,8470,Centre technique industriel ou comité professionnel du développement économique,FR,organizationatlas,member
+Stakeholder kind rule,8490,Autre organisme professionnel,FR,organizationatlas,member
+Stakeholder kind rule,9110,Syndicat de copropriété,FR,organizationatlas,member
+Stakeholder kind rule,9150,Association syndicale libre,FR,organizationatlas,member
+Stakeholder kind rule,9210,Association non déclarée,FR,organizationatlas,member
+Stakeholder kind rule,9220,Association déclarée,FR,organizationatlas,member
+Stakeholder kind rule,9221,Association déclarée d'insertion par l'économique,FR,organizationatlas,member
+Stakeholder kind rule,9222,Association intermédiaire,FR,organizationatlas,member
+Stakeholder kind rule,9223,Groupement d'employeurs,FR,organizationatlas,member
+Stakeholder kind rule,9224,Association d'avocats à responsabilité professionnelle individuelle,FR,organizationatlas,associate
+Stakeholder kind rule,9230,"Association déclarée, reconnue d'utilité publique",FR,organizationatlas,member
+Stakeholder kind rule,9260,"Association de droit local (Bas-Rhin, Haut-Rhin et Moselle)",FR,organizationatlas,member

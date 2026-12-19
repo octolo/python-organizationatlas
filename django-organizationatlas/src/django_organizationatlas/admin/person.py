@@ -4,6 +4,7 @@ from django_boosted import AdminBoostModel
 
 from .history import with_history
 
+from .party import OrganizationAtlasPartyRoleInline
 from ..forms.person import OrganizationAtlasPersonForm
 from ..models.person import OrganizationAtlasPerson
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
@@ -25,16 +26,23 @@ class OrganizationAtlasPersonAdmin(with_history(AdminBoostModel)):
     search_fields = ["organization__denomination", "first_name", "last_name"]
     readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
     raw_id_fields = ["organization"]
+    inlines = [OrganizationAtlasPartyRoleInline]
 
     def change_fieldsets(self):
-        self.add_to_fieldset(None, [
-            "organization",
-            "officer_or_owner",
-        ])
-        self.add_to_fieldset(_("Identity"), [
-            "first_name",
-            "last_name",
-            "gender",
-            "birth_date",
-        ])
+        self.add_to_fieldset(
+            None,
+            [
+                "organization",
+                "officer_or_owner",
+            ],
+        )
+        self.add_to_fieldset(
+            _("Identity"),
+            [
+                "first_name",
+                "last_name",
+                "gender",
+                "birth_date",
+            ],
+        )
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)

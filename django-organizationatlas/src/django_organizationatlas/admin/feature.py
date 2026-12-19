@@ -66,9 +66,7 @@ class OrganizationAtlasFeatureManagerAdmin(with_history(AdminBoostModel)):
             current_app=self.admin_site.name,
         )
         category = (
-            OrganizationAtlasReferenceCategory.objects.filter(name=FEATURE_CATEGORY)
-            .order_by("country_code")
-            .first()
+            OrganizationAtlasReferenceCategory.objects.filter(name=FEATURE_CATEGORY).order_by("country_code").first()
         )
         if category is None:
             return changelist

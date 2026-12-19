@@ -21,14 +21,16 @@ BackendServiceAdminFilter.provider_model = OrganizationAtlasProviderModel
 @admin.register(OrganizationAtlasVirtualOrganization)
 class OrganizationAtlasVirtualOrganizationAdmin(ReadOnlyVirtualAdmin, AdminBoostModel):
     list_display = ["denomination", "reference", "address", "backend_name_display"]
-    search_fields = ["denomination",]
+    search_fields = [
+        "denomination",
+    ]
     list_filter = [FirstServiceAdminFilter, BackendServiceAdminFilter]
     fieldsets = [
         (None, {"fields": ("denomination", "reference", "source_field", "address")}),
     ]
     changeform_actions = {
         "create_organization": _("Create Organization"),
-        'duplicate_organization': _('Duplicate Organization'),
+        "duplicate_organization": _("Duplicate Organization"),
         "show_organization": _("Show Organization"),
         "show_organizations": _("Show Organizations"),
     }
@@ -66,20 +68,15 @@ class OrganizationAtlasVirtualOrganizationAdmin(ReadOnlyVirtualAdmin, AdminBoost
             return "-"
         url = reverse("admin:django_organizationatlas_organizationatlasprovidermodel_change", args=[obj.backend])
         return format_html('<a href="{}">{}</a>', url, obj.backend_name)
+
     backend_name_display.short_description = _("Backend name")
 
     def has_create_organization_permission(self, request, obj=None):
-        allowed = request.user.has_perm(
-            "django_organizationatlas.add_organizationatlasorganization"
-        )
-        return allowed and (
-            obj is None or not self._organizations_for_virtual(obj).exists()
-        )
+        allowed = request.user.has_perm("django_organizationatlas.add_organizationatlasorganization")
+        return allowed and (obj is None or not self._organizations_for_virtual(obj).exists())
 
     def handle_create_organization(self, request, object_id):
-        if not request.user.has_perm(
-            "django_organizationatlas.add_organizationatlasorganization"
-        ):
+        if not request.user.has_perm("django_organizationatlas.add_organizationatlasorganization"):
             raise PermissionDenied
         object_id = unquote(object_id)
         obj = self.get_object(request, object_id)
@@ -99,7 +96,7 @@ class OrganizationAtlasVirtualOrganizationAdmin(ReadOnlyVirtualAdmin, AdminBoost
         return (
             self.has_view_permission(request)
             and request.user.has_perm(
-                'django_organizationatlas.add_organizationatlasorganization',
+                "django_organizationatlas.add_organizationatlasorganization",
             )
             and obj is not None
             and self._organizations_for_virtual(obj).exists()
@@ -107,7 +104,7 @@ class OrganizationAtlasVirtualOrganizationAdmin(ReadOnlyVirtualAdmin, AdminBoost
 
     def handle_duplicate_organization(self, request, object_id):
         if not request.user.has_perm(
-            'django_organizationatlas.add_organizationatlasorganization',
+            "django_organizationatlas.add_organizationatlasorganization",
         ):
             raise PermissionDenied
         obj = self.get_object(request, unquote(object_id))
@@ -117,7 +114,7 @@ class OrganizationAtlasVirtualOrganizationAdmin(ReadOnlyVirtualAdmin, AdminBoost
             raise PermissionDenied
         organization = obj.create_organization(is_duplicate=True)
         return redirect(
-            'admin:django_organizationatlas_organizationatlasorganization_change',
+            "admin:django_organizationatlas_organizationatlasorganization_change",
             organization.pk,
         )
 

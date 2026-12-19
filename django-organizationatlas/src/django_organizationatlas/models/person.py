@@ -7,7 +7,7 @@ from django.utils.translation import gettext_lazy as _
 from .organization import OrganizationAtlasOrganization
 from .source import OrganizationAtlasSourceBase
 
-GENDER_CATEGORIES = ("Gender", "Gender disclosure", "Ownership structure")
+GENDER_CATEGORIES = ("Gender", "Gender disclosure")
 
 
 class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
@@ -15,7 +15,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
 
     organization = models.ForeignKey(
         OrganizationAtlasOrganization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="to_organizationatlasperson",
         verbose_name=_("Organization"),
         help_text=_("Organization this person belongs to"),
@@ -59,7 +59,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
         related_name="persons",
         limit_choices_to=Q(category__name__in=GENDER_CATEGORIES),
         verbose_name=_("Gender"),
-        help_text=_("Gender or holding status of the person"),
+        help_text=_("Gender of the natural person."),
     )
     stakeholder_relations = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
@@ -76,9 +76,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
 
     def clean(self):
         if self.gender_id and self.gender.category.name not in GENDER_CATEGORIES:
-            raise ValidationError(
-                {"gender": _("Reference must belong to a gender category.")}
-            )
+            raise ValidationError({"gender": _("Reference must belong to a gender category.")})
 
     @property
     def full_name(self):

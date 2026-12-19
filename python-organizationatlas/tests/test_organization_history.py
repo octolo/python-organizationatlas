@@ -41,7 +41,9 @@ _PERIODS = [
 
 
 def _rows(**kwargs):
-    return _history_from_periods(_PERIODS, _LEGAL_UNIT_HISTORY_FIELDS, siren="917432254", siret=None, scope="legal_unit")
+    return _history_from_periods(
+        _PERIODS, _LEGAL_UNIT_HISTORY_FIELDS, siren="917432254", siret=None, scope="legal_unit"
+    )
 
 
 def _by_field(field):
@@ -182,9 +184,7 @@ def test_insee_search_escapes_quoted_phrase():
 
 def test_rna_history_lookup_requires_an_active_legal_unit():
     provider = InseeProvider()
-    provider._call_api = MagicMock(
-        return_value=[{"siren": "917432254", "siret": "91743225400014"}]
-    )
+    provider._call_api = MagicMock(return_value=[{"siren": "917432254", "siret": "91743225400014"}])
 
     assert provider._identifiers_for_history("W123456789") == (
         "917432254",

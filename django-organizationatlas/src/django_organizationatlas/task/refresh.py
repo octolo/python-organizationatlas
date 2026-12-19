@@ -13,9 +13,9 @@ logger = logging.getLogger(__name__)
 
 
 def _validate_actions(actions):
-    actions = ['refresh'] if actions is None else actions
-    if not actions or set(actions) - {'refresh', 'history'}:
-        raise ValueError('Choose refresh and/or history.')
+    actions = ["refresh"] if actions is None else actions
+    if not actions or set(actions) - {"refresh", "history"}:
+        raise ValueError("Choose refresh and/or history.")
     return actions
 
 
@@ -27,44 +27,44 @@ def refresh_all_organizations(provider_names=None, actions=None):
         try:
             errors = []
             history_cache = {}
-            if 'refresh' in actions:
+            if "refresh" in actions:
                 result = refresh_from_providers(
                     organization,
                     provider_names,
                     history_cache=history_cache,
                 )
-                errors.extend(result['errors'])
-                if not result['refreshed'] and not result['errors']:
-                    errors.append('No provider refreshed the organization')
-            if 'history' in actions:
+                errors.extend(result["errors"])
+                if not result["refreshed"] and not result["errors"]:
+                    errors.append("No provider refreshed the organization")
+            if "history" in actions:
                 result = load_history_from_providers(
                     organization,
                     provider_names,
                     history_cache=history_cache,
                 )
-                errors.extend(result['errors'])
+                errors.extend(result["errors"])
         except Exception:
-            logger.exception('Organization %s refresh failed', organization.pk)
+            logger.exception("Organization %s refresh failed", organization.pk)
             failures.append(organization.pk)
             continue
         if errors:
             failures.append(organization.pk)
             logger.error(
-                'Organization %s was not fully refreshed: %s',
+                "Organization %s was not fully refreshed: %s",
                 organization.pk,
                 errors,
             )
     if failures:
-        raise RuntimeError(f'Failed to refresh {len(failures)} organization(s)')
+        raise RuntimeError(f"Failed to refresh {len(failures)} organization(s)")
 
 
 def refresh_one_organization(organization_id, provider_names=None):
     """Refresh one organization and report provider errors."""
     organization = OrganizationAtlasOrganization.objects.get(pk=organization_id)
     result = refresh_from_providers(organization, provider_names)
-    if result['errors'] or not result['refreshed']:
-        details = result['errors'] or ['No provider refreshed the organization']
-        raise RuntimeError('; '.join(details))
+    if result["errors"] or not result["refreshed"]:
+        details = result["errors"] or ["No provider refreshed the organization"]
+        raise RuntimeError("; ".join(details))
     return result
 
 

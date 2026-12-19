@@ -1,0 +1,3 @@
+category,code,description,country_code,source,characteristics,priority
+Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10
+Party role,representative,Party that acts for the subject,XG,organizationatlas,"A mandate, with a start and an end date",9

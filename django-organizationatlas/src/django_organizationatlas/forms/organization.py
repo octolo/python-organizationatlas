@@ -30,7 +30,7 @@ class OrganizationRefreshForm(forms.Form):
         label=_("Providers"),
         required=False,
         help_text=_("Leave empty to use all available providers."),
-        widget=FilteredSelectMultiple(_('Providers'), is_stacked=False),
+        widget=FilteredSelectMultiple(_("Providers"), is_stacked=False),
     )
     enqueue = forms.BooleanField(
         label=_("Run as a task"),
@@ -81,8 +81,8 @@ class AddOrganizationDataForm(forms.Form):
     source = forms.CharField(required=False, label=_("Source"))
     used_count = forms.CharField(required=False, label=_("Used count"))
     value = forms.CharField(label=_("Value"))
-    file = forms.FileField(label=_('File'), required=False)
-    main = forms.BooleanField(label=_('Main'), required=False)
+    file = forms.FileField(label=_("File"), required=False)
+    main = forms.BooleanField(label=_("Main"), required=False)
     valid_from = forms.DateField(
         required=False,
         label=_("Valid from"),
@@ -92,18 +92,14 @@ class AddOrganizationDataForm(forms.Form):
     valid_to = forms.DateField(
         required=False,
         label=_("Valid to"),
-        help_text=_(
-            "Date until which the information was valid (jusqu'au, empty = still current)"
-        ),
+        help_text=_("Date until which the information was valid (jusqu'au, empty = still current)"),
         widget=AdminDateWidget,
     )
 
     def __init__(self, *args, reference=None, **kwargs):
         if reference is not None:
             default = (reference.default_value or "").strip()
-            source_category = (
-                reference.source_category if reference.source_category_id else ""
-            )
+            source_category = reference.source_category if reference.source_category_id else ""
             kwargs["initial"] = {
                 "category": reference.category if reference.category_id else "",
                 "source_category": source_category,
@@ -120,17 +116,17 @@ class AddOrganizationDataForm(forms.Form):
             }
         super().__init__(*args, **kwargs)
         identity = visual_identity_data_type(reference) if reference else None
-        value_type = reference_data_type(reference)[1] if reference else 'str'
+        value_type = reference_data_type(reference)[1] if reference else "str"
         if reference and reference.category.unique:
-            self.fields.pop('main')
-        if value_type in {'image', 'file'}:
-            self.fields.pop('value')
-            field_class = forms.ImageField if value_type == 'image' else forms.FileField
-            self.fields['file'] = field_class(label=_('File'))
+            self.fields.pop("main")
+        if value_type in {"image", "file"}:
+            self.fields.pop("value")
+            field_class = forms.ImageField if value_type == "image" else forms.FileField
+            self.fields["file"] = field_class(label=_("File"))
         else:
-            self.fields.pop('file')
+            self.fields.pop("file")
             if identity:
-                self.initial['value'] = ''
+                self.initial["value"] = ""
         for name in ADD_ORGANIZATION_DATA_READONLY:
             self.fields[name].disabled = True
 

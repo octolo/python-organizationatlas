@@ -19,7 +19,8 @@ ORGANIZATIONATLAS_FIELDS_SOURCE = [
 # ISO 3166-1 alpha-2 user-assigned code: not a country.
 USER_COUNTRY_CODE = "XX"
 
-class OrganizationAtlasSourceBase(AuditMixin):
+
+class OrganizationAtlasSourceBase(AuditMixin, models.Model):
     """Abstract base class for organization-related models with source and country."""
 
     source = models.CharField(
@@ -75,4 +76,5 @@ class OrganizationAtlasSourceBase(AuditMixin):
     def source_label(self) -> str:
         parts = [part for part in (self.country_code, self.source) if part]
         return "/".join(parts) if parts else "-"
+
     source_label.short_description = _("Source")

@@ -1,0 +1,11 @@
+category,code,description,country_code,source
+ICB,MATERIALBASE,Matériaux de base,FR,organizationatlas
+ICB,INDUSTRY,Industries,FR,organizationatlas
+ICB,SERVICESCONS,Services aux consommateurs,FR,organizationatlas
+ICB,GOODCONS,Biens de consommation,FR,organizationatlas
+ICB,COMPANYFINANCIAL,Sociétés Financières,FR,organizationatlas
+ICB,SERVICESCOLLECT,Services aux collectivités,FR,organizationatlas
+ICB,HEALTH,Santé,FR,organizationatlas
+ICB,TECHNOLOGIES,Technologies,FR,organizationatlas
+ICB,PETROLGAS,Pétrole et gaz,FR,organizationatlas
+ICB,TELECOM,Télécommunications,FR,organizationatlas

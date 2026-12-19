@@ -1,0 +1,7 @@
+category,code,description,country_code,source,characteristics,priority
+Stakeholder kind,shareholder,Shareholder,XG,organizationatlas,Default name of the holders. Legacy code SHAREHOLDER,10
+Stakeholder kind,associate,Associate,XG,organizationatlas,Associé. Legacy code ASSOCIATE,9
+Stakeholder kind,member,Member,XG,organizationatlas,Membre. Legacy code MEMBER,8
+Stakeholder kind,adherent,Adherent,XG,organizationatlas,Adhérent. Legacy code ADHERENT,7
+Stakeholder kind,advise,Advisor,XG,organizationatlas,Conseiller. Legacy code ADVISE,6
+Stakeholder kind,owner,Owner,XG,organizationatlas,Propriétaire. Legacy code OWNER,5

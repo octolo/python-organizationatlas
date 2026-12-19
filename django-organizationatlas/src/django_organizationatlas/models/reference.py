@@ -18,7 +18,7 @@ from .source import OrganizationAtlasSourceBase
 
 def category_default_unique(name):
     """Return the default uniqueness for an automatically created category."""
-    return name not in {VISUAL_IDENTITY_CATEGORY, 'API trace'}
+    return name not in {VISUAL_IDENTITY_CATEGORY, "API trace"}
 
 
 class OrganizationAtlasReferenceCategory(models.Model):
@@ -42,8 +42,8 @@ class OrganizationAtlasReferenceCategory(models.Model):
     )
     unique = models.BooleanField(
         default=True,
-        verbose_name=_('Unique'),
-        help_text=_('Whether this category allows only one value.'),
+        verbose_name=_("Unique"),
+        help_text=_("Whether this category allows only one value."),
     )
 
     objects = OrganizationAtlasReferenceCategoryManager()
@@ -75,30 +75,27 @@ class OrganizationAtlasReferenceCategory(models.Model):
 
         duplicates = (
             OrganizationAtlasData.objects.filter(
-                Q(valid_to__isnull=True)
-                | Q(valid_to__gt=timezone.localdate()),
+                Q(valid_to__isnull=True) | Q(valid_to__gt=timezone.localdate()),
                 data_type__category_id=self.pk,
             )
-            .values('organization_id', 'data_type_id')
-            .annotate(total=Count('pk'))
+            .values("organization_id", "data_type_id")
+            .annotate(total=Count("pk"))
             .filter(total__gt=1)
         )
         if duplicates.exists():
-            raise ValidationError({
-                'unique': _(
-                    'Resolve active data duplicates before enabling uniqueness.'
-                ),
-            })
+            raise ValidationError(
+                {
+                    "unique": _("Resolve active data duplicates before enabling uniqueness."),
+                }
+            )
 
     def save(self, *args, **kwargs):
         if not self.country_code:
             self.country_code = GLOBAL_COUNTRY_CODE
-        update_fields = kwargs.get('update_fields')
-        if not self.pk or (
-            update_fields is not None and 'unique' not in update_fields
-        ):
+        update_fields = kwargs.get("update_fields")
+        if not self.pk or (update_fields is not None and "unique" not in update_fields):
             return super().save(*args, **kwargs)
-        with transaction.atomic(using=kwargs.get('using')):
+        with transaction.atomic(using=kwargs.get("using")):
             type(self).objects.select_for_update().get(pk=self.pk)
             self._validate_unique_data()
             return super().save(*args, **kwargs)
@@ -110,7 +107,7 @@ class OrganizationAtlasReferenceCategory(models.Model):
         category, _created = cls.objects.get_or_create(
             name=name,
             country_code=country_code,
-            defaults={'unique': category_default_unique(name)},
+            defaults={"unique": category_default_unique(name)},
         )
         return category
 
@@ -200,9 +197,7 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
         if not self.code or len(self.code) > 255:
             raise ValidationError({"code": _("Invalid reference code.")})
         if normalize_reference_code(self.display_code) != self.code:
-            raise ValidationError(
-                {"display_code": _("Display code must match the reference code.")}
-            )
+            raise ValidationError({"display_code": _("Display code must match the reference code.")})
 
     def clean(self):
         super().clean()
@@ -230,18 +225,11 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
             value=previous.display_code,
         ).exists()
         if used_as_value or previous.to_organizationatlasdata.exists():
-            raise ValidationError(
-                _("A reference used by data cannot change its category or code.")
-            )
+            raise ValidationError(_("A reference used by data cannot change its category or code."))
 
     def save(self, *args, **kwargs):
         user = get_current_user()
-        manual_source = (
-            not self.source
-            and user is not None
-            and user.is_authenticated
-            and user.pk
-        )
+        manual_source = not self.source and user is not None and user.is_authenticated and user.pk
         if (
             not self.country_code
             and self.category_id
@@ -249,9 +237,10 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
             and not manual_source
         ):
             self.country_code = GLOBAL_COUNTRY_CODE
-            if kwargs.get('update_fields') is not None:
-                kwargs['update_fields'] = {
-                    *kwargs['update_fields'], 'country_code',
+            if kwargs.get("update_fields") is not None:
+                kwargs["update_fields"] = {
+                    *kwargs["update_fields"],
+                    "country_code",
                 }
         self._normalize_code()
         self._validate_code_change()

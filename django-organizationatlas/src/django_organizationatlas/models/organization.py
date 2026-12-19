@@ -15,6 +15,7 @@ from ..managers.organization import OrganizationAtlasOrganizationManager
 from ..reference_codes import normalize_reference_code
 from .source import OrganizationAtlasSourceBase
 
+
 def _rule_reference_filters(category: str, code: str) -> dict:
     """Split ``fr/DECISIONS`` into a country and a category name."""
     raw = (category or "").strip()
@@ -55,6 +56,7 @@ ORGANIZATIONATLAS_FIELDS_COMPANY = [
 
 class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
     """Organization model - parent model for organization data, documents, and events."""
+
     denomination = models.CharField(
         max_length=255,
         verbose_name=_("Denomination"),
@@ -82,8 +84,8 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
     is_duplicate = models.BooleanField(
         default=False,
         editable=False,
-        verbose_name=_('Duplicate'),
-        help_text=_('Created as a separate copy of an organization.'),
+        verbose_name=_("Duplicate"),
+        help_text=_("Created as a separate copy of an organization."),
     )
     named_id = NamedIDField(
         source_fields=["truncate_denomination", "code"],
@@ -163,13 +165,18 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         """Current value of a company rule, or the reference default when none is set."""
         from .reference import OrganizationAtlasReference
 
-        reference = OrganizationAtlasReference.objects.filter(
-            **_rule_reference_filters(category, code),
-        ).order_by("-priority").first()
+        reference = (
+            OrganizationAtlasReference.objects.filter(
+                **_rule_reference_filters(category, code),
+            )
+            .order_by("-priority")
+            .first()
+        )
         if reference is None:
             return ""
         current = (
-            self.to_organizationatlasdata.filter(reference=reference).active()
+            self.to_organizationatlasdata.filter(reference=reference)
+            .active()
             .order_by("-created_at", "-pk")
             .values_list("value", flat=True)
             .first()

@@ -57,9 +57,7 @@ def test_organization_list_and_detail_render():
     organization = _organization()
     client = _client("view_organizationatlasorganization")
 
-    list_response = client.get(
-        reverse("django_organizationatlas:organization-list")
-    )
+    list_response = client.get(reverse("django_organizationatlas:organization-list"))
     detail_response = client.get(
         reverse(
             "django_organizationatlas:organization-detail",
@@ -78,15 +76,16 @@ def test_organization_list_and_detail_require_view_permission():
     organization = _organization()
     client = _client()
 
-    assert client.get(
-        reverse("django_organizationatlas:organization-list")
-    ).status_code == 403
-    assert client.get(
-        reverse(
-            "django_organizationatlas:organization-detail",
-            args=[organization.pk],
-        )
-    ).status_code == 403
+    assert client.get(reverse("django_organizationatlas:organization-list")).status_code == 403
+    assert (
+        client.get(
+            reverse(
+                "django_organizationatlas:organization-detail",
+                args=[organization.pk],
+            )
+        ).status_code
+        == 403
+    )
 
 
 @pytest.mark.django_db

@@ -1,0 +1,11 @@
+category,code,description,country_code,source
+Market,SRD,SRD,FR,organizationatlas
+Market,COMPA,Compartiment A,FR,organizationatlas
+Market,COMPB,Compartiment B,FR,organizationatlas
+Market,COMPC,Compartiment C,FR,organizationatlas
+Market,EURONEXT_GROWTH,Euronext Growth,FR,organizationatlas
+Market,EURONEXT_ACCESS,Euronext Access,FR,organizationatlas
+Market,OTHERS,Autres titres,FR,organizationatlas
+Market,EXCEPT,Hors titres,FR,organizationatlas
+Market,COMPASPECIAL,Compartiment spécial,FR,organizationatlas
+Market,DELISTED,Valeurs Radiées,FR,organizationatlas

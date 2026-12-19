@@ -21,8 +21,8 @@ usual date formatting, or a callable taking `(instance, filename)`. It defaults
 to `organizationatlas/data/%Y/%m/`.
 
 ```python
-ORGANIZATIONATLAS_DATA_FILE_STORAGE = 'organization_data'
-ORGANIZATIONATLAS_DATA_FILE_UPLOAD_TO = 'organizations/%Y/%m/'
+ORGANIZATIONATLAS_DATA_FILE_STORAGE = "organization_data"
+ORGANIZATIONATLAS_DATA_FILE_UPLOAD_TO = "organizations/%Y/%m/"
 ```
 
 Configure the `organization_data` alias in `STORAGES` before starting Django.
@@ -78,9 +78,9 @@ from django_organizationatlas.services.refresh import (
     refresh_from_providers,
 )
 
-result = refresh_from_providers(organization, ['insee', 'inpi'])
+result = refresh_from_providers(organization, ["insee", "inpi"])
 values = preferred_data(organization)
-french_activity = values.get(('FR', 'ape'))
+french_activity = values.get(("FR", "ape"))
 ```
 
 The result contains `refreshed` provider names and `errors`. Refresh merges
@@ -124,9 +124,9 @@ from django_organizationatlas.task.refresh import (
 )
 
 enqueue_refresh_all_organizations()  # All applicable providers.
-enqueue_refresh_all_organizations(['insee', 'inpi'])
-enqueue_refresh_all_organizations(actions=['history'])
-enqueue_refresh_all_organizations(actions=['refresh', 'history'])
+enqueue_refresh_all_organizations(["insee", "inpi"])
+enqueue_refresh_all_organizations(actions=["history"])
+enqueue_refresh_all_organizations(actions=["refresh", "history"])
 ```
 
 The default action is `refresh`. `history` imports available historical

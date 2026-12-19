@@ -55,8 +55,7 @@ class OrganizationAtlasFeatureManager(models.Model):
         default=Level.VIEWER,
         verbose_name=_("Level"),
         help_text=_(
-            "10 involved, 20 viewer, 30 contributor, 40 exporter, 50 manager. "
-            "A higher level includes the lower ones."
+            "10 involved, 20 viewer, 30 contributor, 40 exporter, 50 manager. A higher level includes the lower ones."
         ),
     )
 
@@ -101,9 +100,7 @@ class OrganizationAtlasFeatureManager(models.Model):
     def clean(self):
         super().clean()
         if self.feature_id and self.feature.category.name != FEATURE_CATEGORY:
-            raise ValidationError(
-                {"feature": _("Reference must belong to the 'feature' category.")}
-            )
+            raise ValidationError({"feature": _("Reference must belong to the 'feature' category.")})
 
     def __str__(self):
         return f"{self.organization} - {self.feature} - {self.role}"

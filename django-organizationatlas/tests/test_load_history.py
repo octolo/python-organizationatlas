@@ -133,9 +133,7 @@ def test_view_only_user_cannot_load_history(method):
     organization = _organization()
     client = _view_only_client()
 
-    with patch(
-        "django_organizationatlas.admin.organization.load_history_from_providers"
-    ) as load:
+    with patch("django_organizationatlas.admin.organization.load_history_from_providers") as load:
         response = getattr(client, method)(
             _url("load_history", organization),
             {"provider": "insee"} if method == "post" else None,
@@ -151,9 +149,7 @@ def test_view_only_user_cannot_refresh_organization(method):
     organization = _organization()
     client = _view_only_client()
 
-    with patch(
-        "django_organizationatlas.admin.organization.refresh_from_providers"
-    ) as fetch:
+    with patch("django_organizationatlas.admin.organization.refresh_from_providers") as fetch:
         response = getattr(client, method)(
             _url("refresh", organization),
             {"provider": "insee"} if method == "post" else None,
@@ -235,6 +231,39 @@ def test_load_organization_history_rolls_back_trace_when_apply_fails():
 
 
 @pytest.mark.django_db
+def test_history_dates_a_row_opened_on_its_recording_day():
+    organization = _organization()
+    datatype = OrganizationAtlasDataType.for_key("denomination")
+    current = OrganizationAtlasData.objects.create(
+        organization=organization,
+        source="insee",
+        country_code="FR",
+        data_type=datatype,
+        value="CURRENT",
+        valid_from=date.today(),
+    )
+
+    apply_organization_history(
+        organization,
+        [
+            {
+                "field": "denomination",
+                "value": "NEW",
+                "valid_from": "2020-01-01",
+                "valid_to": None,
+                "country_code": "FR",
+            }
+        ],
+        source="insee",
+    )
+
+    current.refresh_from_db()
+    assert current.value == "NEW"
+    assert current.valid_from == date(2020, 1, 1)
+    assert current.valid_to is None
+
+
+@pytest.mark.django_db
 def test_apply_history_closes_previous_open_period():
     organization = _organization()
     datatype = OrganizationAtlasDataType.for_key("denomination")
@@ -263,10 +292,13 @@ def test_apply_history_closes_previous_open_period():
 
     previous.refresh_from_db()
     assert previous.valid_to == date(2020, 12, 31)
-    assert organization.to_organizationatlasdata.get(
-        data_type=datatype,
-        valid_to__isnull=True,
-    ).value == "NEW"
+    assert (
+        organization.to_organizationatlasdata.get(
+            data_type=datatype,
+            valid_to__isnull=True,
+        ).value
+        == "NEW"
+    )
 
 
 @pytest.mark.django_db
@@ -331,14 +363,8 @@ def test_partial_provider_error_is_not_silenced():
 
 
 def test_untyped_open_relation_constraints_are_declared():
-    relation_constraints = {
-        constraint.name
-        for constraint in OrganizationAtlasOrganizationRelation._meta.constraints
-    }
-    stakeholder_constraints = {
-        constraint.name
-        for constraint in OrganizationAtlasStakeholderRelation._meta.constraints
-    }
+    relation_constraints = {constraint.name for constraint in OrganizationAtlasOrganizationRelation._meta.constraints}
+    stakeholder_constraints = {constraint.name for constraint in OrganizationAtlasStakeholderRelation._meta.constraints}
 
     assert "unique_open_untyped_organization_relation" in relation_constraints
     assert "unique_open_untyped_stakeholder_relation" in stakeholder_constraints

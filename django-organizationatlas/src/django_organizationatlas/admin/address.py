@@ -32,11 +32,10 @@ class OrganizationAtlasAddressAdmin(with_history(AdminBoostModel)):
     raw_id_fields = ["organization"]
 
     def change_fieldsets(self):
-        self.add_to_fieldset(
-            None, ("organization", "address", "is_headquarters", *ORGANIZATIONATLAS_FIELDS_TEMPORAL)
-        )
+        self.add_to_fieldset(None, ("organization", "address", "is_headquarters", *ORGANIZATIONATLAS_FIELDS_TEMPORAL))
         self.add_to_fieldset(_("source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
 
     def address_display(self, obj: OrganizationAtlasAddress) -> str:
         return str(obj.address) if obj.address else "-"
+
     address_display.short_description = _("Address")

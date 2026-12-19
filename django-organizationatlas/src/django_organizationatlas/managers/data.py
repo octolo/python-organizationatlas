@@ -17,84 +17,90 @@ from ..visual_identity import visual_identity_data_type
 
 class OrganizationAtlasDataTypeQuerySet(models.QuerySet):
     def update(self, **kwargs):
-        if {'category', 'category_id'}.intersection(kwargs):
+        if {"category", "category_id"}.intersection(kwargs):
             raise NotSupportedError(
-                'Update data type categories with model save().',
+                "Update data type categories with model save().",
             )
         return super().update(**kwargs)
 
 
-class OrganizationAtlasDataTypeManager(
-    models.Manager.from_queryset(OrganizationAtlasDataTypeQuerySet),
-):
-    def for_key(self, data_type, value_type='str', *, category=None):
+class OrganizationAtlasDataTypeManager(models.Manager):
+    def get_queryset(self):
+        return OrganizationAtlasDataTypeQuerySet(self.model, using=self._db)
+
+    def for_key(self, data_type, value_type="str", *, category=None):
         obj, created = self.get_or_create(
             data_type=data_type,
             category=category,
-            defaults={'value_type': value_type},
+            defaults={"value_type": value_type},
         )
         if not created and obj.value_type != value_type:
-            raise ValueError(
-                f'data type {data_type!r} already uses value type '
-                f'{obj.value_type!r}, not {value_type!r}'
-            )
+            raise ValueError(f"data type {data_type!r} already uses value type {obj.value_type!r}, not {value_type!r}")
         return obj
 
     def reference_data_type(self, reference):
         identity = visual_identity_data_type(reference)
         if identity:
             return identity
-        if (reference.default_value or '').strip():
+        if (reference.default_value or "").strip():
             name = reference.code
         else:
             name = data_type_name(reference.category.name)
         value_type = (
-            self.filter(data_type=name, category=reference.category)
-            .values_list('value_type', flat=True)
-            .first()
+            self.filter(data_type=name, category=reference.category).values_list("value_type", flat=True).first()
         )
         if value_type is None:
             value_type = (
                 self.filter(
-                    data_type=name, category__isnull=True,
+                    data_type=name,
+                    category__isnull=True,
                     records__isnull=True,
                 )
-                .values_list('value_type', flat=True)
+                .values_list("value_type", flat=True)
                 .first()
             )
-        return name, value_type or 'str'
+        return name, value_type or "str"
 
     def for_reference(self, reference):
         with transaction.atomic(using=self.db):
             name, value_type = self.reference_data_type(reference)
             existing = self.filter(
-                data_type=name, category=reference.category,
+                data_type=name,
+                category=reference.category,
             ).first()
             if existing is not None:
                 return self.for_key(
-                    name, value_type, category=reference.category,
+                    name,
+                    value_type,
+                    category=reference.category,
                 )
-            unassigned = self.select_for_update().filter(
-                data_type=name, category__isnull=True,
-            ).first()
+            unassigned = (
+                self.select_for_update()
+                .filter(
+                    data_type=name,
+                    category__isnull=True,
+                )
+                .first()
+            )
             if unassigned is not None:
                 if unassigned.records.exists():
                     raise ValidationError(
                         _(
-                            'Associate the existing data type with a category '
-                            'or create the category-specific type first.'
+                            "Associate the existing data type with a category "
+                            "or create the category-specific type first."
                         ),
                     )
                 if unassigned.value_type != value_type:
                     raise ValueError(
-                        f'data type {name!r} already uses value type '
-                        f'{unassigned.value_type!r}, not {value_type!r}'
+                        f"data type {name!r} already uses value type {unassigned.value_type!r}, not {value_type!r}"
                     )
                 unassigned.category = reference.category
-                unassigned.save(update_fields=['category'])
+                unassigned.save(update_fields=["category"])
                 return unassigned
             return self.for_key(
-                name, value_type, category=reference.category,
+                name,
+                value_type,
+                category=reference.category,
             )
 
     def for_provider(self, data_type, value_type, country):
@@ -108,24 +114,37 @@ class OrganizationAtlasDataTypeManager(
             ),
         )
         category = categories.first()
-        if category and not self.filter(
-            data_type=data_type, category=category,
-        ).exists() and self.filter(
-            data_type=data_type, category__isnull=True,
-        ).filter(
-            Q(records__country_code=country)
-            | Q(
-                records__country_code__in=['', 'XX'],
-                records__organization__country_code=country,
-            ),
-        ).exists():
+        if (
+            category
+            and not self.filter(
+                data_type=data_type,
+                category=category,
+            ).exists()
+            and self.filter(
+                data_type=data_type,
+                category__isnull=True,
+            )
+            .filter(
+                Q(records__country_code=country)
+                | Q(
+                    records__country_code__in=["", "XX"],
+                    records__organization__country_code=country,
+                ),
+            )
+            .exists()
+        ):
             category = None
         return self.for_key(data_type, value_type, category=category)
 
 
 def start_at_expression():
     """Return the validity date, falling back to the recorded date."""
-    return Coalesce('valid_from', TruncDate('created_at'))
+    return Coalesce("valid_from", TruncDate("created_at"))
+
+
+def document_start_at_expression():
+    """Return the publication date, then the document date, then the recorded date."""
+    return Coalesce("valid_from", "date", TruncDate("created_at"))
 
 
 class OrganizationAtlasDataQuerySet(models.QuerySet):
@@ -136,17 +155,24 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
 
     def update(self, **kwargs):
         guarded = {
-            'organization', 'organization_id', 'data_type', 'data_type_id',
-            'valid_to', 'main', 'source', 'country_code', 'metadata',
+            "organization",
+            "organization_id",
+            "data_type",
+            "data_type_id",
+            "valid_to",
+            "main",
+            "source",
+            "country_code",
+            "metadata",
         }
         if guarded.intersection(kwargs):
             raise NotSupportedError(
-                'Update data validity and identity with model save().',
+                "Update data validity and identity with model save().",
             )
         return super().update(**kwargs)
 
     def bulk_create(self, *args, **kwargs):
-        raise NotSupportedError('Create data records with model save().')
+        raise NotSupportedError("Create data records with model save().")
 
     def with_start_at(self):
         """Annotate the date used for display and ordering."""
@@ -154,29 +180,33 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
 
     def with_data_reference(self):
         """Description of the reference whose category matches the data type and whose code is the value."""
-        reference = OrganizationAtlasReference.objects.filter(
-            Q(category_id=OuterRef('data_type__category_id'))
-            | (
-                Q(IsNull(OuterRef('data_type__category_id'), True))
-                & Q(category__name=OuterRef("reference_category_name"))
-                & (
-                    Q(category__country_code=OuterRef("reference_country"))
-                    | Q(category__country_code=GLOBAL_COUNTRY_CODE)
-                )
-            ),
-            display_code=OuterRef("value"),
-        ).annotate(
-            country_priority=Case(
-                When(
-                    category__country_code=GLOBAL_COUNTRY_CODE,
-                    then=Value(1),
+        reference = (
+            OrganizationAtlasReference.objects.filter(
+                Q(category_id=OuterRef("data_type__category_id"))
+                | (
+                    Q(IsNull(OuterRef("data_type__category_id"), True))
+                    & Q(category__name=OuterRef("reference_category_name"))
+                    & (
+                        Q(category__country_code=OuterRef("reference_country"))
+                        | Q(category__country_code=GLOBAL_COUNTRY_CODE)
+                    )
                 ),
-                default=Value(0),
-            ),
-        ).order_by('country_priority', '-priority')
+                display_code=OuterRef("value"),
+            )
+            .annotate(
+                country_priority=Case(
+                    When(
+                        category__country_code=GLOBAL_COUNTRY_CODE,
+                        then=Value(1),
+                    ),
+                    default=Value(0),
+                ),
+            )
+            .order_by("country_priority", "-priority")
+        )
         return self.annotate(
             reference_category_name=category_name_expression(
-                'data_type__data_type',
+                "data_type__data_type",
             ),
             reference_country=Case(
                 When(country_code__in=["", "XX"], then=F("organization__country_code")),

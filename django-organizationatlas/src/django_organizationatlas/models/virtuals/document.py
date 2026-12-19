@@ -16,4 +16,3 @@ class OrganizationAtlasVirtualDocument(models.Model):
 
     def __str__(self):
         return str(self.pk) if self.pk is not None else str(self._meta.verbose_name)
-

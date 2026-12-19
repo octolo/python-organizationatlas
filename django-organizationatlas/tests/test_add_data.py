@@ -77,84 +77,94 @@ def _url(name, organization, query=""):
 @pytest.mark.django_db
 def test_organization_admin_displays_preferred_data_read_only():
     organization = _organization()
-    datatype = OrganizationAtlasDataType.for_key('activity')
+    datatype = OrganizationAtlasDataType.for_key("activity")
     for source, value in (
-        ('first', '<preferred>'),
-        ('second', 'not preferred'),
+        ("first", "<preferred>"),
+        ("second", "not preferred"),
     ):
         OrganizationAtlasData.objects.create(
-            organization=organization, data_type=datatype,
-            source=source, country_code='FR', value=value,
+            organization=organization,
+            data_type=datatype,
+            source=source,
+            country_code="FR",
+            value=value,
         )
     OrganizationAtlasData.objects.create(
-        organization=organization, data_type=datatype,
-        source='first', country_code='BE', value='Belgian value',
+        organization=organization,
+        data_type=datatype,
+        source="first",
+        country_code="BE",
+        value="Belgian value",
     )
     OrganizationAtlasData.objects.create(
-        organization=organization, data_type=datatype,
-        source='old', country_code='FR', value='expired value',
+        organization=organization,
+        data_type=datatype,
+        source="old",
+        country_code="FR",
+        value="expired value",
         valid_to=timezone.localdate(),
     )
     OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('logo', 'file'),
-        source='first', country_code='BE', file='logos/logo.png',
+        data_type=OrganizationAtlasDataType.for_key("logo", "file"),
+        source="first",
+        country_code="BE",
+        file="logos/logo.png",
     )
     client, _user = _client()
 
     with patch(
-        'django_organizationatlas.services.refresh._priorities',
-        return_value={'first': 10, 'second': 1},
+        "django_organizationatlas.services.refresh._priorities",
+        return_value={"first": 10, "second": 1},
     ):
-        response = client.get(_url('change', organization))
+        response = client.get(_url("change", organization))
 
     assert response.status_code == 200
-    adminform = response.context['adminform']
-    assert 'preferred_data_display' in adminform.fieldsets[0][1]['fields']
-    assert 'preferred_data_display' not in adminform.form.fields
+    adminform = response.context["adminform"]
+    assert "preferred_data_display" in adminform.fieldsets[0][1]["fields"]
+    assert "preferred_data_display" not in adminform.form.fields
     preferred = next(
         field
         for fieldset in adminform
         for line in fieldset
         for field in line
-        if field.is_readonly
-        and field.field['name'] == 'preferred_data_display'
+        if field.is_readonly and field.field["name"] == "preferred_data_display"
     )
     with patch(
-        'django_organizationatlas.services.refresh._priorities',
-        return_value={'first': 10, 'second': 1},
+        "django_organizationatlas.services.refresh._priorities",
+        return_value={"first": 10, "second": 1},
     ):
         content = str(preferred.contents())
-    assert 'FR / activity' in content
-    assert '&lt;preferred&gt;' in content
-    assert 'not preferred' not in content
-    assert 'expired value' not in content
-    assert 'BE / activity' in content
-    assert 'Belgian value' in content
-    assert 'logos/logo.png' in content
+    assert "FR / activity" in content
+    assert "&lt;preferred&gt;" in content
+    assert "not preferred" not in content
+    assert "expired value" not in content
+    assert "BE / activity" in content
+    assert "Belgian value" in content
+    assert "logos/logo.png" in content
 
 
 @pytest.mark.django_db
 def test_organization_admin_hides_preferred_data_without_data_permission():
     organization = _organization()
     user = User.objects.create_user(
-        username='viewer', password='password', is_staff=True,
+        username="viewer",
+        password="password",
+        is_staff=True,
     )
     user.user_permissions.add(
         Permission.objects.get(
-            codename='view_organizationatlasorganization',
-            content_type__app_label='django_organizationatlas',
+            codename="view_organizationatlasorganization",
+            content_type__app_label="django_organizationatlas",
         ),
     )
     client = Client()
     client.force_login(user)
 
-    response = client.get(_url('change', organization))
+    response = client.get(_url("change", organization))
 
     assert response.status_code == 200
-    assert 'preferred_data_display' not in (
-        response.context['adminform'].fieldsets[0][1]['fields']
-    )
+    assert "preferred_data_display" not in (response.context["adminform"].fieldsets[0][1]["fields"])
 
 
 @pytest.mark.django_db
@@ -162,13 +172,13 @@ def test_data_inline_value_has_one_row():
     organization = _organization()
     OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('inline_value'),
-        value='first\nsecond',
-        source='test',
+        data_type=OrganizationAtlasDataType.for_key("inline_value"),
+        value="first\nsecond",
+        source="test",
     )
     client, _user = _client()
 
-    response = client.get(_url('change', organization))
+    response = client.get(_url("change", organization))
 
     assert response.status_code == 200
     textarea = re.search(
@@ -178,57 +188,61 @@ def test_data_inline_value_has_one_row():
         re.DOTALL,
     )
     assert textarea is not None
-    assert 'first\nsecond' in textarea.group(1)
+    assert "first\nsecond" in textarea.group(1)
 
 
 @pytest.mark.django_db
 def test_visual_identity_upload_and_text_in_admin(tmp_path, settings):
     settings.MEDIA_ROOT = tmp_path
-    settings.MEDIA_URL = '/media/'
+    settings.MEDIA_URL = "/media/"
     organization = _organization()
     client, _user = _client()
     font = OrganizationAtlasReference.objects.get(
-        category__name='Visual identity', code='FONT',
+        category__name="Visual identity",
+        code="FONT",
     )
     color = OrganizationAtlasReference.objects.get(
-        category__name='Visual identity', code='PRIMARY_COLOR',
+        category__name="Visual identity",
+        code="PRIMARY_COLOR",
     )
-    font_url = _url('add_reference_data', organization, f'reference={font.pk}')
-    color_url = _url('add_reference_data', organization, f'reference={color.pk}')
+    font_url = _url("add_reference_data", organization, f"reference={font.pk}")
+    color_url = _url("add_reference_data", organization, f"reference={color.pk}")
 
     page = client.get(font_url)
-    assert 'multipart/form-data' in page.content.decode()
+    assert "multipart/form-data" in page.content.decode()
     assert 'name="file"' in page.content.decode()
     response = client.post(
         font_url,
-        {'file': SimpleUploadedFile('font.woff2', b'font data')},
+        {"file": SimpleUploadedFile("font.woff2", b"font data")},
     )
     assert response.status_code == 302
     row = organization.to_organizationatlasdata.get(
-        data_type__data_type='visual_identity_font',
+        data_type__data_type="visual_identity_font",
     )
-    assert row.data_type.value_type == 'file'
+    assert row.data_type.value_type == "file"
     assert font.category.unique is False
-    assert row.value == ''
-    assert row.file.read() == b'font data'
+    assert row.value == ""
+    content = row.file.read()
+    row.file.close()
+    assert content == b"font data"
     assert row.reference.get() == font
     assert row.history.first().file == row.file.name
-    change = client.get(_url('change', organization)).content.decode()
+    change = client.get(_url("change", organization)).content.decode()
     assert row.file.url in change
-    data_list = client.get(_url('list_data', organization), follow=True)
+    data_list = client.get(_url("list_data", organization), follow=True)
     assert row.file.url in data_list.content.decode()
 
-    response = client.post(color_url, {'value': '#123456'})
+    response = client.post(color_url, {"value": "#123456"})
     assert response.status_code == 302
     color_row = organization.to_organizationatlasdata.get(
-        data_type__data_type='visual_identity_primary_color',
+        data_type__data_type="visual_identity_primary_color",
     )
-    assert color_row.value == '#123456'
+    assert color_row.value == "#123456"
     assert color.category.unique is False
 
-    timeline = client.get(_url('timeline', organization)).content.decode()
+    timeline = client.get(_url("timeline", organization)).content.decode()
     assert row.file.url in timeline
-    assert '#123456' in timeline
+    assert "#123456" in timeline
 
 
 @pytest.mark.django_db
@@ -237,26 +251,27 @@ def test_visual_identity_image_requires_valid_upload(tmp_path, settings):
     organization = _organization()
     client, _user = _client()
     logo = OrganizationAtlasReference.objects.get(
-        category__name='Visual identity', code='LOGO',
+        category__name="Visual identity",
+        code="LOGO",
     )
-    url = _url('add_reference_data', organization, f'reference={logo.pk}')
+    url = _url("add_reference_data", organization, f"reference={logo.pk}")
     response = client.post(
         url,
-        {'file': SimpleUploadedFile('logo.png', b'not an image')},
+        {"file": SimpleUploadedFile("logo.png", b"not an image")},
     )
     assert response.status_code == 200
     assert not organization.to_organizationatlasdata.exists()
-    assert 'Upload a valid image' in response.content.decode()
+    assert "Upload a valid image" in response.content.decode()
 
     content = BytesIO()
-    Image.new('RGB', (1, 1)).save(content, format='PNG')
+    Image.new("RGB", (1, 1)).save(content, format="PNG")
     response = client.post(
         url,
-        {'file': SimpleUploadedFile('logo.png', content.getvalue())},
+        {"file": SimpleUploadedFile("logo.png", content.getvalue())},
     )
     assert response.status_code == 302
     row = organization.to_organizationatlasdata.get()
-    assert row.data_type.value_type == 'image'
+    assert row.data_type.value_type == "image"
     row.clean()
     assert row.typed_value == row.file
 
@@ -266,23 +281,27 @@ def test_reference_uses_existing_custom_file_type(tmp_path, settings):
     settings.MEDIA_ROOT = tmp_path
     organization = _organization()
     client, _user = _client()
-    data_type = OrganizationAtlasDataType.for_key('attachment', 'file')
-    category = OrganizationAtlasReferenceCategory.for_name('attachment', '')
+    data_type = OrganizationAtlasDataType.for_key("attachment", "file")
+    category = OrganizationAtlasReferenceCategory.for_name("attachment", "")
     reference = OrganizationAtlasReference.objects.create(
-        category=category, code='DOCUMENT', source='test',
+        category=category,
+        code="DOCUMENT",
+        source="test",
     )
-    url = _url('add_reference_data', organization, f'reference={reference.pk}')
+    url = _url("add_reference_data", organization, f"reference={reference.pk}")
 
     page = client.get(url)
-    assert 'multipart/form-data' in page.content.decode()
+    assert "multipart/form-data" in page.content.decode()
     response = client.post(
         url,
-        {'file': SimpleUploadedFile('document.pdf', b'example')},
+        {"file": SimpleUploadedFile("document.pdf", b"example")},
     )
     assert response.status_code == 302
     row = organization.to_organizationatlasdata.get()
     assert row.data_type == data_type
-    assert row.file.read() == b'example'
+    content = row.file.read()
+    row.file.close()
+    assert content == b"example"
 
 
 @pytest.mark.django_db
@@ -538,7 +557,7 @@ def test_timeline_groups_data_by_date_and_skips_apitrace():
     assert "1 rue Kept" in html
     assert "headquarters" in html
     assert timezone.localdate().isoformat() in html
-    assert 'Recorded' in html
+    assert "Recorded" in html
 
 
 @pytest.mark.django_db
@@ -546,29 +565,30 @@ def test_start_at_uses_recorded_date_then_real_validity_date():
     organization = _organization()
     data = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('ape'),
-        value='6201Z',
-        source='insee',
-        country_code='FR',
+        data_type=OrganizationAtlasDataType.for_key("ape"),
+        value="6201Z",
+        source="insee",
+        country_code="FR",
     )
     OrganizationAtlasData.objects.filter(pk=data.pk).update(
         created_at=datetime(2024, 3, 4, 23, 30, tzinfo=datetime_timezone.utc),
     )
     other = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('denomination'),
-        value='Name',
-        source='insee',
-        country_code='FR',
+        data_type=OrganizationAtlasDataType.for_key("denomination"),
+        value="Name",
+        source="insee",
+        country_code="FR",
         valid_from=date(2021, 1, 1),
     )
-    with timezone.override('Pacific/Kiritimati'):
+    with timezone.override("Pacific/Kiritimati"):
         rows = organization.to_organizationatlasdata.with_start_at()
         row = rows.get(pk=data.pk)
         assert row.start_at == date(2024, 3, 5)
         assert row.valid_from is None
-        assert list(rows.order_by('start_at').values_list('pk', flat=True)) == [
-            other.pk, data.pk,
+        assert list(rows.order_by("start_at").values_list("pk", flat=True)) == [
+            other.pk,
+            data.pk,
         ]
 
         OrganizationAtlasData.objects.filter(pk=data.pk).update(
@@ -576,8 +596,9 @@ def test_start_at_uses_recorded_date_then_real_validity_date():
         )
         row = rows.get(pk=data.pk)
         assert row.start_at == date(2020, 1, 1)
-        assert list(rows.order_by('start_at').values_list('pk', flat=True)) == [
-            data.pk, other.pk,
+        assert list(rows.order_by("start_at").values_list("pk", flat=True)) == [
+            data.pk,
+            other.pk,
         ]
 
 
@@ -586,26 +607,26 @@ def test_data_start_date_moves_in_timeline_after_valid_from_is_supplied():
     organization = _organization()
     data = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('ape'),
-        value='6201Z',
-        source='insee',
-        country_code='FR',
+        data_type=OrganizationAtlasDataType.for_key("ape"),
+        value="6201Z",
+        source="insee",
+        country_code="FR",
     )
     OrganizationAtlasData.objects.filter(pk=data.pk).update(
         created_at=datetime(2024, 3, 4, tzinfo=datetime_timezone.utc),
     )
     client, _user = _client()
-    html = client.get(_url('timeline', organization)).content.decode()
-    assert '2024-03-04' in html
-    assert 'Recorded' in html
+    html = client.get(_url("timeline", organization)).content.decode()
+    assert "2024-03-04" in html
+    assert "Recorded" in html
 
     OrganizationAtlasData.objects.filter(pk=data.pk).update(
         valid_from=date(2020, 1, 1),
     )
-    html = client.get(_url('timeline', organization)).content.decode()
-    assert '2020-01-01' in html
-    assert '2024-03-04' not in html
-    assert 'Recorded' not in html
+    html = client.get(_url("timeline", organization)).content.decode()
+    assert "2020-01-01" in html
+    assert "2024-03-04" not in html
+    assert "Recorded" not in html
 
 
 @pytest.mark.django_db
@@ -613,39 +634,37 @@ def test_admin_orders_start_date_and_marks_recorded_dates():
     organization = _organization()
     later = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('ape'),
-        value='6201Z',
-        source='insee',
-        country_code='FR',
+        data_type=OrganizationAtlasDataType.for_key("ape"),
+        value="6201Z",
+        source="insee",
+        country_code="FR",
     )
     OrganizationAtlasData.objects.filter(pk=later.pk).update(
         created_at=datetime(2024, 3, 4, tzinfo=datetime_timezone.utc),
     )
     earlier = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key('denomination'),
-        value='Name',
-        source='insee',
-        country_code='FR',
+        data_type=OrganizationAtlasDataType.for_key("denomination"),
+        value="Name",
+        source="insee",
+        country_code="FR",
         valid_from=date(2021, 1, 1),
     )
     client, _user = _client()
-    url = reverse(
-        'admin:django_organizationatlas_organizationatlasdata_changelist'
-    )
-    response = client.get(url, {'o': '4'})
+    url = reverse("admin:django_organizationatlas_organizationatlasdata_changelist")
+    response = client.get(url, {"o": "4"})
     assert response.status_code == 200
-    assert [row.pk for row in response.context['cl'].result_list] == [
-        earlier.pk, later.pk,
+    assert [row.pk for row in response.context["cl"].result_list] == [
+        earlier.pk,
+        later.pk,
     ]
-    assert 'recorded' in response.content.decode()
-    descending = client.get(url, {'o': '-4'})
-    assert [row.pk for row in descending.context['cl'].result_list] == [
-        later.pk, earlier.pk,
+    assert "recorded" in response.content.decode()
+    descending = client.get(url, {"o": "-4"})
+    assert [row.pk for row in descending.context["cl"].result_list] == [
+        later.pk,
+        earlier.pk,
     ]
-    assert 'recorded' in client.get(
-        _url('change', organization)
-    ).content.decode()
+    assert "recorded" in client.get(_url("change", organization)).content.decode()
 
 
 @pytest.mark.django_db
@@ -691,7 +710,7 @@ def test_timeline_shows_reference_description_when_the_value_matches():
 
     html = client.get(_url("timeline", organization)).content.decode()
     reference_url = reverse("admin:django_organizationatlas_organizationatlasreference_changelist")
-    reference_link = f'{reference_url}?category__id__exact={category.pk}'
+    reference_link = f"{reference_url}?category__id__exact={category.pk}"
 
     assert "6201Z" in html
     assert "Programmation informatique" in html
@@ -720,6 +739,20 @@ def test_organization_detail_opens_reference_list():
     assert _url("add_data_references", organization) in actions_html
     assert _url("refresh", organization) in actions_html
     assert _url("load_history", organization) in actions_html
+    assert "Regulated financial publications" in actions_html
+    assert "Legal publications" in actions_html
+    assert "Legal documents" in actions_html
+    assert "Accounting documents" in actions_html
+    assert "Administrative and legal data" in actions_html
+    assert (
+        _url(
+            "zone_action",
+            organization,
+            "service=get_regulated_financial_publications",
+        )
+        in actions_html
+    )
+    assert _url("zone_action", organization, "service=get_legal_publications") in actions_html
 
 
 @pytest.mark.django_db
@@ -743,9 +776,7 @@ def test_reference_has_data_type_matches_category_name():
     )
 
     found = set(
-        OrganizationAtlasReference.objects.with_has_data_type()
-        .filter(has_data_type=True)
-        .values_list("pk", flat=True)
+        OrganizationAtlasReference.objects.with_has_data_type().filter(has_data_type=True).values_list("pk", flat=True)
     )
 
     assert found == {matching.pk}
@@ -832,17 +863,13 @@ def test_add_data_references_uses_reference_admin_filters():
     assert "category__country_code=FR" in content
     assert f"category__id__exact={belgium.pk}" in content
 
-    by_country = client.get(
-        _url("add_data_references", organization, "category__country_code=FR")
-    )
+    by_country = client.get(_url("add_data_references", organization, "category__country_code=FR"))
     country_html = by_country.content.decode()
     assert by_country.status_code == 200
     assert "Programmation" in country_html
     assert "SAS belge" not in country_html
 
-    by_category = client.get(
-        _url("add_data_references", organization, f"category__id__exact={france.pk}")
-    )
+    by_category = client.get(_url("add_data_references", organization, f"category__id__exact={france.pk}"))
     category_html = by_category.content.decode()
     assert by_category.status_code == 200
     assert "Programmation" in category_html
@@ -873,7 +900,8 @@ def test_add_reference_data_starts_from_the_default_and_accepts_a_change():
     )
     OrganizationAtlasReference.objects.create(
         category=OrganizationAtlasReferenceCategory.for_name(
-            "ORDINARY_MAJORITY", "FR",
+            "ORDINARY_MAJORITY",
+            "FR",
         ),
         code="66.%",
         source="organizationatlas",
@@ -956,20 +984,21 @@ def test_add_reference_data_closes_previous_unique_data():
 
 @pytest.mark.django_db
 def test_company_rules_have_distinct_data_types_and_main_values():
-    base = fixtures_root() / 'europe' / 'france'
-    import_csv_file(base / 'list_cat.csv')
-    import_csv_file(base / 'company_rules_ref.csv')
+    base = fixtures_root() / "europe" / "france"
+    import_csv_file(base / "list_cat.csv")
+    import_csv_file(base / "company_rules_ref.csv")
     organization = _organization()
     client, _user = _client()
 
-    for code in ('QUORUM', 'VOTE_METHOD'):
+    for code in ("QUORUM", "VOTE_METHOD"):
         reference = OrganizationAtlasReference.objects.get(
-            category__name='Decisions', code=code,
+            category__name="Decisions",
+            code=code,
         )
-        assert reference.default_value == 'to complete'
+        assert reference.default_value == "to complete"
         response = client.post(
-            _url('add_reference_data', organization, f'reference={reference.pk}'),
-            {'value': code, 'main': 'on'},
+            _url("add_reference_data", organization, f"reference={reference.pk}"),
+            {"value": code, "main": "on"},
         )
         assert response.status_code == 302
         data = organization.to_organizationatlasdata.get(

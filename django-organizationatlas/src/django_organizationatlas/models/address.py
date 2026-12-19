@@ -15,7 +15,7 @@ class OrganizationAtlasAddress(TemporalValidityMixin, OrganizationAtlasSourceBas
 
     organization = models.ForeignKey(
         OrganizationAtlasOrganization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="to_organizationatlasaddress",
         verbose_name=_("Organization"),
         help_text=_("Organization this address belongs to"),

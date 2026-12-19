@@ -1,69 +1,58 @@
-from datetime import date
-
 from django.urls import reverse
 
 from ..category_names import category_name
 from ..country_codes import GLOBAL_COUNTRY_CODE
-from ..helpers import _TIMELINE_EXCLUDED_DATA_TYPES
-from ..managers.data import start_at_expression
 from ..models.reference import OrganizationAtlasReferenceCategory
 from ..models.source import USER_COUNTRY_CODE
+from ..models.timeline import OrganizationAtlasTimeline
+
+TIMELINE_PAGE_SIZE = 50
+TIMELINE_ORDER_DESC = ("-start_at", "-entry_type", "-kind", "-source_id")
 
 
-class _TimelineAddress:
-    """Address row shaped like organization data so the timeline can mix both."""
+def timeline_order(value):
+    return "desc" if value == "desc" else "asc"
 
-    def __init__(self, address):
-        self.valid_from = address.valid_from
-        self.start_at = address.start_at
-        self.valid_to = address.valid_to
-        self.data_type = "headquarters" if address.is_headquarters else "address"
-        self.value = str(address.address or "")
-        self.data_reference = ""
-        self.data_type_url = ""
-        self._source_label = address.source_label()
 
-    def source_label(self):
-        return self._source_label
+def timeline_search(value):
+    return str(value or "").strip()
+
+
+def timeline_queryset(organization, order="asc", search=""):
+    queryset = OrganizationAtlasTimeline.objects.for_organization(organization).search_text(search)
+    if timeline_order(order) == "desc":
+        return queryset.order_by(*TIMELINE_ORDER_DESC)
+    return queryset
 
 
 def timeline_entries(organization):
-    data = (
-        organization.to_organizationatlasdata.select_related(
-            "data_type__category",
-        )
-        .with_data_reference()
-        .with_start_at()
-        .exclude(data_type__data_type__in=_TIMELINE_EXCLUDED_DATA_TYPES)
-    )
-    entries = list(data)
-    category_urls = _category_urls(entries, organization)
-    for row in entries:
-        row.data_type_url = category_urls.get(row.pk, "")
-    addresses = organization.to_organizationatlasaddress.annotate(
-        start_at=start_at_expression()
-    )
-    for address in addresses:
-        if not str(address.address or "").strip():
-            continue
-        entries.append(_TimelineAddress(address))
-    entries.sort(
-        key=lambda row: (
-            row.start_at is None,
-            row.start_at or date.min,
-            str(row.data_type),
-        )
-    )
+    entries = list(timeline_queryset(organization))
+    _attach_category_urls(entries, organization)
     return entries
+
+
+def timeline_page_entries(organization, rows):
+    entries = list(rows)
+    _attach_category_urls(entries, organization)
+    return entries
+
+
+def _attach_category_urls(entries, organization):
+    data_rows = [
+        entry._source_row
+        for entry in entries
+        if entry.kind == "data" and getattr(entry, "_source_row", None) is not None
+    ]
+    category_urls = _category_urls(data_rows, organization)
+    for entry in entries:
+        if entry.kind == "data":
+            entry.data_type_url = category_urls.get(entry.source_id, "")
 
 
 def _category_urls(rows, organization):
     """Reference changelist filtered on the category named like the data type."""
     names = {
-        row.data_type.category.name
-        if row.data_type.category_id
-        else category_name(str(row.data_type))
-        for row in rows
+        row.data_type.category.name if row.data_type.category_id else category_name(str(row.data_type)) for row in rows
     }
     if not names:
         return {}

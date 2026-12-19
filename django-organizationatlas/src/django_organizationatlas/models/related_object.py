@@ -7,12 +7,12 @@ from django.utils.translation import gettext_lazy as _
 from django_boosted import AuditMixin
 
 
-class OrganizationAtlasRelatedObject(AuditMixin):
+class OrganizationAtlasRelatedObject(AuditMixin, models.Model):
     """Link an organization to any other Django model."""
 
     organization = models.ForeignKey(
         "django_organizationatlas.OrganizationAtlasOrganization",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="to_organizationatlasrelatedobject",
         verbose_name=_("Organization"),
         help_text=_("Organization to which this object is related"),
@@ -33,9 +33,7 @@ class OrganizationAtlasRelatedObject(AuditMixin):
         editable=False,
         max_length=500,
         verbose_name=_("Object String Representation"),
-        help_text=_(
-            "String representation of the related object (saved for reference if object is deleted)"
-        ),
+        help_text=_("String representation of the related object (saved for reference if object is deleted)"),
     )
     comment = models.TextField(
         blank=True,

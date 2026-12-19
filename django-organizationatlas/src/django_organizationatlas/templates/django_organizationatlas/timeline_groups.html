@@ -1,0 +1,55 @@
+{% load i18n %}
+{% for group in groups %}
+  <li class="oa-timeline__item" data-start-at="{{ group.start_at|date:'Y-m-d' }}">
+    <div class="oa-timeline__pin">
+      <span class="oa-timeline__dot" aria-hidden="true"></span>
+      <h2 class="oa-timeline__date">
+        {% if group.start_at %}
+          {{ group.start_at|date:"Y-m-d" }}
+        {% else %}
+          {% trans "No start date" %}
+        {% endif %}
+      </h2>
+      <span class="oa-timeline__jump">
+        <button type="button" data-jump="prev" aria-label="{% trans 'Previous date' %}">↑</button>
+        <button type="button" data-jump="next" aria-label="{% trans 'Next date' %}">↓</button>
+      </span>
+    </div>
+    <article class="oa-timeline__card">
+      <span class="oa-timeline__card-arrow" aria-hidden="true"></span>
+      {% for row in group.rows %}
+        <div class="oa-timeline__entry">
+          <div class="oa-timeline__type">
+            {% if row.data_type_url %}
+              <a href="{{ row.data_type_url }}">{{ row.data_type }}</a>
+            {% else %}
+              {{ row.data_type }}
+            {% endif %}
+          </div>
+          <div class="oa-timeline__value">
+            {% if row.value %}
+              {{ row.value }}
+            {% endif %}
+            {% if row.file %}
+              <a href="{{ row.file.url }}">{{ row.file.name }}</a>
+            {% endif %}
+            {% if row.data_reference %}
+              <span class="oa-timeline__reference">{{ row.data_reference }}</span>
+            {% endif %}
+          </div>
+          <div class="oa-timeline__meta">
+            {% if not row.valid_from %}
+              {% trans "Recorded" %} ·
+            {% endif %}
+            {% if row.valid_to %}
+              {% blocktrans with end=row.valid_to|date:"Y-m-d" %}until {{ end }}{% endblocktrans %}
+            {% else %}
+              {% trans "Current" %}
+            {% endif %}
+            · {{ row.source_label }}
+          </div>
+        </div>
+      {% endfor %}
+    </article>
+  </li>
+{% endfor %}

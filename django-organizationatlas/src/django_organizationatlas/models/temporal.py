@@ -69,7 +69,5 @@ class TemporalValidityMixin(models.Model):
     def clean(self):
         super().clean()
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
-            raise ValidationError(
-                {"valid_to": _("'Valid to' cannot be earlier than 'Valid from'.")}
-            )
+            raise ValidationError({"valid_to": _("'Valid to' cannot be earlier than 'Valid from'.")})
         self._validate_single_open_record()

@@ -19,9 +19,7 @@ class DjangoOrganizationatlasConfig(AppConfig):
         try:
             from simple_history import register
         except ImportError as exc:
-            raise ImproperlyConfigured(
-                "django-simple-history is required. Install django-organizationatlas."
-            ) from exc
+            raise ImproperlyConfigured("django-simple-history is required. Install django-organizationatlas.") from exc
         if not self.apps.is_installed("simple_history"):
             raise ImproperlyConfigured("Add 'simple_history' to INSTALLED_APPS.")
         for model in list(self.get_models()):
@@ -34,4 +32,3 @@ class DjangoOrganizationatlasConfig(AppConfig):
                 app=self.name,
                 table_name=f"oa_hist_{model._meta.model_name}",
             )
-

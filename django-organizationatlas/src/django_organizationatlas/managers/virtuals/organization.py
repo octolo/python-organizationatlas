@@ -8,24 +8,22 @@ class OrganizationAtlasVirtualOrganizationManager(BaseServiceProviderManager):
     """Manager for organization search from organizationatlas."""
 
     _commands = {
-        'search_organization': search_organization,
-        'search_organization_by_reference': search_organization_by_reference,
+        "search_organization": search_organization,
+        "search_organization_by_reference": search_organization_by_reference,
     }
 
-    _args_available = ['query', 'code', 'first', 'backend']
+    _args_available = ["query", "code", "first", "backend"]
 
     def search_organization(self, query: str, first: bool = False, **kwargs: Any) -> Any:
-        return self.get_queryset_command('search_organization', query=query, first=first, **kwargs)
+        return self.get_queryset_command("search_organization", query=query, first=first, **kwargs)
 
     def search_organization_by_reference(self, code: str, **kwargs: Any) -> Any:
         code_parts = code.split("_")
         reference = code_parts[-1]
         backend = "_".join(code_parts[:-1])
         return self.get_queryset_command(
-            'search_organization_by_reference',
-            code=reference,
-            attribute_search={"name": backend},
-            **kwargs)
+            "search_organization_by_reference", code=reference, attribute_search={"name": backend}, **kwargs
+        )
 
     def get_data(self) -> Any:
         if not self.query and not self.code:

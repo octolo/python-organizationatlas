@@ -1,0 +1,5 @@
+category,code,description,country_code,source,characteristics,priority
+Stock kind,shareholder,Title,XG,organizationatlas,Default instrument. Legacy code SHAREHOLDER,10
+Stock kind,shares,Partnership share,XG,organizationatlas,Part sociale. Legacy code SHARES,9
+Stock kind,voice,Vote,XG,organizationatlas,Voix. Legacy code VOICE,8
+Stock kind,title,Title,XG,organizationatlas,Alternate title code from company. Legacy code TITLE,7

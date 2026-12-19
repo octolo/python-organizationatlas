@@ -34,13 +34,17 @@ VALUE_TYPE_CHOICES = [
     ("bool", _("Boolean")),
     ("date", _("Date")),
     ("json", _("JSON")),
-    ('image', _('Image')),
-    ('file', _('File')),
+    ("image", _("Image")),
+    ("file", _("File")),
 ]
 
 
 def reference_for_value(
-    data_type: str, country: str, value: str, *, category_id=None,
+    data_type: str,
+    country: str,
+    value: str,
+    *,
+    category_id=None,
 ):
     """Find a value reference, preferring the specified country."""
     categories = (
@@ -55,25 +59,32 @@ def reference_for_value(
         OrganizationAtlasReference.objects.filter(
             categories,
             code=normalize_reference_code(value),
-            default_value='',
+            default_value="",
         )
         .order_by(
             models.Case(
                 models.When(category__country_code=country, then=0),
                 default=1,
             ),
-            '-priority',
+            "-priority",
         )
         .first()
     )
 
 
 def reference_value(
-    data_type: str, country: str, value: str, *, category_id=None,
+    data_type: str,
+    country: str,
+    value: str,
+    *,
+    category_id=None,
 ) -> str:
     """Return a known reference's display code, or the unchanged value."""
     reference = reference_for_value(
-        data_type, country, value, category_id=category_id,
+        data_type,
+        country,
+        value,
+        category_id=category_id,
     )
     return reference.display_code if reference is not None else value
 
@@ -91,15 +102,15 @@ class OrganizationAtlasDataType(models.Model):
         verbose_name=_("Value Type"),
         choices=VALUE_TYPE_CHOICES,
         default="str",
-        help_text=_('Type of the value (str, int, float, bool, date, json, image, file)'),
+        help_text=_("Type of the value (str, int, float, bool, date, json, image, file)"),
     )
     category = models.ForeignKey(
-        'django_organizationatlas.OrganizationAtlasReferenceCategory',
+        "django_organizationatlas.OrganizationAtlasReferenceCategory",
         null=True,
         blank=True,
         on_delete=models.PROTECT,
-        related_name='data_types',
-        verbose_name=_('Reference category'),
+        related_name="data_types",
+        verbose_name=_("Reference category"),
     )
 
     objects = OrganizationAtlasDataTypeManager()
@@ -110,14 +121,14 @@ class OrganizationAtlasDataType(models.Model):
         ordering = ["data_type"]
         constraints = [
             models.UniqueConstraint(
-                fields=['data_type', 'category'],
+                fields=["data_type", "category"],
                 condition=Q(category__isnull=False),
-                name='unique_datatype_category',
+                name="unique_datatype_category",
             ),
             models.UniqueConstraint(
-                fields=['data_type'],
+                fields=["data_type"],
                 condition=Q(category__isnull=True),
-                name='unique_datatype_without_category',
+                name="unique_datatype_without_category",
             ),
         ]
 
@@ -137,27 +148,18 @@ class OrganizationAtlasDataType(models.Model):
         )
         if not self.category.unique:
             active = active.filter(main=True)
-        if (
-            active.values('organization_id')
-            .annotate(total=Count('pk'))
-            .filter(total__gt=1)
-            .exists()
-        ):
-            raise ValidationError({
-                'category': _(
-                    'Resolve conflicting active data before assigning '
-                    'this category.'
-                ),
-            })
+        if active.values("organization_id").annotate(total=Count("pk")).filter(total__gt=1).exists():
+            raise ValidationError(
+                {
+                    "category": _("Resolve conflicting active data before assigning this category."),
+                }
+            )
 
     def save(self, *args, **kwargs):
-        update_fields = kwargs.get('update_fields')
-        if not self.pk or (
-            update_fields is not None
-            and not {'category', 'category_id'}.intersection(update_fields)
-        ):
+        update_fields = kwargs.get("update_fields")
+        if not self.pk or (update_fields is not None and not {"category", "category_id"}.intersection(update_fields)):
             return super().save(*args, **kwargs)
-        with transaction.atomic(using=kwargs.get('using')):
+        with transaction.atomic(using=kwargs.get("using")):
             type(self).objects.select_for_update().get(pk=self.pk)
             if self.category_id:
                 self.category = OrganizationAtlasReferenceCategory.objects.select_for_update().get(
@@ -168,7 +170,11 @@ class OrganizationAtlasDataType(models.Model):
 
     @classmethod
     def for_key(
-        cls, data_type: str, value_type: str = "str", *, category=None,
+        cls,
+        data_type: str,
+        value_type: str = "str",
+        *,
+        category=None,
     ):
         """Return the shared type, creating it with value_type only the first time."""
         return cls.objects.for_key(data_type, value_type, category=category)
@@ -181,7 +187,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
 
     organization = models.ForeignKey(
         OrganizationAtlasOrganization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="to_organizationatlasdata",
         verbose_name=_("Organization"),
         help_text=_("Organization this data belongs to"),
@@ -202,13 +208,13 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         upload_to=data_file_upload_to,
         storage=data_file_storage,
         blank=True,
-        verbose_name=_('File'),
-        help_text=_('File or image associated with this data.'),
+        verbose_name=_("File"),
+        help_text=_("File or image associated with this data."),
     )
     main = models.BooleanField(
         default=False,
-        verbose_name=_('Main'),
-        help_text=_('Whether this data is marked as main.'),
+        verbose_name=_("Main"),
+        help_text=_("Whether this data is marked as main."),
     )
     reference = models.ManyToManyField(
         OrganizationAtlasReference,
@@ -240,7 +246,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
     @property
     def typed_value(self) -> Any:
         value_type = self.data_type.value_type
-        if value_type in {'image', 'file'}:
+        if value_type in {"image", "file"}:
             return self.file
         if value_type == "str":
             return self.value
@@ -265,27 +271,29 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         super().clean()
         if not self.data_type_id:
             return
-        if self.data_type.value_type in {'image', 'file'}:
+        if self.data_type.value_type in {"image", "file"}:
             if not self.file:
-                raise ValidationError({'file': _('A file is required.')})
+                raise ValidationError({"file": _("A file is required.")})
             if self.value:
-                raise ValidationError({'value': _('Leave value empty for files.')})
-            if self.data_type.value_type == 'image':
+                raise ValidationError({"value": _("Leave value empty for files.")})
+            if self.data_type.value_type == "image":
+                committed = bool(getattr(self.file, "_committed", False))
                 try:
                     forms.ImageField().clean(self.file)
                 except ValidationError as exc:
-                    raise ValidationError({'file': exc.messages}) from exc
+                    raise ValidationError({"file": exc.messages}) from exc
+                finally:
+                    if committed:
+                        self.file.close()
             return
         if self.file:
-            raise ValidationError({'file': _('Files require a file or image type.')})
+            raise ValidationError({"file": _("Files require a file or image type.")})
         if not self.value:
-            raise ValidationError({'value': _('A value is required.')})
+            raise ValidationError({"value": _("A value is required.")})
         try:
             self.typed_value
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
-            raise ValidationError(
-                {"value": _("Value does not match the declared data type.")}
-            ) from exc
+            raise ValidationError({"value": _("Value does not match the declared data type.")}) from exc
 
     def save(self, *args, normalize_reference=True, **kwargs):
         update_fields = kwargs.get("update_fields")
@@ -301,7 +309,9 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             if not country or country == USER_COUNTRY_CODE:
                 country = self.organization.country_code or ""
             display = reference_value(
-                self.data_type.data_type, country, self.value,
+                self.data_type.data_type,
+                country,
+                self.value,
                 category_id=self.data_type.category_id,
             )
             if display != self.value:
@@ -310,23 +320,27 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                     if self.data_type.category_id
                     else Q(category__name=category_name(self.data_type.data_type))
                 )
-                dynamic_reference = self.pk and self.reference.filter(
-                    ~category_filter
-                    | Q(default_value__gt=""),
-                ).exists()
+                dynamic_reference = (
+                    self.pk
+                    and self.reference.filter(
+                        ~category_filter | Q(default_value__gt=""),
+                    ).exists()
+                )
                 if not dynamic_reference:
                     self.value = display
         guarded_fields = {
-            'organization', 'data_type', 'valid_to', 'main',
-            'source', 'country_code', 'metadata',
+            "organization",
+            "data_type",
+            "valid_to",
+            "main",
+            "source",
+            "country_code",
+            "metadata",
         }
-        guarded_fields.update({'organization_id', 'data_type_id'})
-        if (
-            update_fields is not None
-            and not guarded_fields.intersection(update_fields)
-        ):
+        guarded_fields.update({"organization_id", "data_type_id"})
+        if update_fields is not None and not guarded_fields.intersection(update_fields):
             return super().save(*args, **kwargs)
-        with transaction.atomic(using=kwargs.get('using')):
+        with transaction.atomic(using=kwargs.get("using")):
             candidate = self
             if update_fields is not None and self.pk:
                 candidate = type(self).objects.get(pk=self.pk)
@@ -358,26 +372,30 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
 
     def _active_data(self):
         today = timezone.localdate()
-        return type(self).objects.filter(
-            Q(valid_to__isnull=True) | Q(valid_to__gt=today),
-            organization_id=self.organization_id,
-            data_type_id=self.data_type_id,
-        ).exclude(pk=self.pk)
+        return (
+            type(self)
+            .objects.filter(
+                Q(valid_to__isnull=True) | Q(valid_to__gt=today),
+                organization_id=self.organization_id,
+                data_type_id=self.data_type_id,
+            )
+            .exclude(pk=self.pk)
+        )
 
     def _close_other_active_data(self):
         today = timezone.localdate()
         for row in self._active_data().select_for_update():
             if row.valid_from and row.valid_from > today:
                 raise ValidationError(
-                    _('Cannot close a data period before its start date.'),
+                    _("Cannot close a data period before its start date."),
                 )
             row.valid_to = today
-            row.save(update_fields=['valid_to', 'updated_at'])
+            row.save(update_fields=["valid_to", "updated_at"])
 
     def _clear_other_main_data(self):
         for row in self._active_data().filter(main=True).select_for_update():
             row.main = False
-            row.save(update_fields=['main', 'updated_at'])
+            row.save(update_fields=["main", "updated_at"])
 
     def _check_uncategorized_open_record(self):
         if self.valid_to is not None:
@@ -388,9 +406,10 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         if not source and user is not None and user.is_authenticated and user.pk:
             source = self._manual_source(user)
             country = country or USER_COUNTRY_CODE
-        trace = (self.metadata or {}).get('trace') or ''
+        trace = (self.metadata or {}).get("trace") or ""
         duplicates = (
-            type(self).objects.filter(
+            type(self)
+            .objects.filter(
                 organization_id=self.organization_id,
                 data_type_id=self.data_type_id,
                 source=source,
@@ -400,7 +419,8 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             .exclude(pk=self.pk)
             .annotate(
                 trace_key=Coalesce(
-                    KeyTextTransform('trace', 'metadata'), Value(''),
+                    KeyTextTransform("trace", "metadata"),
+                    Value(""),
                     output_field=models.TextField(),
                 ),
             )
@@ -408,14 +428,11 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         )
         if duplicates.exists():
             raise IntegrityError(
-                'An open data record already exists for this key.',
+                "An open data record already exists for this key.",
             )
 
     def __str__(self):
-        return (
-            f"{self.organization.denomination} - {self.source} - "
-            f"{self.country_code} - {self.data_type}"
-        )
+        return f"{self.organization.denomination} - {self.source} - {self.country_code} - {self.data_type}"
 
     def data_reference(self):
         if hasattr(self, "sql_data_reference"):
@@ -458,6 +475,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             .first()
         )
         return description or ""
+
     data_reference.short_description = _("Reference")
     data_reference = property(data_reference)
 

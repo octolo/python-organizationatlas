@@ -25,10 +25,15 @@ class HuwiseProvider(OrganizationAtlasFranceProvider):
     priority = 3
 
     fields_associations = {
-        "denomination": ("denominationunitelegale", "denominationusuelleetablissement"),
+        "denomination": (
+            "denominationunitelegale",
+            "denominationusuelleetablissement",
+            "nomunitelegale",
+        ),
         "reference": ("identifiantassociationunitelegale", "siret", "siren"),
         "siren": "siren",
         "siret": "siret",
+        "nic": "nic",
         "rna": "identifiantassociationunitelegale",
         "ape": "activiteprincipaleunitelegale",
         "ape_noun": "nomenclatureactiviteprincipaleunitelegale",
@@ -54,11 +59,36 @@ class HuwiseProvider(OrganizationAtlasFranceProvider):
             self._get_nested_value(data, "libellecommuneetablissement"),
         )
 
+    def get_normalize_is_headquarters(self, data: dict[str, Any]) -> bool:
+        flag = data.get("etablissementSiege")
+        if flag is None:
+            flag = data.get("etablissementsiege")
+        return self._as_bool(flag)
+
+    def _repetition(self, data: dict[str, Any]) -> Any:
+        return self._get_nested_value(data, "indicerepetitionetablissement")
+
+    def _address_details(self, data: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "address_line2": self._get_nested_value(data, "complementadresseetablissement"),
+            "sorting_code": self._cedex(
+                self._get_nested_value(data, "codecedexetablissement"),
+                self._get_nested_value(data, "libellecedexetablissement"),
+            ),
+            "po_box": self._get_nested_value(data, "distributionspecialeetablissement"),
+            "country": self._get_nested_value(data, "libellepaysetrangeretablissement"),
+            "country_code": self._get_nested_value(data, "codepaysetrangeretablissement"),
+        }
+
     def get_normalize_address_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
-        return self._build_address_json(*self._get_address_parts(data))
+        return self._build_address_json(
+            *self._get_address_parts(data),
+            repetition=self._repetition(data),
+            **self._address_details(data),
+        )
 
     def get_normalize_address(self, data: dict[str, Any]) -> str | None:
-        return self._build_address_str(*self._get_address_parts(data))
+        return self._build_address_str(*self._get_address_parts(data), repetition=self._repetition(data))
 
     def _call_api(self, where: str) -> dict[str, Any]:
         dataset_id = self._get_config_or_env("SIREN_DATASET_ID", default="economicref-france-sirene-v3")

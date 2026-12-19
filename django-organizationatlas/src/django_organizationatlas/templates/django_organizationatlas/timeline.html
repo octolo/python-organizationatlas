@@ -1,4 +1,4 @@
-{% extends "admin/base_site.html" %}
+{% extends "admin_boost/change_list.html" %}
 {% load i18n %}
 
 {% block extrastyle %}
@@ -23,29 +23,64 @@
   }
   .oa-timeline__item {
     position: relative;
-    width: 50%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 5.5rem;
+    width: 100%;
     box-sizing: border-box;
-    padding: 0 2.75rem 2rem 0;
+    padding: 0 0 2rem;
   }
-  .oa-timeline__item:nth-child(even) {
-    margin-left: 50%;
-    padding: 0 0 2rem 2.75rem;
+  .oa-timeline__pin {
+    position: sticky;
+    top: 0.5rem;
+    align-self: start;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    gap: 0.2rem;
+    margin-top: 12px;
+  }
+  .oa-timeline__item:nth-child(even) .oa-timeline__pin {
+    flex-direction: row-reverse;
+  }
+  .oa-timeline__jump {
+    display: inline-flex;
+    gap: 0.05rem;
+  }
+  .oa-timeline__jump button {
+    margin: 0;
+    padding: 0 0.15rem;
+    border: 0;
+    background: transparent;
+    color: var(--link-fg);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .oa-timeline__jump button:hover,
+  .oa-timeline__jump button:focus-visible {
+    color: var(--link-hover-color);
+    background: var(--darkened-bg);
+    border-radius: 3px;
+  }
+  .oa-timeline__jump button[hidden] {
+    display: none;
   }
   .oa-timeline__dot {
     position: absolute;
-    top: 12px;
+    top: 2px;
     width: 0;
     height: 0;
     border-style: solid;
     z-index: 1;
   }
   .oa-timeline__item:nth-child(odd) .oa-timeline__dot {
-    right: 0;
+    left: calc(-2.75rem - 18px);
     border-width: 10px 18px 10px 0;
     border-color: transparent var(--secondary) transparent transparent;
   }
   .oa-timeline__item:nth-child(even) .oa-timeline__dot {
-    left: 0;
+    left: calc(100% + 2.75rem);
     border-width: 10px 0 10px 18px;
     border-color: transparent transparent transparent var(--secondary);
   }
@@ -55,37 +90,57 @@
     border-radius: 6px;
     padding: 14px 16px 8px;
   }
-  .oa-timeline__card::after {
-    content: "";
-    position: absolute;
-    top: 14px;
-    border: 8px solid transparent;
+  .oa-timeline__card-arrow {
+    position: sticky;
+    top: calc(0.5rem + 2px);
+    display: block;
+    width: 0;
+    height: 0;
+    border-style: solid;
+    z-index: 1;
+    pointer-events: none;
+    margin-bottom: -20px;
   }
-  .oa-timeline__item:nth-child(odd) .oa-timeline__card::after {
-    right: -8px;
-    border-left-color: var(--darkened-bg);
-    border-right: 0;
+  .oa-timeline__item:nth-child(odd) .oa-timeline__card-arrow {
+    margin-left: auto;
+    margin-right: -34px;
+    border-width: 10px 0 10px 18px;
+    border-color: transparent transparent transparent var(--darkened-bg);
   }
-  .oa-timeline__item:nth-child(even) .oa-timeline__card::after {
-    left: -8px;
-    border-right-color: var(--darkened-bg);
-    border-left: 0;
+  .oa-timeline__item:nth-child(even) .oa-timeline__card-arrow {
+    margin-left: -34px;
+    border-width: 10px 18px 10px 0;
+    border-color: transparent var(--darkened-bg) transparent transparent;
   }
   .oa-timeline__date {
-    position: absolute;
-    top: 13px;
     margin: 0;
+    padding: 0.15rem 0.4rem;
+    background: var(--body-bg);
     font-size: 15px;
     font-weight: 600;
     line-height: 1.2;
     color: var(--link-fg);
     white-space: nowrap;
   }
-  .oa-timeline__item:nth-child(odd) .oa-timeline__date {
-    left: calc(100% + 1rem);
+  .oa-timeline__item:nth-child(odd) .oa-timeline__card {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .oa-timeline__item:nth-child(odd) .oa-timeline__pin {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: start;
+  }
+  .oa-timeline__item:nth-child(even) .oa-timeline__card {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .oa-timeline__item:nth-child(even) .oa-timeline__pin {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: end;
   }
   .oa-timeline__item:nth-child(even) .oa-timeline__date {
-    right: calc(100% + 1rem);
     text-align: right;
   }
   .oa-timeline__entry {
@@ -96,7 +151,7 @@
     padding: 0.45rem 0;
     border-top: 1px solid var(--hairline-color);
   }
-  .oa-timeline__entry:first-child {
+  .oa-timeline__card-arrow + .oa-timeline__entry {
     border-top: 0;
     padding-top: 0;
   }
@@ -124,6 +179,24 @@
     color: var(--body-medium-color);
     font-size: 12px;
   }
+  .oa-timeline__toolbar {
+    display: flex;
+    gap: 1rem;
+    justify-content: center;
+    align-items: center;
+    margin: 0 0 1.5rem;
+  }
+  .oa-timeline__toolbar a[aria-current="true"] {
+    font-weight: 600;
+    color: var(--body-fg);
+    text-decoration: none;
+    pointer-events: none;
+  }
+  .oa-timeline__more {
+    min-height: 1.5rem;
+    text-align: center;
+    color: var(--body-medium-color);
+  }
   @media (max-width: 960px) {
     .oa-timeline::before {
       left: 8px;
@@ -131,97 +204,206 @@
     }
     .oa-timeline__item,
     .oa-timeline__item:nth-child(even) {
+      display: block;
       width: 100%;
-      margin-left: 0;
       padding: 0 0 1.5rem 2.5rem;
     }
     .oa-timeline__item:nth-child(odd) .oa-timeline__dot,
     .oa-timeline__item:nth-child(even) .oa-timeline__dot {
-      left: 10px;
-      right: auto;
+      top: 4px;
+      left: -1.9rem;
       border-width: 10px 0 10px 18px;
       border-color: transparent transparent transparent var(--secondary);
+    }
+    .oa-timeline__pin,
+    .oa-timeline__item:nth-child(odd) .oa-timeline__pin,
+    .oa-timeline__item:nth-child(even) .oa-timeline__pin {
+      position: sticky;
+      top: 0;
+      justify-self: start;
+      flex-direction: row;
+      margin: 0 0 0.35rem;
     }
     .oa-timeline__date,
     .oa-timeline__item:nth-child(odd) .oa-timeline__date,
     .oa-timeline__item:nth-child(even) .oa-timeline__date {
-      position: static;
-      margin: 0 0 0.35rem;
+      margin: 0;
+      padding: 0.25rem 0;
       text-align: left;
       white-space: normal;
     }
-    .oa-timeline__item:nth-child(odd) .oa-timeline__card::after,
-    .oa-timeline__item:nth-child(even) .oa-timeline__card::after {
-      left: -8px;
-      right: auto;
-      border-right-color: var(--darkened-bg);
-      border-left: 0;
-      border-left-color: transparent;
+    .oa-timeline__item:nth-child(odd) .oa-timeline__card-arrow,
+    .oa-timeline__item:nth-child(even) .oa-timeline__card-arrow {
+      top: 1.6rem;
+      margin-left: -34px;
+      margin-right: 0;
+      border-width: 10px 18px 10px 0;
+      border-color: transparent var(--darkened-bg) transparent transparent;
     }
   }
 </style>
 {% endblock %}
 
-{% block breadcrumbs %}
-<div class="breadcrumbs">
-<a href="{% url 'admin:index' %}">{% trans 'Home' %}</a>
-&rsaquo; <a href="{{ changelist_url }}">{{ opts.verbose_name_plural|capfirst }}</a>
-&rsaquo; <a href="{{ original_url }}">{{ original }}</a>
-&rsaquo; {{ title }}
-</div>
-{% endblock %}
-
-{% block content %}
+{% block result_list %}
+<nav class="oa-timeline__toolbar">
+  <a href="{{ order_asc_url }}"{% if order != "desc" %} aria-current="true"{% endif %}>{% trans "Oldest first" %}</a>
+  <a href="{{ order_desc_url }}"{% if order == "desc" %} aria-current="true"{% endif %}>{% trans "Newest first" %}</a>
+</nav>
 {% if groups %}
-  <ol class="oa-timeline">
-    {% for group in groups %}
-      <li class="oa-timeline__item">
-        <span class="oa-timeline__dot" aria-hidden="true"></span>
-        <h2 class="oa-timeline__date">
-          {% if group.start_at %}
-            {{ group.start_at|date:"Y-m-d" }}
-          {% else %}
-            {% trans "No start date" %}
-          {% endif %}
-        </h2>
-        <article class="oa-timeline__card">
-          {% for row in group.rows %}
-            <div class="oa-timeline__entry">
-              <div class="oa-timeline__type">
-                {% if row.data_type_url %}
-                  <a href="{{ row.data_type_url }}">{{ row.data_type }}</a>
-                {% else %}
-                  {{ row.data_type }}
-                {% endif %}
-              </div>
-              <div class="oa-timeline__value">
-                {% if row.file %}
-                  <a href="{{ row.file.url }}">{{ row.file.name }}</a>
-                {% else %}
-                  {{ row.value }}
-                {% endif %}
-                {% if row.data_reference %}
-                  <span class="oa-timeline__reference">{{ row.data_reference }}</span>
-                {% endif %}
-              </div>
-              <div class="oa-timeline__meta">
-                {% if not row.valid_from %}
-                  {% trans "Recorded" %} ·
-                {% endif %}
-                {% if row.valid_to %}
-                  {% blocktrans with end=row.valid_to|date:"Y-m-d" %}until {{ end }}{% endblocktrans %}
-                {% else %}
-                  {% trans "Current" %}
-                {% endif %}
-                · {{ row.source_label }}
-              </div>
-            </div>
-          {% endfor %}
-        </article>
-      </li>
-    {% endfor %}
+  <ol class="oa-timeline" id="oa-timeline"{% if previous_page_url %} data-previous="{{ previous_page_url }}"{% endif %}>
+    {% include "django_organizationatlas/timeline_groups.html" %}
   </ol>
+  {% if next_page_url %}
+    <p class="oa-timeline__more" id="oa-timeline-more" data-next="{{ next_page_url }}">
+      {% trans "Scroll to load more" %}
+    </p>
+  {% endif %}
+{% elif search or cl.has_active_filters %}
+  <p>{% trans "No timeline entry matches this search." %}</p>
 {% else %}
   <p>{% trans "No data for this organization." %}</p>
 {% endif %}
+{% endblock %}
+
+{% block footer %}
+{{ block.super }}
+<script>
+(function () {
+  var list = document.getElementById("oa-timeline");
+  var more = document.getElementById("oa-timeline-more");
+  if (!list) {
+    return;
+  }
+  var loading = null;
+  function items() {
+    return list.querySelectorAll(".oa-timeline__item");
+  }
+  function syncJumps() {
+    var rows = items();
+    var canLoad = Boolean(more && more.dataset.next);
+    rows.forEach(function (item, index) {
+      var prev = item.querySelector('[data-jump="prev"]');
+      var next = item.querySelector('[data-jump="next"]');
+      if (prev) {
+        prev.hidden = index === 0 && !list.dataset.previous;
+      }
+      if (next) {
+        next.hidden = index === rows.length - 1 && !canLoad;
+      }
+    });
+  }
+  function scrollToItem(item) {
+    var top = item.getBoundingClientRect().top + window.scrollY;
+    window.scrollTo({top: Math.max(0, top), behavior: "smooth"});
+  }
+  function appendGroups(html) {
+    var wrap = document.createElement("ol");
+    wrap.innerHTML = html;
+    var incoming = Array.prototype.slice.call(wrap.children);
+    if (!incoming.length) {
+      return;
+    }
+    var last = list.lastElementChild;
+    var first = incoming[0];
+    if (last && first && last.dataset.startAt === first.dataset.startAt) {
+      var lastCard = last.querySelector(".oa-timeline__card");
+      var firstCard = first.querySelector(".oa-timeline__card");
+      firstCard.querySelectorAll(".oa-timeline__entry").forEach(function (entry) {
+        lastCard.appendChild(entry);
+      });
+      first.remove();
+    }
+    incoming.forEach(function (item) {
+      if (item.parentNode) {
+        list.appendChild(item);
+      }
+    });
+    syncJumps();
+  }
+  function loadMore() {
+    if (loading) {
+      return loading;
+    }
+    var next = more && more.dataset.next;
+    if (!next) {
+      return Promise.resolve();
+    }
+    loading = fetch(next, {headers: {"X-Requested-With": "XMLHttpRequest"}})
+      .then(function (response) {
+        more.dataset.next = response.headers.get("X-Timeline-Next") || "";
+        return response.text();
+      })
+      .then(function (html) {
+        appendGroups(html);
+        if (more && !more.dataset.next) {
+          more.remove();
+          more = null;
+        }
+      })
+      .finally(function () {
+        loading = null;
+        syncJumps();
+        maybeLoad();
+      });
+    return loading;
+  }
+  function maybeLoad() {
+    if (!more || !more.dataset.next || loading) {
+      return;
+    }
+    var rect = more.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 200) {
+      loadMore();
+    }
+  }
+  function jumpNext(item) {
+    if (item.nextElementSibling) {
+      scrollToItem(item.nextElementSibling);
+      return;
+    }
+    loadMore().then(function () {
+      if (item.nextElementSibling) {
+        scrollToItem(item.nextElementSibling);
+      } else if (more && more.dataset.next) {
+        jumpNext(item);
+      }
+    });
+  }
+  list.addEventListener("click", function (event) {
+    var button = event.target.closest("[data-jump]");
+    if (!button || button.hidden) {
+      return;
+    }
+    var item = button.closest(".oa-timeline__item");
+    if (!item) {
+      return;
+    }
+    if (button.dataset.jump === "prev") {
+      if (item.previousElementSibling) {
+        scrollToItem(item.previousElementSibling);
+      } else if (list.dataset.previous) {
+        window.location = list.dataset.previous + "#oa-prev-date";
+      }
+      return;
+    }
+    jumpNext(item);
+  });
+  syncJumps();
+  if (window.location.hash === "#oa-prev-date" && list.lastElementChild) {
+    scrollToItem(list.lastElementChild);
+  }
+  if (!more) {
+    return;
+  }
+  if (window.IntersectionObserver) {
+    new IntersectionObserver(function (entries) {
+      if (entries.some(function (entry) { return entry.isIntersecting; })) {
+        loadMore();
+      }
+    }, {rootMargin: "200px"}).observe(more);
+  }
+  window.addEventListener("scroll", maybeLoad, {passive: true});
+  maybeLoad();
+})();
+</script>
 {% endblock %}

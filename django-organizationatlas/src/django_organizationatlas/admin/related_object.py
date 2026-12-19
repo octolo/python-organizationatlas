@@ -29,9 +29,7 @@ class OrganizationAtlasRelatedObjectAdminMixin:
         return format_html('<a href="{}">{}</a>', url, label)
 
 
-class OrganizationAtlasRelatedObjectInline(
-    OrganizationAtlasRelatedObjectAdminMixin, admin.TabularInline
-):
+class OrganizationAtlasRelatedObjectInline(OrganizationAtlasRelatedObjectAdminMixin, admin.TabularInline):
     """Related objects edited from the organization page."""
 
     model = OrganizationAtlasRelatedObject
@@ -42,9 +40,7 @@ class OrganizationAtlasRelatedObjectInline(
 
 
 @admin.register(OrganizationAtlasRelatedObject)
-class OrganizationAtlasRelatedObjectAdmin(
-    OrganizationAtlasRelatedObjectAdminMixin, with_history(AdminBoostModel)
-):
+class OrganizationAtlasRelatedObjectAdmin(OrganizationAtlasRelatedObjectAdminMixin, with_history(AdminBoostModel)):
     """Admin for organization related objects."""
 
     list_display = [

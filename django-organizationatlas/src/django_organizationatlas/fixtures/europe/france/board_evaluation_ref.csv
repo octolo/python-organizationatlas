@@ -1,0 +1,12 @@
+category,code,description,country_code,source
+Board evaluation,AUTOYEAR,Auto-évaluation chaque année,FR,organizationatlas
+Board evaluation,AUTO2YEAR,Auto-évaluation (1 fois tous les 2 ans),FR,organizationatlas
+Board evaluation,AUTO3YEAR,Auto-évaluation (1 fois tous les 3 ans),FR,organizationatlas
+Board evaluation,EXTYEAR,Consultant externe chaque année,FR,organizationatlas
+Board evaluation,EXT2YEAR,Consultant externe tous les 2 ans,FR,organizationatlas
+Board evaluation,EXT3YEAR,Consultant externe tous les 3 ans,FR,organizationatlas
+Board evaluation,AUTO2YEAREXT,Auto-évaluation annuelle et consultant externe tous les 2 ans,FR,organizationatlas
+Board evaluation,AUTO3YEAREXT,Auto-évaluation annuelle et consultant externe tous les 3 ans,FR,organizationatlas
+Board evaluation,PRESNOTNECESSARY,Le Président estime qu'il n'est pas nécessaire de procéder à l'évaluation du fonctionnement du Conseil d'administration.,FR,organizationatlas
+Board evaluation,0PROCESSENABLE,"A ce jour, aucune procédure d'auto-évaluation du fonctionnement n'est mise en place par le Conseil.",FR,organizationatlas
+Board evaluation,0FORMDO,Aucune évaluation formalisée du Conseil n'a été réalisée jusqu'à aujourd'hui,FR,organizationatlas

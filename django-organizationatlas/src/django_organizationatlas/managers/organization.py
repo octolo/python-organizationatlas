@@ -7,11 +7,11 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         """Count all organizations with the same code, including this one."""
         counts = (
             self.model._base_manager.using(self.db)
-            .filter(code=OuterRef('code'))
+            .filter(code=OuterRef("code"))
             .order_by()
-            .values('code')
-            .annotate(total=Count('pk'))
-            .values('total')
+            .values("code")
+            .annotate(total=Count("pk"))
+            .values("total")
         )
         return self.annotate(
             sql_same_code_count=Subquery(counts, output_field=IntegerField()),
@@ -19,6 +19,7 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
 
     def with_headquarters(self):
         from ..models.address import OrganizationAtlasAddress
+
         return self.prefetch_related(
             Prefetch(
                 "to_organizationatlasaddress",

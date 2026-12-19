@@ -8,15 +8,15 @@ from .refresh import refresh_all_organizations
 
 def load_all_organization_histories(provider_names=None):
     """Import history for every organization."""
-    return refresh_all_organizations(provider_names, actions=['history'])
+    return refresh_all_organizations(provider_names, actions=["history"])
 
 
 def load_one_organization_history(organization_id, provider_names=None):
     """Import history for one organization and report provider errors."""
     organization = OrganizationAtlasOrganization.objects.get(pk=organization_id)
     result = load_history_from_providers(organization, provider_names)
-    if result['errors']:
-        raise RuntimeError('; '.join(result['errors']))
+    if result["errors"]:
+        raise RuntimeError("; ".join(result["errors"]))
     return result
 
 

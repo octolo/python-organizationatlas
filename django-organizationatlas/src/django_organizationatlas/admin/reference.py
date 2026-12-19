@@ -47,63 +47,69 @@ class _LibraryImportMixin:
     def _import_success(self, request, created_count, updated_count):
         messages.success(
             request,
-            _('Imported %(created)s created and %(updated)s updated rows.')
-            % {'created': created_count, 'updated': updated_count},
+            _("Imported %(created)s created and %(updated)s updated rows.")
+            % {"created": created_count, "updated": updated_count},
         )
         return self._changelist_url()
 
     @admin_boost_view(
-        'list',
-        _('Import from library'),
+        "list",
+        _("Import from library"),
         requires_object=False,
-        permission='change',
+        permission="change",
     )
     def import_from_library(self, request):
         request._organizationatlas_library_model = self.model
         fixture_admin = self.admin_site._registry[OrganizationAtlasReferenceFixture]
         return fixture_admin.changelist_view(
             request,
-            extra_context={'title': _('Import from library')},
+            extra_context={"title": _("Import from library")},
         )
 
     @admin_boost_view(
-        'confirm',
-        _('Import from library'),
+        "confirm",
+        _("Import from library"),
         requires_object=False,
-        permission='change',
+        permission="change",
         hidden=True,
     )
     def import_library_file(self, request, confirmed=False):
         if not self.has_change_permission(request):
-            messages.error(request, _('You do not have permission to import data.'))
+            messages.error(request, _("You do not have permission to import data."))
             return redirect(self._changelist_url())
-        relative = request.GET.get('fixture', '')
+        relative = request.GET.get("fixture", "")
         try:
             csv_path = resolve_fixture(relative, self.fixture_suffix)
         except CommandError:
-            messages.error(request, _('Unknown fixture.'))
+            messages.error(request, _("Unknown fixture."))
             return redirect(self._changelist_url())
         if confirmed:
             try:
                 created, updated = import_library_fixture(
-                    csv_path, self.fixture_suffix,
+                    csv_path,
+                    self.fixture_suffix,
                 )
             except (CommandError, UnicodeDecodeError) as error:
                 messages.error(request, str(error))
                 return redirect(self._changelist_url())
             return redirect(self._import_success(request, created, updated))
-        return {'confirm': _('Load or reload %(path)s?') % {'path': relative}}
+        return {"confirm": _("Load or reload %(path)s?") % {"path": relative}}
 
 
 @admin.register(OrganizationAtlasReferenceCategory)
 class OrganizationAtlasReferenceCategoryAdmin(
-    _LibraryImportMixin, with_history(AdminBoostModel),
+    _LibraryImportMixin,
+    with_history(AdminBoostModel),
 ):
     fixture_suffix = CATEGORY_FIXTURE_SUFFIX
     list_display = [
-        "name", "description", "country_code", 'unique', "reference_count",
+        "name",
+        "description",
+        "country_code",
+        "unique",
+        "reference_count",
     ]
-    list_filter = ["country_code", 'unique']
+    list_filter = ["country_code", "unique"]
     search_fields = ["name", "description", "country_code"]
     readonly_fields = ["reference_count"]
 
@@ -117,13 +123,14 @@ class OrganizationAtlasReferenceCategoryAdmin(
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
-            ["name", "description", "country_code", 'unique', "reference_count"],
+            ["name", "description", "country_code", "unique", "reference_count"],
         )
 
 
 @admin.register(OrganizationAtlasReference)
 class OrganizationAtlasReferenceAdmin(
-    _LibraryImportMixin, with_history(AdminBoostModel),
+    _LibraryImportMixin,
+    with_history(AdminBoostModel),
 ):
     fixture_suffix = REFERENCE_FIXTURE_SUFFIX
     list_display = ["code_label", "description", "characteristics", "priority", "used_count"]
@@ -140,12 +147,7 @@ class OrganizationAtlasReferenceAdmin(
     raw_id_fields = ["category", "source_category"]
 
     def get_queryset(self, request):
-        return (
-            super()
-            .get_queryset(request)
-            .select_related("category", "source_category")
-            .with_usage_count()
-        )
+        return super().get_queryset(request).select_related("category", "source_category").with_usage_count()
 
     @admin.display(description=_("Code"), ordering="code")
     def code_label(self, obj):
@@ -153,11 +155,13 @@ class OrganizationAtlasReferenceAdmin(
             return ""
         category = str(obj.category) if obj.category_id else ""
         return self.format_with_help_text(
-            self.format_label(obj.display_code), category,
+            self.format_label(obj.display_code),
+            category,
         )
 
     def used_count(self, obj):
         return getattr(obj, "sql_used_count", "—")
+
     used_count.short_description = _("Used count")
     used_count.admin_order_field = "sql_used_count"
 

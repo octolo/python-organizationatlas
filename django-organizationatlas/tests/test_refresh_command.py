@@ -84,14 +84,17 @@ def test_refresh_command_requires_a_country_when_the_code_is_shared():
 def test_refresh_command_selects_duplicate_by_id_and_rejects_ambiguous_code():
     original = _organization()
     duplicate = OrganizationAtlasOrganization.objects.create(
-        denomination='Octolo', code=original.code, source='insee',
-        country_code='FR', is_duplicate=True,
+        denomination="Octolo",
+        code=original.code,
+        source="insee",
+        country_code="FR",
+        is_duplicate=True,
     )
-    with pytest.raises(CommandError, match='--organization-id'):
-        call_command('refresh', '--code', original.code, '--country', 'FR')
+    with pytest.raises(CommandError, match="--organization-id"):
+        call_command("refresh", "--code", original.code, "--country", "FR")
     with patch(
-        'django_organizationatlas.management.commands.refresh.refresh_from_providers',
-        return_value={'refreshed': ['insee'], 'errors': []},
+        "django_organizationatlas.management.commands.refresh.refresh_from_providers",
+        return_value={"refreshed": ["insee"], "errors": []},
     ) as refresh:
-        call_command('refresh', '--organization-id', str(duplicate.pk))
+        call_command("refresh", "--organization-id", str(duplicate.pk))
     refresh.assert_called_once_with(duplicate, None)

@@ -9,7 +9,7 @@ class OrganizationAtlasPersonForm(forms.ModelForm):
     """Form with radio buttons for choice fields."""
 
     officer_or_owner = forms.ChoiceField(
-        choices=OrganizationAtlasPerson._meta.get_field('officer_or_owner').choices,
+        choices=OrganizationAtlasPerson._meta.get_field("officer_or_owner").choices or (),
         widget=forms.RadioSelect,
         label=_("Person Type"),
     )

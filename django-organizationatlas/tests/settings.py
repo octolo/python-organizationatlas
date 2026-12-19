@@ -92,6 +92,10 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 STATIC_URL = "static/"
 
+# Local files are stored under the project root and served at /organizationatlas/.
+MEDIA_URL = "/"
+MEDIA_ROOT = BASE_DIR
+
 # Default primary key field type
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -107,12 +111,12 @@ if find_spec("djrichtextfield") is not None:
     ]
     ORGANIZATIONATLAS_RICHTEXT_WIDGET = "djrichtextfield.widgets.RichTextWidget"
     DJRICHTEXTFIELD_CONFIG = {
-        'js': [f'//cdn.tiny.cloud/1/{os.getenv("TINYMCE_API_KEY")}/tinymce/5/tinymce.min.js'],
-        'init_template': 'djrichtextfield/init/tinymce.js',
-        'settings': {
-            'menubar': False,
-            'plugins': 'link image',
-            'toolbar': 'bold italic | link image | removeformat',
-            'width': 700
-        }
+        "js": [f"//cdn.tiny.cloud/1/{os.getenv('TINYMCE_API_KEY')}/tinymce/5/tinymce.min.js"],
+        "init_template": "djrichtextfield/init/tinymce.js",
+        "settings": {
+            "menubar": False,
+            "plugins": "link image",
+            "toolbar": "bold italic | link image | removeformat",
+            "width": 700,
+        },
     }

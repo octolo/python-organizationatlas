@@ -1,6 +1,7 @@
 from django.contrib.contenttypes.fields import GenericForeignKey
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
@@ -13,7 +14,10 @@ STAKEHOLDER_MODELS = tuple(STAKEHOLDER_KINDS.values())
 
 
 class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAtlasSourceBase):
-    """Relationship between a stakeholder (person or organization) and a target organization."""
+    """Relationship between a stakeholder and a target organization.
+
+    The stakeholder is a natural person, a legal entity, or a grouping such as an indivision.
+    """
 
     temporal_key_fields = ("content_type", "object_id", "to_organization", "relation_type")
 
@@ -22,7 +26,7 @@ class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAt
         on_delete=models.CASCADE,
         limit_choices_to=Q(app_label="django_organizationatlas", model__in=STAKEHOLDER_MODELS),
         verbose_name=_("Stakeholder Type"),
-        help_text=_("Type of the stakeholder (person or organization)"),
+        help_text=_("Type of the stakeholder (natural person, legal entity, or grouping)"),
     )
     object_id = models.PositiveBigIntegerField(
         verbose_name=_("Stakeholder ID"),
@@ -32,7 +36,7 @@ class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAt
 
     to_organization = models.ForeignKey(
         "django_organizationatlas.OrganizationAtlasOrganization",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="stakeholder_relations",
         verbose_name=_("To Organization"),
         help_text=_("Organization targeted by this stakeholder relation"),
@@ -47,6 +51,24 @@ class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAt
         limit_choices_to={"category__name": "Stakeholder relation"},
         verbose_name=_("Relation Type"),
         help_text=_("Nature of the stakeholder relationship"),
+    )
+    percentage = models.DecimalField(
+        max_digits=7,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0), MaxValueValidator(100)],
+        verbose_name=_("Percentage"),
+        help_text=_("Ownership interest held in the organization, from 0 to 100."),
+    )
+    shares_count = models.DecimalField(
+        max_digits=20,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(0)],
+        verbose_name=_("Shares count"),
+        help_text=_("Number of shares or equity interests held. Empty when unknown."),
     )
     other = models.CharField(
         max_length=255,
@@ -86,12 +108,10 @@ class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAt
             or self.content_type.model not in STAKEHOLDER_MODELS
         ):
             raise ValidationError(
-                {"content_type": _("Stakeholder must be a person or an organization.")}
+                {"content_type": _("Stakeholder must be a natural person, a legal entity, or a grouping.")}
             )
         if self.relation_type_id and self.relation_type.category.name != "Stakeholder relation":
-            raise ValidationError(
-                {"relation_type": _("Reference must belong to the 'stakeholder_relation' category.")}
-            )
+            raise ValidationError({"relation_type": _("Reference must belong to the 'stakeholder_relation' category.")})
 
     @property
     def stakeholder_kind(self) -> str | None:
@@ -103,7 +123,5 @@ class OrganizationAtlasStakeholderRelation(TemporalValidityMixin, OrganizationAt
         )
 
     def __str__(self):
-        relation_label = (
-            self.relation_type.code if self.relation_type else self.other or "?"
-        )
+        relation_label = self.relation_type.code if self.relation_type else self.other or "?"
         return f"{self.stakeholder} → {relation_label} → {self.to_organization}"

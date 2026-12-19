@@ -8,23 +8,28 @@ from .temporal import TemporalValidityMixin
 
 
 class OrganizationAtlasOrganizationRelation(TemporalValidityMixin, OrganizationAtlasSourceBase):
-    """Directional relationship between two organizations."""
+    """Directional relationship between two organizations.
+
+    The code is read with ``from_organization`` as the subject and
+    ``to_organization`` as the object. ``subsidiary_of`` means the from
+    organization is a subsidiary of the to organization.
+    """
 
     temporal_key_fields = ("from_organization", "to_organization", "relation_type")
 
     from_organization = models.ForeignKey(
         "django_organizationatlas.OrganizationAtlasOrganization",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="relations_from",
         verbose_name=_("From Organization"),
-        help_text=_("Organization that holds this relation"),
+        help_text=_("Subject of the relation. The code is read from this organization toward the other."),
     )
     to_organization = models.ForeignKey(
         "django_organizationatlas.OrganizationAtlasOrganization",
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="relations_to",
         verbose_name=_("To Organization"),
-        help_text=_("Organization targeted by this relation"),
+        help_text=_("Object of the relation."),
     )
     relation_type = models.ForeignKey(
         "django_organizationatlas.OrganizationAtlasReference",
@@ -72,7 +77,5 @@ class OrganizationAtlasOrganizationRelation(TemporalValidityMixin, OrganizationA
             )
 
     def __str__(self):
-        relation_label = (
-            self.relation_type.code if self.relation_type else self.other or "?"
-        )
+        relation_label = self.relation_type.code if self.relation_type else self.other or "?"
         return f"{self.from_organization} → {relation_label} → {self.to_organization}"

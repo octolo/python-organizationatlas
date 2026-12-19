@@ -32,7 +32,61 @@ ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS = {
     "backend_name": _f("Simple backend name (e.g., insee)"),
 }
 
-ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS = _list_response_fields("documents", "Documents")
+ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS = {
+    "document_type": _f("Document type", description="Document type, such as balo"),
+    "title": _f("Title"),
+    "date": _f("Date", "date"),
+    "valid_from": _f(
+        "Valid from",
+        "date",
+        "Date the source published the document",
+    ),
+    "resume": _f("Resume", description="Short resume of the document"),
+    "reference": _f("Reference", description="Publisher identifier of the document"),
+    "filename": _f("Filename"),
+    "file_url": _f("File URL", description="Address used to download the document file"),
+    "metadata": _f("Metadata", "json"),
+    "country_code": _f("Country code"),
+    "organizationatlas_id": _ID_FIELD,
+    "backend": _f("Backend display name"),
+    "backend_name": _f("Simple backend name (e.g., insee)"),
+}
+ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS = {
+    "event_type": _f("Event type", description="Event type, such as collective or modification"),
+    "title": _f("Title"),
+    "date": _f("Date", "date"),
+    "valid_from": _f(
+        "Valid from",
+        "date",
+        "Date the source published the event",
+    ),
+    "description": _f("Description"),
+    "reference": _f("Reference", description="Publisher identifier of the event"),
+    "url": _f("URL", description="Public page of the event"),
+    "filename": _f("Filename"),
+    "file_url": _f("File URL", description="Address used to download the event document"),
+    "metadata": _f("Metadata", "json"),
+    "country_code": _f("Country code"),
+    "organizationatlas_id": _ID_FIELD,
+    "backend": _f("Backend display name"),
+    "backend_name": _f("Simple backend name (e.g., insee)"),
+}
+ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS = {
+    "title": _f("Title"),
+    "date": _f("Date", "date"),
+    "valid_from": _f(
+        "Valid from",
+        "date",
+        "Date the source published the administrative record",
+    ),
+    "description": _f("Description"),
+    "reference": _f("Reference", description="Registry identifier of the organization"),
+    "metadata": _f("Metadata", "json"),
+    "country_code": _f("Country code"),
+    "organizationatlas_id": _ID_FIELD,
+    "backend": _f("Backend display name"),
+    "backend_name": _f("Simple backend name (e.g., insee)"),
+}
 ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS = _list_response_fields("events", "Events")
 ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS = _list_response_fields("officers", "Officers")
 ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS = _list_response_fields(
@@ -65,6 +119,8 @@ ORGANIZATIONATLAS_GET_ORGANIZATION_HISTORY_FIELDS = {
 __all__ = [
     "ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS",
     "ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS",
+    "ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS",
+    "ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS",
     "ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS",
     "ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS",
     "ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS",

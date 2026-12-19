@@ -34,7 +34,9 @@ class OrganizationAtlasReferenceFixtureAdmin(ReadOnlyVirtualAdmin, AdminBoostMod
 
     def _target_admin(self, request):
         model = getattr(
-            request, '_organizationatlas_library_model', OrganizationAtlasReference,
+            request,
+            "_organizationatlas_library_model",
+            OrganizationAtlasReference,
         )
         return self.admin_site._registry.get(model)
 
@@ -53,7 +55,7 @@ class OrganizationAtlasReferenceFixtureAdmin(ReadOnlyVirtualAdmin, AdminBoostMod
     def load_fixtures(self, request, queryset):
         target_admin = self._target_admin(request)
         if target_admin is None or not target_admin.has_change_permission(request):
-            messages.error(request, _('You do not have permission to import data.'))
+            messages.error(request, _("You do not have permission to import data."))
             return None
         created_count = 0
         updated_count = 0
@@ -61,16 +63,15 @@ class OrganizationAtlasReferenceFixtureAdmin(ReadOnlyVirtualAdmin, AdminBoostMod
             try:
                 path = resolve_fixture(fixture.path, target_admin.fixture_suffix)
                 created, updated = import_library_fixture(
-                    path, target_admin.fixture_suffix,
+                    path,
+                    target_admin.fixture_suffix,
                 )
             except (CommandError, UnicodeDecodeError) as error:
                 messages.error(request, str(error))
                 return None
             created_count += created
             updated_count += updated
-        return redirect(
-            target_admin._import_success(request, created_count, updated_count)
-        )
+        return redirect(target_admin._import_success(request, created_count, updated_count))
 
     @admin.display(description=_("Load"))
     def load_fixture(self, obj):
@@ -81,7 +82,7 @@ class OrganizationAtlasReferenceFixtureAdmin(ReadOnlyVirtualAdmin, AdminBoostMod
         )
         opts = model._meta
         url = reverse(
-            f'admin:{opts.app_label}_{opts.model_name}_import_library_file',
+            f"admin:{opts.app_label}_{opts.model_name}_import_library_file",
             current_app=self.admin_site.name,
         )
         return format_html(

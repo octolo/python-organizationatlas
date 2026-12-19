@@ -25,9 +25,9 @@ class Command(BaseCommand):
             help="Organization code. Defaults to every organization.",
         )
         selector.add_argument(
-            '--organization-id',
+            "--organization-id",
             type=int,
-            help='Select a specific organization by database ID.',
+            help="Select a specific organization by database ID.",
         )
         parser.add_argument(
             "--country",
@@ -42,11 +42,13 @@ class Command(BaseCommand):
     def handle(self, **options):
         providers = options["providers"] or None
         code = options["code"]
-        organization_id = options['organization_id']
+        organization_id = options["organization_id"]
         if options["enqueue"]:
             if code or organization_id is not None:
                 organization = selected_organization(
-                    code, options['country'], organization_id,
+                    code,
+                    options["country"],
+                    organization_id,
                 )
                 enqueue_load_one_organization_history(organization.pk, providers)
             else:
@@ -55,7 +57,9 @@ class Command(BaseCommand):
             return
         if code or organization_id is not None:
             organization = selected_organization(
-                code, options['country'], organization_id,
+                code,
+                options["country"],
+                organization_id,
             )
             result = load_history_from_providers(organization, providers)
             if result["errors"]:

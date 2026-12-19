@@ -94,16 +94,21 @@ def test_load_history_command_requires_a_country_when_the_code_is_shared():
 def test_history_command_can_enqueue_a_duplicate_by_id():
     original = _organization()
     duplicate = OrganizationAtlasOrganization.objects.create(
-        denomination='Octolo', code=original.code, source='insee',
-        country_code='FR', is_duplicate=True,
+        denomination="Octolo",
+        code=original.code,
+        source="insee",
+        country_code="FR",
+        is_duplicate=True,
     )
-    with pytest.raises(CommandError, match='--organization-id'):
-        call_command('load_history', '--code', original.code, '--country', 'FR')
+    with pytest.raises(CommandError, match="--organization-id"):
+        call_command("load_history", "--code", original.code, "--country", "FR")
     with patch(
-        'django_organizationatlas.management.commands.load_history.'
-        'enqueue_load_one_organization_history',
+        "django_organizationatlas.management.commands.load_history.enqueue_load_one_organization_history",
     ) as enqueue:
         call_command(
-            'load_history', '--enqueue', '--organization-id', str(duplicate.pk),
+            "load_history",
+            "--enqueue",
+            "--organization-id",
+            str(duplicate.pk),
         )
     enqueue.assert_called_once_with(duplicate.pk, None)

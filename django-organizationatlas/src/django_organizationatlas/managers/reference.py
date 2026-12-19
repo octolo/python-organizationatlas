@@ -1,6 +1,15 @@
 from django.db import NotSupportedError, models
 from django.db.models import (
-    Case, Count, Exists, F, IntegerField, OuterRef, Q, Subquery, Value, When,
+    Case,
+    Count,
+    Exists,
+    F,
+    IntegerField,
+    OuterRef,
+    Q,
+    Subquery,
+    Value,
+    When,
 )
 from django.db.models.lookups import Exact
 
@@ -12,8 +21,8 @@ FEATURE_CATEGORY = "feature"
 
 class OrganizationAtlasReferenceCategoryQuerySet(models.QuerySet):
     def update(self, **kwargs):
-        if 'unique' in kwargs:
-            raise NotSupportedError('Update category uniqueness with model save().')
+        if "unique" in kwargs:
+            raise NotSupportedError("Update category uniqueness with model save().")
         return super().update(**kwargs)
 
     def with_reference_count(self):
@@ -43,7 +52,7 @@ class OrganizationAtlasReferenceQuerySet(models.QuerySet):
         usage = (
             OrganizationAtlasData.objects.annotate(
                 reference_category_name=category_name_expression(
-                    'data_type__data_type',
+                    "data_type__data_type",
                 ),
                 lookup_country=Case(
                     When(
@@ -53,8 +62,9 @@ class OrganizationAtlasReferenceQuerySet(models.QuerySet):
                     default=F("country_code"),
                 ),
                 has_specific_reference=Exists(specific),
-            ).filter(
-                Q(data_type__category_id=OuterRef('category_id'))
+            )
+            .filter(
+                Q(data_type__category_id=OuterRef("category_id"))
                 | (
                     Q(data_type__category__isnull=True)
                     & Q(reference_category_name=OuterRef("category__name"))
@@ -82,9 +92,9 @@ class OrganizationAtlasReferenceQuerySet(models.QuerySet):
         from ..models.data import OrganizationAtlasDataType
 
         match = OrganizationAtlasDataType.objects.annotate(
-            reference_category_name=category_name_expression('data_type'),
+            reference_category_name=category_name_expression("data_type"),
         ).filter(
-            Q(category_id=OuterRef('category_id'))
+            Q(category_id=OuterRef("category_id"))
             | Q(
                 category__isnull=True,
                 reference_category_name=OuterRef("category__name"),

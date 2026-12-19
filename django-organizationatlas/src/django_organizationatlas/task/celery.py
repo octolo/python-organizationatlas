@@ -15,9 +15,9 @@ def celery_enqueue_task(func_path, args, kwargs):
 
 class CeleryBackend(BaseTaskBackend):
     def enqueue(self, func, *args, **kwargs):
-        path = f'{func.__module__}.{func.__qualname__}'
+        path = f"{func.__module__}.{func.__qualname__}"
         if import_string(path) is not func:
-            raise ValueError(f'Task function is not importable: {path}')
+            raise ValueError(f"Task function is not importable: {path}")
         return celery_enqueue_task.delay(
             path,
             [_json_safe(value) for value in args],

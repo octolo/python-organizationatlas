@@ -1,0 +1,4 @@
+category,code,description,country_code,source
+Stock index,CAC40,CAC 40,FR,organizationatlas
+Stock index,NEXT80,NEXT 80,FR,organizationatlas
+Stock index,NEXTPP,NEXT++,FR,organizationatlas

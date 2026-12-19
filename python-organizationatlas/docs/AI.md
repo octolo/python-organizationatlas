@@ -218,6 +218,7 @@ Providers must inherit from `OrganizationAtlasProvider`:
 ```python
 from organizationatlas.providers import OrganizationAtlasProvider
 
+
 class MyProvider(OrganizationAtlasProvider):
     name = "my_provider"
     display_name = "My Provider"
@@ -226,7 +227,12 @@ class MyProvider(OrganizationAtlasProvider):
     config_keys = ["MY_PROVIDER_API_KEY"]
     config_defaults = {"MY_PROVIDER_API_KEY": None}
     config_prefix = "MY_PROVIDER"
-    services = ["search_organization", "search_organization_by_reference", "get_organization_documents", "get_organization_events"]
+    services = [
+        "search_organization",
+        "search_organization_by_reference",
+        "get_organization_documents",
+        "get_organization_events",
+    ]
 ```
 
 ### Required Services

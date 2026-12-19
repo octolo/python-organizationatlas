@@ -1,16 +1,18 @@
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
+from .document import OrganizationAtlasDocument
 from .organization import OrganizationAtlasOrganization
 from .source import OrganizationAtlasSourceBase
+from .temporal import TemporalValidityMixin
 
 
-class OrganizationAtlasEvent(OrganizationAtlasSourceBase):
+class OrganizationAtlasEvent(TemporalValidityMixin, OrganizationAtlasSourceBase):
     """Organization events from various backends."""
 
     organization = models.ForeignKey(
         OrganizationAtlasOrganization,
-        on_delete=models.CASCADE,
+        on_delete=models.PROTECT,
         related_name="events",
         verbose_name=_("Organization"),
         help_text=_("Organization this event belongs to"),
@@ -36,7 +38,20 @@ class OrganizationAtlasEvent(OrganizationAtlasSourceBase):
         verbose_name=_("Description"),
         help_text=_("Event description"),
     )
-
+    url = models.URLField(
+        blank=True,
+        verbose_name=_("URL"),
+        help_text=_("Public page of the event"),
+    )
+    document = models.ForeignKey(
+        OrganizationAtlasDocument,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="events",
+        verbose_name=_("Document"),
+        help_text=_("Document published with the event"),
+    )
 
     class Meta:
         verbose_name = _("Event")

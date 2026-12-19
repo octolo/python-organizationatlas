@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
+from django.utils import timezone
 from organizationatlas import ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS
 from organizationatlas.helpers import get_organization_history
 from organizationatlas.providers import get_search_organization_fields
@@ -26,7 +27,7 @@ _SEARCH_FIELDS = get_search_organization_fields()
 
 # World-level fields are stored on the organization, its addresses or used as keys;
 # only country-level fields (plus denomination, for history) become OrganizationAtlasData.
-_SKIP_FIELDS = frozenset(ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS) - {"denomination"}
+_SKIP_FIELDS = (frozenset(ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS) - {"denomination"}) | {"is_headquarters"}
 
 
 class OrganizationHistoryError(ValueError):
@@ -55,14 +56,19 @@ def _text(value) -> str:
 
 
 def _data_type(
-    key: str, value_type: str | None = None, *, country: str | None = None,
+    key: str,
+    value_type: str | None = None,
+    *,
+    country: str | None = None,
 ) -> OrganizationAtlasDataType:
     """Shared data type for this key, created the first time it is used."""
     if value_type is None:
         value_type = _SEARCH_FIELDS.get(key, {}).get("format", "str")
     if country is not None:
         return OrganizationAtlasDataType.objects.for_provider(
-            key, value_type, country,
+            key,
+            value_type,
+            country,
         )
     return OrganizationAtlasDataType.for_key(key, value_type)
 
@@ -112,15 +118,15 @@ def _create_open_data(**fields):
 
 
 def _sync_provider_reference(data, previous_value=None):
-    if data.data_type.value_type != 'str':
+    if data.data_type.value_type != "str":
         return
     country = data.country_code
     if not country or country == USER_COUNTRY_CODE:
-        country = data.organization.country_code or ''
+        country = data.organization.country_code or ""
     lookup = {
-        'data_type': data.data_type.data_type,
-        'country': country,
-        'category_id': data.data_type.category_id,
+        "data_type": data.data_type.data_type,
+        "country": country,
+        "category_id": data.data_type.category_id,
     }
     if previous_value is not None and previous_value != data.value:
         categories = (
@@ -134,7 +140,7 @@ def _sync_provider_reference(data, previous_value=None):
         previous = data.reference.filter(
             categories,
             code=normalize_reference_code(previous_value),
-            default_value='',
+            default_value="",
         )
         data.reference.remove(*previous)
     reference = reference_for_value(value=data.value, **lookup)
@@ -180,11 +186,14 @@ def _upsert_data(organization, obj) -> None:
         datatype = _data_type(data_type, country=lookup_country)
         if datatype.value_type == "str":
             value = reference_value(
-                data_type, lookup_country, value,
+                data_type,
+                lookup_country,
+                value,
                 category_id=datatype.category_id,
             )
         current = (
-            organization.to_organizationatlasdata.select_for_update().filter(
+            organization.to_organizationatlasdata.select_for_update()
+            .filter(
                 source=source,
                 country_code=country,
                 data_type=datatype,
@@ -207,21 +216,17 @@ def _upsert_data(organization, obj) -> None:
         current_value = _text(current.value)
         if datatype.value_type == "str":
             current_value = reference_value(
-                data_type, lookup_country, current_value,
+                data_type,
+                lookup_country,
+                current_value,
                 category_id=datatype.category_id,
             )
         category_filter = (
-            Q(category_id=datatype.category_id)
-            if datatype.category_id
-            else Q(category__name=category_name(data_type))
+            Q(category_id=datatype.category_id) if datatype.category_id else Q(category__name=category_name(data_type))
         )
-        if (
-            (raw_value != value or current_value != current.value)
-            and current.reference.filter(
-                ~category_filter
-                | Q(default_value__gt=""),
-            ).exists()
-        ):
+        if (raw_value != value or current_value != current.value) and current.reference.filter(
+            ~category_filter | Q(default_value__gt=""),
+        ).exists():
             value = raw_value
             current_value = _text(current.value)
         if current_value == _text(value):
@@ -285,14 +290,22 @@ def _api_trace_reference(code: str) -> OrganizationAtlasReference:
 
 
 def _save_open_json_data(
-    organization, *, value: str, source: str, country: str, reference: OrganizationAtlasReference,
+    organization,
+    *,
+    value: str,
+    source: str,
+    country: str,
+    reference: OrganizationAtlasReference,
 ) -> None:
     """Keep one open apitrace row for this reference, replacing it when the payload changes."""
     datatype = OrganizationAtlasDataType.for_key(
-        _API_TRACE, 'json', category=reference.category,
+        _API_TRACE,
+        "json",
+        category=reference.category,
     )
     current = (
-        organization.to_organizationatlasdata.select_for_update().filter(
+        organization.to_organizationatlasdata.select_for_update()
+        .filter(
             source=source,
             country_code=country,
             data_type=datatype,
@@ -360,9 +373,34 @@ def _save_api_history_trace(organization, rows: list[dict], *, source: str) -> N
     )
 
 
+def _is_headquarters(obj) -> bool:
+    return getattr(obj, "is_headquarters", False) is True
+
+
 def _refresh_address(organization, obj) -> None:
     new_address = getattr(obj, "address_json", None)
     if not new_address:
+        return
+    incoming = _address_items(new_address)
+    if not _is_headquarters(obj):
+        open_rows = organization.to_organizationatlasaddress.select_for_update().filter(
+            valid_to__isnull=True,
+        )
+        for row in open_rows:
+            if _address_items(row.address) != incoming:
+                continue
+            if row.is_headquarters:
+                row.is_headquarters = False
+                row.save(update_fields=["is_headquarters", "updated_at"])
+            return
+        OrganizationAtlasAddress.objects.create(
+            organization=organization,
+            source=str(getattr(obj, "backend", None) or ""),
+            country_code=str(getattr(obj, "country_code", None) or ""),
+            address=new_address,
+            is_headquarters=False,
+            valid_from=date.today(),
+        )
         return
     headquarters = list(
         organization.to_organizationatlasaddress.select_for_update().filter(
@@ -370,21 +408,16 @@ def _refresh_address(organization, obj) -> None:
             valid_to__isnull=True,
         )
     )
-    incoming = _address_items(new_address)
     if any(_address_items(row.address) == incoming for row in headquarters):
         return
     today = date.today()
     for row in headquarters:
-        row.valid_to = (
-            today
-            if row.valid_from is not None and row.valid_from >= today
-            else today - timedelta(days=1)
-        )
+        row.valid_to = today if row.valid_from is not None and row.valid_from >= today else today - timedelta(days=1)
         row.save(update_fields=["valid_to", "updated_at"])
     OrganizationAtlasAddress.objects.create(
         organization=organization,
-        source=getattr(obj, "backend", None),
-        country_code=getattr(obj, "country_code", None) or None,
+        source=str(getattr(obj, "backend", None) or ""),
+        country_code=str(getattr(obj, "country_code", None) or ""),
         address=new_address,
         is_headquarters=True,
         valid_from=today,
@@ -401,9 +434,7 @@ def _as_date(value, *, field: str):
     try:
         return datetime.strptime(str(value)[:10], "%Y-%m-%d").date()
     except ValueError as exc:
-        raise OrganizationHistoryError(
-            f"Invalid {field} date in organization history: {value!r}"
-        ) from exc
+        raise OrganizationHistoryError(f"Invalid {field} date in organization history: {value!r}") from exc
 
 
 def _history_rows_from_result(result) -> tuple[list[dict], str | None]:
@@ -450,24 +481,36 @@ def _history_queryset(organization, *, source: str, country: str, datatype):
     )
 
 
+def _recorded_on(record) -> date:
+    created = record.created_at
+    if timezone.is_aware(created):
+        return timezone.localtime(created).date()
+    return created.date()
+
+
+def _history_dates_open_snapshot(open_record, valid_from: date | None) -> bool:
+    """A row dated the day it was recorded can still take its real start from history."""
+    if valid_from is None:
+        return False
+    if open_record.valid_from is None:
+        return True
+    return valid_from <= open_record.valid_from and open_record.valid_from == _recorded_on(open_record)
+
+
 def _transition_open_history_record(existing, *, value: str, valid_from: date | None) -> bool:
     open_record = existing.select_for_update().filter(valid_to__isnull=True).first()
     if open_record is None:
         return False
-    if open_record.valid_from is None and valid_from is not None:
+    if _history_dates_open_snapshot(open_record, valid_from):
         previous_value = open_record.value
         open_record.value = value
         open_record.valid_from = valid_from
         open_record.save(update_fields=["value", "valid_from", "updated_at"])
         _sync_provider_reference(open_record, previous_value)
         return True
-    if valid_from is None or (
-        open_record.valid_from is not None
-        and valid_from <= open_record.valid_from
-    ):
+    if valid_from is None or (open_record.valid_from is not None and valid_from <= open_record.valid_from):
         raise OrganizationHistoryError(
-            f"Cannot open history period at {valid_from!r} after "
-            f"existing period starting at {open_record.valid_from!r}"
+            f"Cannot open history period at {valid_from!r} after existing period starting at {open_record.valid_from!r}"
         )
     open_record.valid_to = valid_from - timedelta(days=1)
     open_record.save(update_fields=["valid_to", "updated_at"])
@@ -483,9 +526,7 @@ def _save_history_row(organization, row: dict, *, source: str) -> None:
     valid_from = _as_date(row.get("valid_from"), field="valid_from")
     valid_to = _as_date(row.get("valid_to"), field="valid_to")
     datatype = _data_type(str(field), country=country)
-    existing = _history_queryset(
-        organization, source=source, country=country, datatype=datatype
-    )
+    existing = _history_queryset(organization, source=source, country=country, datatype=datatype)
     current = existing.filter(valid_from=valid_from, valid_to=valid_to).first()
     if current is None:
         if valid_to is None and _transition_open_history_record(
@@ -508,14 +549,12 @@ def _save_history_row(organization, row: dict, *, source: str) -> None:
     history_value = str(value)
     if datatype.value_type == "str":
         history_value = reference_value(
-            str(field), country, history_value,
+            str(field),
+            country,
+            history_value,
             category_id=datatype.category_id,
         )
-    if (
-        current.value == history_value
-        and current.valid_from == valid_from
-        and current.valid_to == valid_to
-    ):
+    if current.value == history_value and current.valid_from == valid_from and current.valid_to == valid_to:
         _sync_provider_reference(current)
         return
     previous_value = current.value
@@ -569,11 +608,7 @@ def fetch_organization_for_refresh(code: str, provider_name: str):
         ignore_cache=True,
     )
     raw_results = manager.get_raw_result("search_organization_by_reference")
-    errors = [
-        str(result["error"])
-        for result in raw_results or []
-        if isinstance(result, dict) and result.get("error")
-    ]
+    errors = [str(result["error"]) for result in raw_results or [] if isinstance(result, dict) and result.get("error")]
     if errors:
         raise RuntimeError("; ".join(errors))
     return results.first()
@@ -594,6 +629,7 @@ def create_organization(obj, *, is_duplicate=False):
             country_code=country,
             data_type=_data_type(data_type, country=country),
             defaults={"value": value},
+            create_defaults={"value": value, "valid_from": date.today()},
         )
         _sync_provider_reference(data)
 
@@ -603,7 +639,8 @@ def create_organization(obj, *, is_duplicate=False):
             source=obj.backend,
             country_code=obj.country_code,
             address=obj.address_json,
-            is_headquarters=True,
+            is_headquarters=_is_headquarters(obj),
+            valid_from=date.today(),
         )
     _save_api_trace(organization, obj)
 
@@ -615,9 +652,9 @@ def refresh_organization(organization, obj):
     """Update an organization from a search result.
 
     Data rows are matched on data_type: a different value replaces the current
-    one, a missing key is inserted. A changed address is kept and loses the
-    headquarters flag; the new address becomes headquarters. Base fields are
-    written only when the incoming value differs.
+    one, a missing key is inserted. A new headquarters address closes the
+    current one. An address the source does not mark as headquarters is stored
+    beside it. Base fields are written only when the incoming value differs.
     """
     _apply_base_fields(organization, obj)
     _upsert_data(organization, obj)

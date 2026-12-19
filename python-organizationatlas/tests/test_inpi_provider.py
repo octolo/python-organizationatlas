@@ -134,6 +134,7 @@ class TestInpiProviderApiPaths:
         normalized = provider.normalize(data, config=provider.services_cfg["search_organization"])
         assert normalized["denomination"] == "DOCTOLOC"
         assert normalized["reference"] == "977793561"
+        assert normalized["is_headquarters"] is False
 
     def test_normalize_address_from_formality_payload(self):
         provider = InpiProvider()
@@ -200,6 +201,7 @@ class TestInpiProviderApiPaths:
         assert normalized["registry_type"] == "RNCS"
         assert normalized["registry_authority"] == "Paris"
         assert normalized["since"] == "2022-07-12"
+        assert normalized["is_headquarters"] is True
 
     def test_normalize_address_keeps_separate_street_parts(self):
         provider = InpiProvider()
@@ -220,6 +222,51 @@ class TestInpiProviderApiPaths:
         }
         normalized = provider.normalize(data, config=provider.services_cfg["search_organization"])
         assert normalized["address_json"]["address_line1"] == "10 RUE DE RIVOLI"
+        assert normalized["is_headquarters"] is True
+
+    def test_repetition_index_is_kept_on_the_address(self):
+        provider = InpiProvider()
+        data = {
+            "content": {
+                "personneMorale": {
+                    "etablissementPrincipal": {
+                        "adresse": {
+                            "numVoie": "10",
+                            "indiceRepetition": "B",
+                            "typeVoie": "RUE",
+                            "voie": "DE RIVOLI",
+                            "codePostal": "75001",
+                            "commune": "Paris",
+                        },
+                    },
+                },
+            },
+        }
+        normalized = provider.normalize(data, config=provider.services_cfg["search_organization"])
+        assert normalized["address_json"]["number"] == "B"
+        assert normalized["address_json"]["address_line1"] == "10 B RUE DE RIVOLI"
+
+    def test_fallback_establishment_is_not_headquarters(self):
+        provider = InpiProvider()
+        data = {
+            "content": {
+                "personneMorale": {
+                    "autresEtablissements": [
+                        {
+                            "adresse": {
+                                "numVoie": "4",
+                                "typeVoie": "RUE",
+                                "voie": "DE LYON",
+                                "codePostal": "75012",
+                                "commune": "Paris",
+                            },
+                        },
+                    ],
+                },
+            },
+        }
+        normalized = provider.normalize(data, config=provider.services_cfg["search_organization"])
+        assert normalized["is_headquarters"] is False
 
     @patch("organizationatlas.providers.europe.france.inpi.requests.post")
     @patch("organizationatlas.providers.europe.france.inpi.requests.get")
@@ -243,9 +290,7 @@ class TestInpiProviderApiPaths:
             }[key]
         )
 
-        assert provider._call_api("https://example.test/company") == {
-            "siren": "917432254"
-        }
+        assert provider._call_api("https://example.test/company") == {"siren": "917432254"}
         assert mock_get.call_count == 2
         assert mock_get.call_args_list[0].kwargs["headers"]["Authorization"] == "Bearer expired-token"
         assert mock_get.call_args_list[1].kwargs["headers"]["Authorization"] == "Bearer fresh-token"
@@ -260,7 +305,7 @@ class TestInpiProviderApiPaths:
 
         provider = InpiProvider()
         with caplog.at_level(logging.WARNING):
-            with pytest.raises(HTTPError):
+            with pytest.raises(RuntimeError, match="INPI rate limit reached"):
                 provider._call_api("https://example.test/api/companies")
 
         assert "INPI rate limit reached (HTTP 429)" in caplog.text

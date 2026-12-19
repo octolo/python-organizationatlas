@@ -1,12 +1,20 @@
+from copy import copy
+
 from django.contrib import admin, messages
+from django.contrib.admin.views.main import IncorrectLookupParameters
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError
+from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import redirect
+from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import escape, format_html, format_html_join
 from django.utils.http import urlencode
 from django.utils.translation import gettext_lazy as _
 from django_boosted import AdminBoostModel, admin_boost_view, get_current_user
+from django_boosted.admin.views.list import build_changelist
+from organizationatlas.helpers import call_zone_action, get_organizationatlas_providers
+from organizationatlas.providers import get_zone_actions
 from virtualqueryset.queryset import VirtualQuerySet
 
 from .history import with_history
@@ -21,6 +29,8 @@ from ..forms.organization import (
     reference_data_type,
 )
 from ..reference_codes import normalize_reference_code
+from ..services.documents import save_zone_action_documents
+from ..services.events import save_zone_action_events
 from ..services.history import load_history_from_providers
 from ..services.refresh import preferred_data, refresh_from_providers
 from ..task.history import enqueue_load_one_organization_history
@@ -33,14 +43,24 @@ from ..models.source import (
     ORGANIZATIONATLAS_FIELDS_SOURCE,
     USER_COUNTRY_CODE,
 )
+from ..managers.timeline import TimelineQuerySet
 from ..models.virtuals.organization import OrganizationAtlasVirtualOrganization
 from .address import OrganizationAtlasAddressInline
-from .timeline import timeline_entries, timeline_groups
+from .timeline import (
+    TIMELINE_PAGE_SIZE,
+    timeline_groups,
+    timeline_order,
+    timeline_page_entries,
+    timeline_queryset,
+)
 from .data import OrganizationAtlasDataInline
 from .feature import OrganizationAtlasFeatureManagerInline
 from .person import OrganizationAtlasPersonInline
 from .related_object import OrganizationAtlasRelatedObjectInline
 from .relation import OrganizationAtlasOrganizationRelationInline
+from .party import OrganizationAtlasPartyRoleInline
+from .stakeholder import OrganizationAtlasStakeholderRelationInline
+
 
 class _AddDataReferenceListAdmin:
     """Serve the add-data reference list through the reference admin filters."""
@@ -81,19 +101,19 @@ def _add_data_reference_changelist(request, model_admin, queryset, list_display)
 
 
 class SameCodeFilter(admin.SimpleListFilter):
-    title = _('Shared code')
-    parameter_name = 'shared_code'
+    title = _("Shared code")
+    parameter_name = "shared_code"
 
     def lookups(self, request, model_admin):
         return (
-            ('yes', _('Shared by multiple organizations')),
-            ('no', _('Used by one organization')),
+            ("yes", _("Shared by multiple organizations")),
+            ("no", _("Used by one organization")),
         )
 
     def queryset(self, request, queryset):
-        if self.value() == 'yes':
+        if self.value() == "yes":
             return queryset.filter(sql_same_code_count__gt=1)
-        if self.value() == 'no':
+        if self.value() == "no":
             return queryset.filter(sql_same_code_count=1)
         return queryset
 
@@ -101,18 +121,18 @@ class SameCodeFilter(admin.SimpleListFilter):
 @admin.register(OrganizationAtlasOrganization)
 class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     list_display = [
-        'denomination_display',
-        'duplicate_display',
+        "denomination_display",
+        "duplicate_display",
         "headquarters_address_display",
         "created_at",
     ]
-    list_display_links = ['denomination_display']
+    list_display_links = ["denomination_display"]
     list_filter = [SameCodeFilter, "created_at"]
     search_fields = ["denomination", "abbreviation", "code", "to_organizationatlasdata__value"]
     readonly_fields = [
         "named_id",
-        'is_duplicate',
-        'preferred_data_display',
+        "is_duplicate",
+        "preferred_data_display",
         *ORGANIZATIONATLAS_FIELDS_AUDIT,
         "source_label",
     ]
@@ -120,6 +140,8 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         OrganizationAtlasDataInline,
         OrganizationAtlasAddressInline,
         OrganizationAtlasPersonInline,
+        OrganizationAtlasStakeholderRelationInline,
+        OrganizationAtlasPartyRoleInline,
         OrganizationAtlasFeatureManagerInline,
         OrganizationAtlasOrganizationRelationInline,
         OrganizationAtlasRelatedObjectInline,
@@ -129,43 +151,41 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         return admin.ModelAdmin.has_change_permission(self, request, obj)
 
     def get_queryset(self, request):
-        return (
-            super().get_queryset(request)
-            .with_headquarters()
-            .with_same_code_count()
-        )
+        return super().get_queryset(request).with_headquarters().with_same_code_count()
 
-    @admin.display(description=_('Denomination'), ordering='denomination')
+    @admin.display(description=_("Denomination"), ordering="denomination")
     def denomination_display(self, obj):
         return self.format_with_help_text(
             escape(obj.denomination),
             obj.code,
         )
 
-    @admin.display(description=_('Duplicate'), ordering='is_duplicate')
+    @admin.display(description=_("Duplicate"), ordering="is_duplicate")
     def duplicate_display(self, obj):
         url = reverse(
-            'admin:django_organizationatlas_organizationatlasorganization_changelist',
+            "admin:django_organizationatlas_organizationatlasorganization_changelist",
             current_app=self.admin_site.name,
         )
         return format_html(
             '{} <a href="{}?{}">{}</a>',
             self.boolean_icon_html(obj.is_duplicate),
             url,
-            urlencode({'code__exact': obj.code}),
+            urlencode({"code__exact": obj.code}),
             obj.sql_same_code_count,
         )
 
     def get_search_results(self, request, queryset, search_term):
+        if isinstance(queryset, TimelineQuerySet):
+            return queryset.search_text(search_term), False
         queryset, use_distinct = super().get_search_results(request, queryset, search_term)
         return queryset.distinct(), use_distinct
 
     def changelist_view(self, request, extra_context=None):
         response = super().changelist_view(request, extra_context)
-        context = getattr(response, 'context_data', None)
-        if not context or 'cl' not in context:
+        context = getattr(response, "context_data", None)
+        if not context or "cl" not in context:
             return response
-        changelist = context['cl']
+        changelist = context["cl"]
         virtual_admin = self.admin_site._registry[OrganizationAtlasVirtualOrganization]
         if (
             changelist.query.strip()
@@ -174,18 +194,17 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             and virtual_admin.has_view_permission(request)
         ):
             url = reverse(
-                'admin:django_organizationatlas_'
-                'organizationatlasvirtualorganization_changelist',
+                "admin:django_organizationatlas_organizationatlasvirtualorganization_changelist",
                 current_app=self.admin_site.name,
             )
-            search_url = f'{url}?{urlencode({"q": changelist.query})}'
+            search_url = f"{url}?{urlencode({'q': changelist.query})}"
             messages.info(
                 request,
                 format_html(
                     '{} <a href="{}">{}</a>',
-                    _('No organization found.'),
+                    _("No organization found."),
                     search_url,
-                    _('Search external organizations to create one.'),
+                    _("Search external organizations to create one."),
                 ),
             )
         return response
@@ -199,7 +218,8 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         fieldsets = super().get_fieldsets(request, obj)
         inline = OrganizationAtlasDataInline(self.model, self.admin_site)
         if obj is not None and inline.has_view_or_change_permission(
-            request, obj,
+            request,
+            obj,
         ):
             return fieldsets
         return [
@@ -207,11 +227,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 name,
                 {
                     **options,
-                    'fields': [
-                        field
-                        for field in options['fields']
-                        if field != 'preferred_data_display'
-                    ],
+                    "fields": [field for field in options["fields"] if field != "preferred_data_display"],
                 },
             )
             for name, options in fieldsets
@@ -222,25 +238,25 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             None,
             [
                 *ORGANIZATIONATLAS_FIELDS_COMPANY,
-                'is_duplicate',
-                'preferred_data_display',
+                "is_duplicate",
+                "preferred_data_display",
             ],
         )
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
 
-    @admin.display(description=_('Preferred data'))
+    @admin.display(description=_("Preferred data"))
     def preferred_data_display(self, obj):
         if not obj or not obj.pk:
-            return '-'
+            return "-"
         rows = preferred_data(obj)
         if not rows:
-            return '-'
+            return "-"
         items = format_html_join(
-            '',
-            '<li><strong>{} / {}</strong>: {} ({})</li>',
+            "",
+            "<li><strong>{} / {}</strong>: {} ({})</li>",
             (
                 (
-                    country or '-',
+                    country or "-",
                     name,
                     row.file.name if row.file else row.value,
                     row.source_label(),
@@ -248,13 +264,14 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 for (country, name), row in sorted(rows.items())
             ),
         )
-        return format_html('<ul>{}</ul>', items)
+        return format_html("<ul>{}</ul>", items)
 
     def headquarters_address_display(self, obj: OrganizationAtlasOrganization) -> str:
         prefetched = getattr(obj, "prefetched_headquarters", None)
         if prefetched:
             return str(prefetched[0].address)
         return "-"
+
     headquarters_address_display.short_description = _("Headquarters Address")
 
     @admin_boost_view("list", _("Actions"), requires_object=True, permission="change")
@@ -268,9 +285,18 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             row = OrganizationAtlasOrganization(denomination=str(label))
             row.action_url = self._organization_admin_url(name, obj.pk)
             rows.append(row)
+        for action in get_zone_actions(obj.country_code):
+            row = OrganizationAtlasOrganization(denomination=str(action["label"]))
+            row.action_url = self._organization_admin_url(
+                "zone_action",
+                obj.pk,
+                query=urlencode({"service": action["name"]}),
+            )
+            rows.append(row)
 
         def action_link(item):
             return format_html('<a href="{}">{}</a>', item.action_url, item.denomination)
+
         action_link.short_description = _("Action")
 
         return {
@@ -279,6 +305,62 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             "actions_on_top": False,
             "actions_on_bottom": False,
         }
+
+    @admin_boost_view(
+        "list",
+        _("Zone action"),
+        requires_object=True,
+        permission="change",
+        hidden=True,
+    )
+    def zone_action(self, request, obj):
+        service = request.GET.get("service", "")
+        actions = {action["name"]: action for action in get_zone_actions(obj.country_code)}
+        action = actions.get(service)
+        if action is None:
+            messages.error(request, _("Unknown zone action."))
+            return redirect(self._organization_admin_url("organization_actions", obj.pk))
+        provider_kwargs = _zone_action_provider_kwargs(request)
+        fields = action.get("fields") or {}
+        can_save = "event_type" in fields or "document_type" in fields
+        if request.method == "POST" and request.POST.get("action") == "save_all_zone_action_results":
+            return self._save_zone_action(request, obj, service, fields, can_save, provider_kwargs)
+        return _zone_action_list(request, obj, service, action, can_save, provider_kwargs)
+
+    def _save_zone_action(self, request, obj, service, fields, can_save, provider_kwargs):
+        if not can_save:
+            messages.error(request, _("This action cannot be saved."))
+            return redirect(
+                self._organization_admin_url(
+                    "zone_action",
+                    obj.pk,
+                    query=urlencode({"service": service}),
+                )
+            )
+        save_results = save_zone_action_events if "event_type" in fields else save_zone_action_documents
+        created, updated, skipped = save_results(obj, service, **provider_kwargs)
+        saved_label = (
+            _("Saved %(created)s events. %(updated)s updated. %(skipped)s already stored.")
+            if save_results is save_zone_action_events
+            else _("Saved %(created)s documents. %(updated)s updated. %(skipped)s already stored.")
+        )
+        messages.success(
+            request,
+            saved_label % {"created": created, "updated": updated, "skipped": skipped},
+        )
+        saved_model = (
+            "organizationatlasevent" if save_results is save_zone_action_events else "organizationatlasdocument"
+        )
+        return redirect(
+            "{}?organization_id={}".format(
+                reverse(f"admin:django_organizationatlas_{saved_model}_changelist"),
+                obj.pk,
+            )
+        )
+
+    @admin.action(description=_("Save all"))
+    def save_all_zone_action_results(self, request, queryset):
+        return None
 
     @admin_boost_view("adminform", _("Refresh"), hidden=True)
     def refresh(self, request, obj, form=None):
@@ -342,7 +424,59 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         template_name="django_organizationatlas/timeline.html",
     )
     def timeline(self, request, obj):
-        return {"groups": timeline_groups(timeline_entries(obj))}
+        try:
+            changelist = self._timeline_changelist(request, obj)
+        except IncorrectLookupParameters:
+            return HttpResponseBadRequest(_("Invalid list filter parameters."))
+        order = timeline_order(request.GET.get("order"))
+        page_num = changelist.page_num
+        has_next = page_num < changelist.paginator.num_pages
+        groups = timeline_groups(timeline_page_entries(obj, changelist.result_list))
+        payload = {
+            "cl": changelist,
+            "media": self.media,
+            "action_form": None,
+            "actions_on_top": False,
+            "actions_on_bottom": False,
+            "groups": groups,
+            "order": order,
+            "search": changelist.query,
+            "order_asc_url": self._timeline_query(request, order="asc"),
+            "order_desc_url": self._timeline_query(request, order="desc"),
+            "previous_page_url": (changelist.get_query_string({"p": page_num - 1}) if page_num > 1 else ""),
+            "next_page_url": (
+                self._timeline_query(request, order=order, page=page_num + 1, partial=True) if has_next else ""
+            ),
+        }
+        if request.GET.get("partial"):
+            response = HttpResponse(
+                render_to_string(
+                    "django_organizationatlas/timeline_groups.html",
+                    payload,
+                    request=request,
+                )
+            )
+            response["X-Timeline-Next"] = payload["next_page_url"]
+            return response
+        return payload
+
+    def _timeline_changelist(self, request, organization):
+        model_admin = copy(self)
+        model_admin.search_fields = ("entry_type", "source", "kind")
+        model_admin.list_filter = ("start_at",)
+        model_admin.date_hierarchy = "start_at"
+        model_admin.list_per_page = TIMELINE_PAGE_SIZE
+        model_admin.list_display = ("start_at",)
+        model_admin.list_display_links = None
+        model_admin.show_full_result_count = False
+        return build_changelist(
+            request=request,
+            model_admin=model_admin,
+            queryset=timeline_queryset(organization, timeline_order(request.GET.get("order"))),
+            list_display=model_admin.list_display,
+            list_filter=model_admin.list_filter,
+            search_fields=model_admin.search_fields,
+        )
 
     @admin_boost_view("redirect", _("Data"))
     def list_data(self, request, obj):
@@ -362,6 +496,22 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     @admin_boost_view("message", _("Search Organization"))
     def search_organization(self, request):
         return redirect("admin:django_organizationatlas_organizationatlasvirtualorganization_changelist")
+
+    def _timeline_query(self, request, order="asc", page=None, partial=False):
+        params = request.GET.copy()
+        params.pop("page", None)
+        params.pop("p", None)
+        params.pop("partial", None)
+        if timeline_order(order) == "desc":
+            params["order"] = "desc"
+        else:
+            params.pop("order", None)
+        if page:
+            params["p"] = page
+        if partial:
+            params["partial"] = "1"
+        encoded = params.urlencode()
+        return f"?{encoded}" if encoded else "?"
 
     def _organization_admin_url(self, name, *args, query=None):
         opts = self.model._meta
@@ -388,7 +538,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         data_type_name,
         value,
         file=None,
-        value_type='str',
+        value_type="str",
         main=False,
         valid_from=None,
         valid_to=None,
@@ -403,7 +553,8 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 OrganizationAtlasDataType.objects.for_reference(reference)
                 if reference
                 else OrganizationAtlasDataType.for_key(
-                    data_type_name, value_type,
+                    data_type_name,
+                    value_type,
                 )
             )
         except (ValueError, ValidationError) as exc:
@@ -461,14 +612,17 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
         def reference_code(reference):
             return reference.display_code
+
         reference_code.short_description = _("Code")
 
         def reference_description(reference):
             return reference.description
+
         reference_description.short_description = _("Description")
 
         def reference_category(reference):
             return str(reference.category) if reference.category_id else ""
+
         reference_category.short_description = _("Category")
 
         def add_reference_button(reference):
@@ -478,6 +632,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 query=f"reference={reference.pk}",
             )
             return format_html('<a class="button" href="{}">{}</a>', url, _("Add"))
+
         add_reference_button.short_description = _("Add")
 
         list_display = [
@@ -535,10 +690,10 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 request,
                 obj,
                 data_type_name=data_type_name,
-                value=form.cleaned_data.get('value', ''),
-                file=form.cleaned_data.get('file'),
+                value=form.cleaned_data.get("value", ""),
+                file=form.cleaned_data.get("file"),
                 value_type=value_type,
-                main=form.cleaned_data.get('main', False),
+                main=form.cleaned_data.get("main", False),
                 valid_from=form.cleaned_data["valid_from"],
                 valid_to=form.cleaned_data["valid_to"],
                 reference=reference,
@@ -548,5 +703,107 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         return {
             "form": add_form,
             "readonly_fields": ADD_ORGANIZATION_DATA_READONLY,
-            'has_file_field': add_form.is_multipart(),
+            "has_file_field": add_form.is_multipart(),
         }
+
+
+def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
+    rows = []
+    provider_errors: list[str] = []
+    for index, item in enumerate(
+        call_zone_action(service, obj.code, obj.country_code, errors=provider_errors, **provider_kwargs),
+        start=1,
+    ):
+        row = OrganizationAtlasOrganization(
+            denomination=str(item.get("title") or item.get("reference") or service),
+        )
+        row.pk = index
+        row.action_date = item.get("date") or ""
+        row.action_valid_from = item.get("valid_from") or ""
+        row.action_resume = item.get("resume") or item.get("description") or ""
+        row.action_backend = item.get("backend_name") or item.get("backend") or ""
+        row.action_url = item.get("file_url") or item.get("url") or ""
+        rows.append(row)
+    for error in provider_errors:
+        messages.warning(request, error)
+
+    def title_link(item):
+        if item.action_url:
+            return format_html(
+                '<a href="{}">{}</a>',
+                item.action_url,
+                item.denomination,
+            )
+        return item.denomination
+
+    title_link.short_description = action["label"]
+
+    def action_date(item):
+        return item.action_date
+
+    action_date.short_description = _("Date")
+
+    def action_valid_from(item):
+        return item.action_valid_from
+
+    action_valid_from.short_description = _("Valid from")
+
+    def action_resume(item):
+        return item.action_resume
+
+    action_resume.short_description = _("Resume")
+
+    def action_backend(item):
+        return item.action_backend
+
+    action_backend.short_description = _("Source")
+
+    return {
+        "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
+        "list_display": [
+            title_link,
+            action_date,
+            action_valid_from,
+            action_resume,
+            action_backend,
+        ],
+        "list_filter": [_zone_action_backend_filter(obj.country_code)],
+        "actions": [OrganizationAtlasOrganizationAdmin.save_all_zone_action_results] if can_save else [],
+        "actions_on_top": True,
+        "actions_on_bottom": False,
+    }
+
+
+def _zone_action_provider_kwargs(request):
+    backend = request.GET.get("bck")
+    if backend:
+        return {"backend": backend}
+    return {"first": True}
+
+
+def _zone_action_backend_filter(country_code):
+    class ZoneActionBackendFilter(admin.SimpleListFilter):
+        title = _("Provider")
+        parameter_name = "bck"
+
+        def __init__(self, request, params, model, model_admin):
+            # The zone action keeps `service` in the query string.
+            params.pop("service", None)
+            super().__init__(request, params, model, model_admin)
+
+        def lookups(self, request, model_admin):
+            service = request.GET.get("service")
+            providers = get_organizationatlas_providers(
+                attribute_search={"geo_code": country_code},
+                format="python",
+            )
+            return [
+                (provider.name, provider.display_name or provider.name)
+                for provider in providers
+                if not service or provider.is_service_implemented(service)
+            ]
+
+        def queryset(self, request, queryset):
+            return queryset
+
+    return ZoneActionBackendFilter

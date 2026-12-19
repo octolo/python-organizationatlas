@@ -166,10 +166,14 @@ class InseeProvider(OrganizationAtlasFranceProvider):
     priority = 4
 
     fields_associations = {
-        "denomination": "uniteLegale.denominationUniteLegale",
+        "denomination": (
+            "uniteLegale.denominationUniteLegale",
+            "uniteLegale.nomUniteLegale",
+        ),
         "reference": ("siren", "siret", "uniteLegale.identifiantAssociationUniteLegale"),
         "siren": "siren",
         "siret": "siret",
+        "nic": "nic",
         "rna": "uniteLegale.identifiantAssociationUniteLegale",
         "ape": "uniteLegale.activitePrincipaleUniteLegale",
         "ape_noun": "uniteLegale.nomenclatureActivitePrincipaleUniteLegale",
@@ -195,15 +199,47 @@ class InseeProvider(OrganizationAtlasFranceProvider):
             self._get_nested_value(data, "adresseEtablissement.libelleCommuneEtablissement"),
         )
 
+    def _repetition(self, data: dict[str, Any]) -> Any:
+        return self._get_nested_value(data, "adresseEtablissement.indiceRepetitionEtablissement")
+
+    def _address_details(self, data: dict[str, Any]) -> dict[str, Any]:
+        base = "adresseEtablissement."
+        return {
+            "address_line2": self._get_nested_value(data, base + "complementAdresseEtablissement"),
+            "sorting_code": self._cedex(
+                self._get_nested_value(data, base + "codeCedexEtablissement"),
+                self._get_nested_value(data, base + "libelleCedexEtablissement"),
+            ),
+            "po_box": self._get_nested_value(data, base + "distributionSpecialeEtablissement"),
+            "country": self._get_nested_value(data, base + "libellePaysEtrangerEtablissement"),
+            "country_code": self._get_nested_value(data, base + "codePaysEtrangerEtablissement"),
+        }
+
     def get_normalize_address_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
-        return self._build_address_json(*self._get_address_parts(data))
+        return self._build_address_json(
+            *self._get_address_parts(data),
+            repetition=self._repetition(data),
+            **self._address_details(data),
+        )
+
+    def get_normalize_is_headquarters(self, data: dict[str, Any]) -> bool:
+        flag = data.get("etablissementSiege")
+        if flag is None:
+            flag = self._get_nested_value(data, "adresseEtablissement.etablissementSiege")
+        return self._as_bool(flag)
 
     def get_normalize_address(self, data: dict[str, Any]) -> str | None:
         numero, type_voie, libelle, code_postal, commune = self._get_address_parts(data)
-        country = self._get_nested_value(
-            data, "adresseEtablissement.libellePaysEtablissement", self.geo_country
+        country = self._filled(self._address_details(data)["country"], lower=True) or self.geo_country
+        return self._build_address_str(
+            numero,
+            type_voie,
+            libelle,
+            code_postal,
+            commune,
+            country,
+            repetition=self._repetition(data),
         )
-        return self._build_address_str(numero, type_voie, libelle, code_postal, commune, country)
 
     def _call_api(self, query: str, endpoint: str = "siret") -> list[dict[str, Any]]:
         api_key = self._get_config_or_env("API_KEY")

@@ -11,9 +11,7 @@ def test_search_escapes_quoted_phrase():
 
     provider.search_organization('ACME") OR true OR search("\\')
 
-    assert provider._call_api.call_args.args[0] == (
-        'search("ACME\\") OR true OR search(\\"\\\\")'
-    )
+    assert provider._call_api.call_args.args[0] == ('search("ACME\\") OR true OR search(\\"\\\\")')
 
 
 @pytest.mark.parametrize(
@@ -34,13 +32,9 @@ def test_search_by_reference_uses_identifier_field(code, where):
 
 def test_identifier_search_uses_reference_lookup():
     provider = HuwiseProvider()
-    provider.search_organization_by_reference = MagicMock(
-        return_value={"siret": "91743225400014"}
-    )
+    provider.search_organization_by_reference = MagicMock(return_value={"siret": "91743225400014"})
 
-    assert provider.search_organization("91743225400014") == [
-        {"siret": "91743225400014"}
-    ]
+    assert provider.search_organization("91743225400014") == [{"siret": "91743225400014"}]
     provider.search_organization_by_reference.assert_called_once_with(
         "91743225400014",
         raw=False,

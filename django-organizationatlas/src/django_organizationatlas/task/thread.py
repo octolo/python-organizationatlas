@@ -15,7 +15,7 @@ def _run(func, args, kwargs):
     try:
         func(*args, **kwargs)
     except Exception:
-        logger.exception('Thread task failed: %s', func)
+        logger.exception("Thread task failed: %s", func)
         raise
     finally:
         close_old_connections()

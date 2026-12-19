@@ -14,27 +14,25 @@ from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FI
 from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL
 
 
-@admin.display(description=_('Start date'), ordering='start_at')
+@admin.display(description=_("Start date"), ordering="start_at")
 def start_at_display(obj):
     if obj is None or obj.pk is None:
-        return ''
+        return ""
     if obj.valid_from is None:
-        return format_html(
-            '{} ({})', date_format(obj.start_at), _('recorded')
-        )
+        return format_html("{} ({})", date_format(obj.start_at), _("recorded"))
     return obj.start_at
 
 
 @admin.register(OrganizationAtlasData)
 class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
     list_display = [
-        'organization',
-        'data_type',
-        'value_display',
-        'start_at_display',
-        'valid_to',
-        'data_reference',
-        'created_at',
+        "organization",
+        "data_type",
+        "value_display",
+        "start_at_display",
+        "valid_to",
+        "data_reference",
+        "created_at",
     ]
     list_filter = ["data_type", "created_at"]
     search_fields = ["organization__denomination", "data_type__data_type", "value"]
@@ -49,7 +47,7 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
     start_at_display = staticmethod(start_at_display)
     raw_id_fields = ["organization"]
 
-    @admin.display(description=_('Value'))
+    @admin.display(description=_("Value"))
     def value_display(self, obj):
         if obj.file:
             return format_html('<a href="{}">{}</a>', obj.file.url, obj.file.name)
@@ -67,27 +65,22 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
         return super().lookup_allowed(lookup, value, request)
 
     def get_queryset(self, request):
-        return (
-            super()
-            .get_queryset(request)
-            .with_data_reference()
-            .with_start_at()
-        )
+        return super().get_queryset(request).with_data_reference().with_start_at()
 
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
             (
-                'organization',
-                'data_type',
-                'value_type',
-                'value',
-                'file',
-                'main',
-                'valid_from',
-                'start_at_display',
-                'valid_to',
-                'data_reference',
+                "organization",
+                "data_type",
+                "value_type",
+                "value",
+                "file",
+                "main",
+                "valid_from",
+                "start_at_display",
+                "valid_to",
+                "data_reference",
             ),
         )
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
@@ -106,25 +99,25 @@ class OrganizationAtlasDataTypeAdmin(with_history(AdminBoostModel)):
 class OrganizationAtlasDataInline(admin.TabularInline):
     model = OrganizationAtlasData
     formfield_overrides = {
-        models.TextField: {'widget': forms.Textarea(attrs={'rows': 1})},
+        models.TextField: {"widget": forms.Textarea(attrs={"rows": 1})},
     }
     show_change_link = True
     extra = 1
     fields = [
-        'data_type',
-        'value',
-        'file',
-        'main',
-        'start_at_display',
-        'data_reference',
-        'older_count',
-        'source_label',
+        "data_type",
+        "value",
+        "file",
+        "main",
+        "start_at_display",
+        "data_reference",
+        "older_count",
+        "source_label",
     ]
     readonly_fields = [
-        'start_at_display',
-        'data_reference',
-        'older_count',
-        'source_label',
+        "start_at_display",
+        "data_reference",
+        "older_count",
+        "source_label",
     ]
     start_at_display = staticmethod(start_at_display)
 

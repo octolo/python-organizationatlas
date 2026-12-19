@@ -27,9 +27,7 @@ def test_features_queryset_returns_references_tagged_feature():
     feature = _reference(FEATURE_CATEGORY, "meetings")
     _reference("ape", "62.01Z")
 
-    assert list(OrganizationAtlasReference.objects.features().values_list("code", flat=True)) == [
-        feature.code
-    ]
+    assert list(OrganizationAtlasReference.objects.features().values_list("code", flat=True)) == [feature.code]
 
 
 @pytest.mark.django_db
@@ -62,9 +60,7 @@ def test_load_features_button_creates_and_updates_references_from_settings(clien
         "capitalisation",
     ]
     url = reverse("admin:django_organizationatlas_organizationatlasfeaturemanager_load_features")
-    changelist = reverse(
-        "admin:django_organizationatlas_organizationatlasfeaturemanager_changelist"
-    )
+    changelist = reverse("admin:django_organizationatlas_organizationatlasfeaturemanager_changelist")
 
     listing = client.get(changelist)
     assert listing.status_code == 200
@@ -77,9 +73,7 @@ def test_load_features_button_creates_and_updates_references_from_settings(clien
 
     created = client.post(url, {"action": "confirm"})
     assert created.status_code == 302
-    reference_changelist = reverse(
-        "admin:django_organizationatlas_organizationatlasreference_changelist"
-    )
+    reference_changelist = reverse("admin:django_organizationatlas_organizationatlasreference_changelist")
     feature_category = OrganizationAtlasReferenceCategory.objects.get(name="feature")
     assert created.url == f"{reference_changelist}?category__id__exact={feature_category.pk}"
     _reference("ape", "62.01Z")
