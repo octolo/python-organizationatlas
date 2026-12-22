@@ -6,7 +6,7 @@ from datetime import date, datetime, timedelta
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
-from organizationatlas import ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS
+from organizationatlas import ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS
 from organizationatlas.helpers import get_organization_history
 from organizationatlas.providers import get_search_organization_fields
 
@@ -27,7 +27,7 @@ _SEARCH_FIELDS = get_search_organization_fields()
 
 # World-level fields are stored on the organization, its addresses or used as keys;
 # only country-level fields (plus denomination, for history) become OrganizationAtlasData.
-_SKIP_FIELDS = (frozenset(ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS) - {"denomination"}) | {"is_headquarters"}
+_SKIP_FIELDS = (frozenset(ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS) - {"denomination"}) | {"is_headquarters"}
 
 
 class OrganizationHistoryError(ValueError):
@@ -47,6 +47,35 @@ _API_TRACE_HISTORY = "history"
 _API_HISTORY_TRACE = "apihistorytrace"
 _TRACE_METADATA = "trace"
 _TIMELINE_EXCLUDED_DATA_TYPES = (_API_TRACE, _API_HISTORY_TRACE)
+
+
+def catalog(*data_types, country=None):
+    """Return the reference catalog for one or more data types, combined with OR."""
+    return OrganizationAtlasReference.objects.catalog(*data_types, country=country)
+
+
+def catalog_request_types(request):
+    types = []
+    for value in request.GET.getlist("type"):
+        types.extend(part.strip() for part in value.split(",") if part.strip())
+    return types
+
+
+def catalog_rows(*data_types, country=None):
+    """Serialize the reference catalog for JSON responses."""
+    return [
+        {
+            "category": reference.category.name,
+            "country_code": reference.category.country_code,
+            "code": reference.code,
+            "display_code": reference.display_code,
+            "description": reference.description,
+            "characteristics": reference.characteristics,
+            "priority": reference.priority,
+            "default_value": reference.default_value,
+        }
+        for reference in catalog(*data_types, country=country)
+    ]
 
 
 def _text(value) -> str:

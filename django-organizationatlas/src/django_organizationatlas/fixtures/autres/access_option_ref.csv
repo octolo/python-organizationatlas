@@ -1,0 +1,10 @@
+category,code,description,country_code,source,characteristics,priority
+Access option,tenanted,Tenanted,XG,organizationatlas,The person must be a tenant of the organization,10
+Access option,two_factor,Two-factor authentication,XG,organizationatlas,A second authentication factor is required,20
+Access option,verified_contact,Verified contact,XG,organizationatlas,The email or phone must be verified on the account,30
+Access option,authenticated_contact,Authenticated contact,XG,organizationatlas,The contact must be an authenticated identifier of the current session,40
+Access option,organization_sso,Organization SSO,XG,organizationatlas,Authentication must use the organization SSO,50
+Access option,email_domain,Email domain,XG,organizationatlas,The email must belong to one of the organization domains,60
+Access option,invite_only,Invite only,XG,organizationatlas,Only invited people can access the organization,70
+Access option,passkey,Passkey,XG,organizationatlas,A passkey or WebAuthn credential is required,80
+Access option,sso_required,SSO required,XG,organizationatlas,SSO is the only allowed sign-in method,90

@@ -10,7 +10,7 @@ pip install django-organizationatlas
 
 ## Requirements
 
-Python 3.11+ and Django 5.0+ (CI covers Django 5.0, 5.1 and 5.2).
+Python 3.11+ and Django 5.2+ (CI covers Django 5.2).
 
 ## Organization data files
 
@@ -143,6 +143,15 @@ any provider or organization failed. Generic work can also be submitted with
 `get_task_backend().enqueue(callable, *args, **kwargs)`; asynchronous callables
 must be importable by workers.
 
+## Catalog JSON
+
+`/organizations/catalog/?type=ape` returns the reference catalog as JSON.
+Several `type` values are combined with OR. `country` is optional.
+
+By default the view requires a logged-in user with permission to view
+references. Set `ORGANIZATIONATLAS_CATALOG_PUBLIC = True` to leave it open
+without authentication.
+
 ## Reference codes and data values
 
 ### Reference library
@@ -205,7 +214,7 @@ not automatically link existing data. Refreshing provider data can add the link.
 `ORDINARY_MAJORITY` can have a default of `50%` and an explicitly linked data
 value of `66%`. Reference category, code and display code cannot be changed
 while the reference is used by data.
-Some built-in French company rules use `to complete` as a placeholder, not a
+Some built-in French organization rules use `to complete` as a placeholder, not a
 verified legal value.
 
 The current initial migration defines the schema but does not normalize data

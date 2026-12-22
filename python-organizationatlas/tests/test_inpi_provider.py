@@ -6,7 +6,26 @@ from unittest.mock import MagicMock, patch
 import pytest
 from requests import HTTPError
 
+from providerkit.kit.auth import clear_auth_cache, store_auth
+
 from organizationatlas.providers.europe.france.inpi import InpiProvider
+
+
+@pytest.fixture(autouse=True)
+def clear_inpi_token_cache():
+    clear_auth_cache()
+    yield
+    clear_auth_cache()
+
+
+def _inpi_credentials(provider: InpiProvider) -> None:
+    provider._get_config_or_env = MagicMock(
+        side_effect=lambda key: {
+            "API_USERNAME": "user",
+            "API_PASSWORD": "password",
+            "SSO_URL": "https://example.test/login",
+        }[key]
+    )
 
 
 class TestInpiProviderApiPaths:
@@ -77,7 +96,7 @@ class TestInpiProviderApiPaths:
 
     @patch.object(InpiProvider, "_get_token", return_value="token")
     @patch("organizationatlas.providers.europe.france.inpi.requests.get")
-    def test_search_by_reference_reads_the_company_detail_when_the_filter_is_empty(self, mock_get, _mock_token):
+    def test_search_by_reference_reads_the_organization_detail_when_the_filter_is_empty(self, mock_get, _mock_token):
         empty = MagicMock(status_code=200, json=lambda: [])
         empty.raise_for_status = MagicMock()
         detail = MagicMock(status_code=200, json=lambda: {"siren": "917432254"})
@@ -282,15 +301,9 @@ class TestInpiProviderApiPaths:
 
         provider = InpiProvider()
         provider._token = "expired-token"
-        provider._get_config_or_env = MagicMock(
-            side_effect=lambda key: {
-                "API_USERNAME": "user",
-                "API_PASSWORD": "password",
-                "SSO_URL": "https://example.test/login",
-            }[key]
-        )
+        _inpi_credentials(provider)
 
-        assert provider._call_api("https://example.test/company") == {"siren": "917432254"}
+        assert provider._call_api("https://example.test/organization") == {"siren": "917432254"}
         assert mock_get.call_count == 2
         assert mock_get.call_args_list[0].kwargs["headers"]["Authorization"] == "Bearer expired-token"
         assert mock_get.call_args_list[1].kwargs["headers"]["Authorization"] == "Bearer fresh-token"
@@ -310,17 +323,24 @@ class TestInpiProviderApiPaths:
 
         assert "INPI rate limit reached (HTTP 429)" in caplog.text
 
+    @patch.object(InpiProvider, "_get_token", return_value="token")
+    @patch("organizationatlas.providers.europe.france.inpi.requests.get")
+    def test_rate_limit_message_includes_the_retry_delay(self, mock_get, _mock_token):
+        limited = MagicMock(status_code=429)
+        limited.headers = {"Retry-After": "90"}
+        limited.json.side_effect = ValueError("not json")
+        limited.text = ""
+        mock_get.return_value = limited
+
+        provider = InpiProvider()
+        with pytest.raises(RuntimeError, match="Retry in 1 minute 30 seconds"):
+            provider._call_api("https://example.test/api/companies")
+
     @patch("organizationatlas.providers.europe.france.inpi.requests.post")
     def test_authentication_errors_are_propagated(self, mock_post):
         mock_post.return_value.raise_for_status.side_effect = HTTPError("invalid credentials")
         provider = InpiProvider()
-        provider._get_config_or_env = MagicMock(
-            side_effect=lambda key: {
-                "API_USERNAME": "user",
-                "API_PASSWORD": "bad-password",
-                "SSO_URL": "https://example.test/login",
-            }[key]
-        )
+        _inpi_credentials(provider)
 
         with pytest.raises(HTTPError, match="invalid credentials"):
             provider._get_token()
@@ -333,6 +353,39 @@ class TestInpiProviderApiPaths:
         mock_get.return_value = unauthorized
 
         with pytest.raises(HTTPError, match="unauthorized"):
-            InpiProvider()._call_api("https://example.test/company")
+            InpiProvider()._call_api("https://example.test/organization")
 
         assert mock_get.call_count == 2
+
+
+@patch("organizationatlas.providers.europe.france.inpi.requests.post")
+def test_inpi_token_is_reused_by_the_next_provider(mock_post):
+    login = MagicMock(status_code=200)
+    login.json.return_value = {"token": "shared-token", "expires_in": 3600}
+    mock_post.return_value = login
+    first = InpiProvider()
+    second = InpiProvider()
+    _inpi_credentials(first)
+    _inpi_credentials(second)
+
+    assert first._get_token() == "shared-token"
+    assert second._get_token() == "shared-token"
+    mock_post.assert_called_once()
+
+
+@patch("organizationatlas.providers.europe.france.inpi.requests.post")
+def test_inpi_token_is_requested_again_after_it_expires(mock_post):
+    login = MagicMock(status_code=200)
+    login.json.return_value = {"token": "short-token", "expires_in": 3600}
+    mock_post.return_value = login
+    first = InpiProvider()
+    _inpi_credentials(first)
+    assert first._get_token() == "short-token"
+
+    key = first._token_cache_key()
+    store_auth(key, "short-token", -1)
+    second = InpiProvider()
+    _inpi_credentials(second)
+
+    assert second._get_token() == "short-token"
+    assert mock_post.call_count == 2

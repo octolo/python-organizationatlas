@@ -6,12 +6,17 @@ from django.utils.translation import gettext_lazy as _
 
 from .organization import OrganizationAtlasOrganization
 from .source import OrganizationAtlasSourceBase
+from .temporal import TemporalValidityMixin
 
 GENDER_CATEGORIES = ("Gender", "Gender disclosure")
+PERSON_KINDS = (
+    ("natural", _("Natural person")),
+    ("legal", _("Legal entity")),
+)
 
 
-class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
-    """Physical persons attached to a organization (officers and beneficial owners)."""
+class OrganizationAtlasPerson(TemporalValidityMixin, OrganizationAtlasSourceBase):
+    """Natural persons and legal entities attached to an organization."""
 
     organization = models.ForeignKey(
         OrganizationAtlasOrganization,
@@ -28,6 +33,27 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
             ("officer", _("Officer")),
             ("owner", _("Ultimate Beneficial Owner")),
         ],
+    )
+    person_kind = models.CharField(
+        max_length=20,
+        default="natural",
+        verbose_name=_("Type"),
+        help_text=_("Natural person or legal entity"),
+        choices=PERSON_KINDS,
+    )
+    role = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Role"),
+        help_text=_("Office held, such as chair, director or manager"),
+    )
+    denomination = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Denomination"),
+        help_text=_("Name of the legal entity"),
     )
 
     # Identity
@@ -75,11 +101,22 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
         ordering = ["officer_or_owner", "-created_at"]
 
     def clean(self):
-        if self.gender_id and self.gender.category.name not in GENDER_CATEGORIES:
-            raise ValidationError({"gender": _("Reference must belong to a gender category.")})
+        super().clean()
+        errors = {}
+        if self.person_kind == "legal":
+            if not self.denomination.strip():
+                errors["denomination"] = _("A legal entity needs a denomination.")
+            if self.gender_id:
+                errors["gender"] = _("Gender applies to a natural person.")
+        elif self.gender_id and self.gender.category.name not in GENDER_CATEGORIES:
+            errors["gender"] = _("Reference must belong to a gender category.")
+        if errors:
+            raise ValidationError(errors)
 
     @property
     def full_name(self):
+        if self.person_kind == "legal":
+            return self.denomination.strip() or "—"
         return f"{self.first_name} {self.last_name}".strip() or "—"
 
     def __str__(self):

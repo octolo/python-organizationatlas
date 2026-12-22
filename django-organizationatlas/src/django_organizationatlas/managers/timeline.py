@@ -5,6 +5,7 @@ from django.db import models
 from django.db.models import Case, CharField, F, Q, TextField, Value, When
 from django.db.models.functions import Cast
 from django.urls import reverse
+from django.utils.translation import gettext as _
 
 from .data import document_start_at_expression, start_at_expression
 
@@ -131,6 +132,7 @@ class TimelineQuerySet:
         from ..models.data import OrganizationAtlasData
         from ..models.document import OrganizationAtlasDocument
         from ..models.event import OrganizationAtlasEvent
+        from ..models.person import OrganizationAtlasPerson
 
         org_filter = self._organization_filter()
         data = (
@@ -200,8 +202,22 @@ class TimelineQuerySet:
             )
         )
         documents = self._apply_filters(documents).values(*TIMELINE_FIELDS)
-        union = data.union(addresses, events, documents, all=True)
+        people = OrganizationAtlasPerson.objects.filter(**org_filter).filter(
+            _text_search(self.search, "role", "first_name", "last_name", "denomination", "source")
+        )
+        mandate_starts = self._mandate_rows(people.filter(valid_from__isnull=False), "mandate_start", "valid_from")
+        mandate_ends = self._mandate_rows(people.filter(valid_to__isnull=False), "mandate_end", "valid_to")
+        union = data.union(addresses, events, documents, mandate_starts, mandate_ends, all=True)
         return union.order_by(*self._sql_order())
+
+    def _mandate_rows(self, people, kind, start_field):
+        rows = people.order_by().annotate(
+            kind=Value(kind, output_field=CharField()),
+            source_id=F("pk"),
+            entry_type=Value(kind, output_field=CharField()),
+            start_at=F(start_field),
+        )
+        return self._apply_filters(rows).values(*TIMELINE_FIELDS)
 
     def _apply_filters(self, queryset):
         for item in self._filters:
@@ -222,8 +238,9 @@ class TimelineQuerySet:
         from ..models.data import OrganizationAtlasData
         from ..models.document import OrganizationAtlasDocument
         from ..models.event import OrganizationAtlasEvent
+        from ..models.person import OrganizationAtlasPerson
 
-        ids = {"data": [], "address": [], "event": [], "document": []}
+        ids = {"data": [], "address": [], "event": [], "document": [], "mandate_start": [], "mandate_end": []}
         for row in rows:
             ids[row["kind"]].append(row["source_id"])
         data = {
@@ -238,14 +255,18 @@ class TimelineQuerySet:
             for item in OrganizationAtlasEvent.objects.filter(pk__in=ids["event"]).select_related("document")
         }
         documents = {item.pk: item for item in OrganizationAtlasDocument.objects.filter(pk__in=ids["document"])}
+        people = {
+            item.pk: item
+            for item in OrganizationAtlasPerson.objects.filter(pk__in=[*ids["mandate_start"], *ids["mandate_end"]])
+        }
         hydrated = []
         for row in rows:
-            item = self._row(row, data, addresses, events, documents)
+            item = self._row(row, data, addresses, events, documents, people)
             if item is not None:
                 hydrated.append(item)
         return hydrated
 
-    def _row(self, row, data, addresses, events, documents):
+    def _row(self, row, data, addresses, events, documents, people):
         item = self.model(
             id=f"{row['kind']}:{row['source_id']}",
             kind=row["kind"],
@@ -303,7 +324,24 @@ class TimelineQuerySet:
                 "admin:django_organizationatlas_organizationatlasdocument_change",
                 args=[source.pk],
             )
+        elif row["kind"] in {"mandate_start", "mandate_end"}:
+            source = people.get(row["source_id"])
+            if source is None:
+                return None
+            item.data_type = _("Mandate start") if row["kind"] == "mandate_start" else _("Mandate end")
+            item.value = _mandate_label(source)
+            item.data_type_url = reverse(
+                "admin:django_organizationatlas_organizationatlasperson_change",
+                args=[source.pk],
+            )
         return item
+
+
+def _mandate_label(person) -> str:
+    name = person.full_name
+    if person.role:
+        return f"{name} — {person.role}"
+    return name
 
 
 def _known_lookups(lookups):

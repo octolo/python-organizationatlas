@@ -12,6 +12,7 @@ from .history import with_history
 from ..managers.reference import FEATURE_CATEGORY
 from ..models.feature import OrganizationAtlasFeatureManager
 from ..models.reference import OrganizationAtlasReference, OrganizationAtlasReferenceCategory
+from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT
 from ..services.reference import configured_features, load_configured_features
 
 
@@ -43,6 +44,7 @@ class OrganizationAtlasFeatureManagerAdmin(with_history(AdminBoostModel)):
         "feature__description",
     ]
     raw_id_fields = ["organization"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT]
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "feature":
@@ -51,6 +53,7 @@ class OrganizationAtlasFeatureManagerAdmin(with_history(AdminBoostModel)):
 
     def change_fieldsets(self):
         self.add_to_fieldset(None, ["organization", "feature", "role", "enabled", "level"])
+        self.add_to_fieldset(_("Audit"), ORGANIZATIONATLAS_FIELDS_AUDIT)
 
     def _changelist_url(self):
         opts = self.model._meta

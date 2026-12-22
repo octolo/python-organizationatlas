@@ -7,7 +7,7 @@ def _normalize(provider, data):
     return provider.normalize(data, config=provider.services_cfg["search_organization"])
 
 
-def test_insee_company_fields():
+def test_insee_organization_fields():
     normalized = _normalize(
         InseeProvider(),
         {
@@ -173,7 +173,7 @@ def test_repetition_index_is_kept_on_the_address():
     assert entdatagouv["address_json"]["address_line1"] == "10 B RUE DE RIVOLI"
 
 
-def test_person_name_fills_denomination_when_the_company_name_is_empty():
+def test_person_name_fills_denomination_when_the_organization_name_is_empty():
     insee = InseeProvider()
     named = _normalize(
         insee,
@@ -334,7 +334,7 @@ def test_entdatagouv_uses_siren_not_siret_as_reference():
     assert normalized["is_headquarters"] is True
 
 
-def test_entdatagouv_company_fields():
+def test_entdatagouv_organization_fields():
     normalized = _normalize(
         EntdatagouvProvider(),
         {
@@ -376,7 +376,7 @@ def test_entdatagouv_matching_establishment_is_not_headquarters():
     assert normalized["address"] == "10 RUE DE RIVOLI, 75001, PARIS"
 
 
-def test_huwise_company_fields():
+def test_huwise_organization_fields():
     normalized = _normalize(
         HuwiseProvider(),
         {

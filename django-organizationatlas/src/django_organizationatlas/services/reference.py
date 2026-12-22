@@ -14,11 +14,16 @@ from django_organizationatlas.category_names import (
     data_type_name,
 )
 from django_organizationatlas.country_codes import GLOBAL_COUNTRY_CODE
-from django_organizationatlas.managers.reference import FEATURE_CATEGORY
+from django_organizationatlas.managers.reference import (
+    FEATURE_CATEGORY,
+    INTEGRATION_CATEGORY,
+    INTEGRATION_FIELD_CATEGORY,
+)
 from django_organizationatlas.models import (
     OrganizationAtlasData,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
+    OrganizationAtlasReferenceRequirement,
 )
 from django_organizationatlas.reference_codes import normalize_reference_code
 from django_organizationatlas.models.source import USER_COUNTRY_CODE
@@ -28,13 +33,16 @@ from .reference_csv import (
     REFERENCE_COLUMNS,
     has_reference_columns,
     is_category_csv,
+    is_requirement_csv,
     read_category_csv,
     read_csv,
+    read_requirement_csv,
 )
 
 DEFAULT_DUMP_FILENAME = "dump.csv"
 REFERENCE_FIXTURE_SUFFIX = "_ref.csv"
 CATEGORY_FIXTURE_SUFFIX = "_cat.csv"
+REQUIREMENT_FIXTURE_SUFFIX = "_req.csv"
 DEFAULT_FIXTURE = "organizationatlas_ref.csv"
 
 
@@ -61,7 +69,7 @@ def list_fixtures() -> list[dict]:
     rows = []
     for path in sorted(root.rglob("*.csv")):
         if not path.is_file() or not path.name.endswith(
-            (REFERENCE_FIXTURE_SUFFIX, CATEGORY_FIXTURE_SUFFIX),
+            (REFERENCE_FIXTURE_SUFFIX, CATEGORY_FIXTURE_SUFFIX, REQUIREMENT_FIXTURE_SUFFIX),
         ):
             continue
         relative = path.relative_to(root).as_posix()
@@ -290,6 +298,67 @@ def load_configured_features(features=None):
     return created_count, updated_count
 
 
+def _catalog_reference(category_name, code, country_code):
+    country = country_code or GLOBAL_COUNTRY_CODE
+    reference = OrganizationAtlasReference.objects.filter(
+        category__name=category_name,
+        category__country_code=country,
+        code=normalize_reference_code(code),
+    ).first()
+    if reference is None:
+        raise CommandError(f"Unknown {category_name} reference {code!r}.")
+    return reference
+
+
+@transaction.atomic
+def import_requirement_rows(rows):
+    created_count = 0
+    updated_count = 0
+    for row in rows:
+        integration = _catalog_reference(
+            INTEGRATION_CATEGORY,
+            row["integration"],
+            row["country_code"],
+        )
+        field = _catalog_reference(
+            INTEGRATION_FIELD_CATEGORY,
+            row["field"],
+            row["country_code"],
+        )
+        defaults = {
+            "required": row["required"],
+            "secret": row["secret"],
+            "order": row["order"],
+            "default_value": row["default_value"],
+        }
+        requirement = OrganizationAtlasReferenceRequirement.objects.filter(
+            integration=integration,
+            field=field,
+        ).first()
+        created = requirement is None
+        if requirement is None:
+            requirement = OrganizationAtlasReferenceRequirement(
+                integration=integration,
+                field=field,
+            )
+        requirement.required = defaults["required"]
+        requirement.secret = defaults["secret"]
+        requirement.order = defaults["order"]
+        requirement.default_value = defaults["default_value"]
+        try:
+            requirement.full_clean()
+            requirement.save()
+        except ValidationError as error:
+            raise CommandError(
+                f"Invalid requirement {row['integration']}/{row['field']}: {error}"
+            ) from error
+        if created:
+            created_count += 1
+        else:
+            updated_count += 1
+    return created_count, updated_count
+
+
 @transaction.atomic
 def import_category_rows(rows):
     created_count = 0
@@ -328,6 +397,8 @@ def import_csv_file(path):
         return import_library_fixture(path, suffix)
     if is_category_csv(path):
         return import_category_rows(read_category_csv(path))
+    if is_requirement_csv(path):
+        return import_requirement_rows(read_requirement_csv(path))
     return import_reference_rows(read_csv(path))
 
 
@@ -339,11 +410,13 @@ def import_library_fixture(path, suffix):
         return import_category_rows(read_category_csv(path))
     if suffix == REFERENCE_FIXTURE_SUFFIX:
         return import_reference_rows(read_csv(path))
+    if suffix == REQUIREMENT_FIXTURE_SUFFIX:
+        return import_requirement_rows(read_requirement_csv(path))
     raise CommandError("Unknown fixture type")
 
 
 def _library_fixture_suffix(path):
-    for suffix in (CATEGORY_FIXTURE_SUFFIX, REFERENCE_FIXTURE_SUFFIX):
+    for suffix in (CATEGORY_FIXTURE_SUFFIX, REFERENCE_FIXTURE_SUFFIX, REQUIREMENT_FIXTURE_SUFFIX):
         if path.name.endswith(suffix):
             return suffix
     return None
@@ -363,7 +436,12 @@ def import_reference_from_path(path):
         if csv_path.resolve().is_relative_to(fixtures_root().resolve()):
             if importing_tree and _library_fixture_suffix(csv_path) is None:
                 continue
-        elif importing_tree and not is_category_csv(csv_path) and not has_reference_columns(csv_path):
+        elif (
+            importing_tree
+            and not is_category_csv(csv_path)
+            and not is_requirement_csv(csv_path)
+            and not has_reference_columns(csv_path)
+        ):
             continue
         created_count, updated_count = import_csv_file(csv_path)
         total_created += created_count

@@ -1,12 +1,18 @@
 """Views for organizationatlas app."""
 
 import logging
+from functools import wraps
 
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required, permission_required
+from django.contrib.auth.views import redirect_to_login
+from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
+from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 
+from .helpers import catalog_request_types, catalog_rows
 from .models import OrganizationAtlasOrganization
 
 logger = logging.getLogger(__name__)
@@ -41,6 +47,32 @@ def organization_detail(request, pk):
         "organization": organization,
     }
     return render(request, "django_organizationatlas/organization_detail.html", context)
+
+
+def catalog_access_required(view):
+    """Keep the catalog public or require authentication, depending on settings."""
+
+    @wraps(view)
+    def wrapped(request, *args, **kwargs):
+        if getattr(settings, "ORGANIZATIONATLAS_CATALOG_PUBLIC", False):
+            return view(request, *args, **kwargs)
+        if not request.user.is_authenticated:
+            return redirect_to_login(request.get_full_path())
+        if not request.user.has_perm("django_organizationatlas.view_organizationatlasreference"):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return wrapped
+
+
+@catalog_access_required
+def catalog_json(request):
+    """Return one or more reference catalogs as JSON."""
+    data_types = catalog_request_types(request)
+    if not data_types:
+        return JsonResponse({"error": "At least one type is required."}, status=400)
+    country = request.GET.get("country") or None
+    return JsonResponse(catalog_rows(*data_types, country=country), safe=False)
 
 
 @permission_required(

@@ -2,6 +2,8 @@ from typing import Any, cast
 
 import requests
 
+from organizationatlas.providers import remember_reference_lookup
+
 from . import OrganizationAtlasFranceProvider
 
 
@@ -114,6 +116,7 @@ class HuwiseProvider(OrganizationAtlasFranceProvider):
         data = self._call_api(f'search("{_escape_search_phrase(query)}")')
         return cast("list[dict[str, Any]]", data.get("results", []))
 
+    @remember_reference_lookup
     def search_organization_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> dict[str, Any] | None:
         if not code:
             return None

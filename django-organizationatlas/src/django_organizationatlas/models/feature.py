@@ -1,11 +1,12 @@
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
+from django_boosted import AuditMixin
 
 from ..managers.reference import FEATURE_CATEGORY
 
 
-class OrganizationAtlasFeatureManager(models.Model):
+class OrganizationAtlasFeatureManager(AuditMixin, models.Model):
     """Permission level of one feature for one role on one organization.
 
     A higher level includes the lower ones.

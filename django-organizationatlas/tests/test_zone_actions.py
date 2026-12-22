@@ -8,6 +8,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
+    OrganizationAtlasPerson,
 )
 
 
@@ -40,34 +41,42 @@ def _url(name, organization, query=""):
 @pytest.mark.django_db
 def test_french_organization_actions_include_balo():
     organization = _organization()
-    html = _client().get(_url("organization_actions", organization)).content.decode()
+    html = _client().get(_url("change", organization)).content.decode()
 
     assert "Regulated financial publications" in html
     assert "Legal publications" in html
     assert "Legal documents" in html
     assert "Accounting documents" in html
+    assert "Officers" in html
+    assert "Ultimate beneficial owners" in html
     assert "Administrative and legal data" not in html
     assert _url("zone_action", organization, "service=get_regulated_financial_publications") in html
     assert _url("zone_action", organization, "service=get_legal_publications") in html
     assert _url("zone_action", organization, "service=get_legal_documents") in html
     assert _url("zone_action", organization, "service=get_accounting_documents") in html
+    assert _url("zone_action", organization, "service=get_organization_officers") in html
+    assert _url("zone_action", organization, "service=get_ultimate_beneficial_owners") in html
     assert _url("zone_action", organization, "service=get_administrative_data") not in html
 
 
 @pytest.mark.django_db
 def test_organization_without_zone_actions_hides_balo():
     organization = _organization(country_code="DE")
-    html = _client().get(_url("organization_actions", organization)).content.decode()
+    html = _client().get(_url("change", organization)).content.decode()
 
     assert "Regulated financial publications" not in html
     assert "Legal publications" not in html
     assert "Legal documents" not in html
     assert "Accounting documents" not in html
+    assert "Officers" not in html
+    assert "Ultimate beneficial owners" not in html
     assert "Administrative and legal data" not in html
     assert "service=get_regulated_financial_publications" not in html
     assert "service=get_legal_publications" not in html
     assert "service=get_legal_documents" not in html
     assert "service=get_accounting_documents" not in html
+    assert "service=get_organization_officers" not in html
+    assert "service=get_ultimate_beneficial_owners" not in html
     assert "service=get_administrative_data" not in html
 
 
@@ -107,6 +116,74 @@ def test_balo_action_lists_provider_notices():
     assert "Save all" in html
     assert "DILA" in html
     assert "DILA OpenData" in html
+
+
+@pytest.mark.django_db
+def test_officers_action_lists_officer_title_date_and_source():
+    organization = _organization()
+    rows = [
+        {
+            "role": "Président de SAS",
+            "first_name": "Alice",
+            "last_name": "Martin",
+            "date": "2019-06-01",
+            "birth_date": "1975-03-12",
+            "resume": "Président de SAS",
+            "valid_from": "2019-06-01",
+            "valid_to": "2024-03-01",
+            "backend_name": "INPI",
+        }
+    ]
+    with patch(
+        "django_organizationatlas.admin.organization.call_zone_action",
+        return_value=rows,
+    ):
+        response = _client().get(_url("zone_action", organization, "service=get_organization_officers"))
+
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "Officer" in html
+    assert "Title" in html
+    assert "Alice Martin" in html
+    assert "Président de SAS" in html
+    assert "Valid from" in html
+    assert "Valid to" in html
+    assert "2019-06-01" in html
+    assert "2024-03-01" in html
+    assert "Birth date" in html
+    assert "1975-03-12" in html
+    assert "INPI" in html
+    assert "Resume" not in html
+
+
+@pytest.mark.django_db
+def test_beneficial_owners_action_lists_available_dates():
+    organization = _organization()
+    rows = [
+        {
+            "first_name": "Jean",
+            "last_name": "Dupont",
+            "birth_date": "1980-05-01",
+            "valid_from": "2020-01-15",
+            "resume": "50% of capital",
+            "backend_name": "INPI",
+        }
+    ]
+    with patch(
+        "django_organizationatlas.admin.organization.call_zone_action",
+        return_value=rows,
+    ):
+        response = _client().get(_url("zone_action", organization, "service=get_ultimate_beneficial_owners"))
+
+    html = response.content.decode()
+    assert response.status_code == 200
+    assert "Jean Dupont" in html
+    assert "Valid from" in html
+    assert "2020-01-15" in html
+    assert "Birth date" in html
+    assert "1980-05-01" in html
+    assert "Valid to" in html
+    assert "50% of capital" in html
 
 
 @pytest.mark.django_db
@@ -555,3 +632,101 @@ def test_save_fills_missing_document_dates_from_the_filename(tmp_path, settings)
     assert str(dated.valid_from) == "2024-09-18"
     assert str(accounts.date) == "2016-12-31"
     assert str(accounts.valid_from) == "2017-07-21"
+
+
+@pytest.mark.django_db
+def test_officers_action_saves_people_and_updates_them():
+    organization = _organization()
+    rows = [
+        {
+            "title": "Président de SAS — Alice Martin",
+            "role": "Président de SAS",
+            "role_code": "73",
+            "first_name": "Alice",
+            "last_name": "Martin",
+            "birth_date": "1975-03-12",
+            "date": "2019-06-01",
+            "valid_to": "2024-03-01",
+            "backend": "inpi",
+            "reference": "president-1",
+            "active": True,
+        },
+        {
+            "role": "Gérant",
+            "role_code": "30",
+            "entity_name": "HOLDING",
+            "represented_siren": "123456789",
+            "backend": "inpi",
+            "reference": "holding-1",
+            "active": False,
+        },
+    ]
+    client = _client()
+    url = _url("zone_action", organization, "service=get_organization_officers")
+    with patch(
+        "django_organizationatlas.services.persons.call_zone_action",
+        return_value=rows,
+    ):
+        first = client.post(url, {"action": "save_all_zone_action_results"})
+        rows[0]["first_name"] = "Alice Marie"
+        second = client.post(url, {"action": "save_all_zone_action_results"})
+
+    people = OrganizationAtlasPerson.objects.order_by("last_name")
+    president = people.get(metadata__reference="president-1")
+    holding = people.get(metadata__reference="holding-1")
+    persons_url = reverse("admin:django_organizationatlas_organizationatlasperson_changelist")
+    assert first.status_code == 302
+    assert second.status_code == 302
+    assert first.url == f"{persons_url}?organization_id={organization.pk}"
+    assert people.count() == 2
+    assert president.officer_or_owner == "officer"
+    assert president.first_name == "Alice Marie"
+    assert president.last_name == "Martin"
+    assert str(president.birth_date) == "1975-03-12"
+    assert str(president.valid_from) == "2019-06-01"
+    assert str(president.valid_to) == "2024-03-01"
+    assert president.source == "inpi"
+    assert president.role == "Président de SAS"
+    assert president.metadata["role"] == "Président de SAS"
+    assert holding.role == "Gérant"
+    assert holding.person_kind == "legal"
+    assert holding.denomination == "HOLDING"
+    assert holding.first_name == ""
+    assert holding.last_name == ""
+    assert holding.metadata["represented_siren"] == "123456789"
+    assert holding.metadata["active"] is False
+
+
+@pytest.mark.django_db
+def test_beneficial_owners_action_saves_owners():
+    organization = _organization()
+    rows = [
+        {
+            "first_name": "Jean",
+            "last_name": "Dupont",
+            "birth_date": "1980-05",
+            "percentage": 50,
+            "voting_percentage": 60,
+            "resume": "50% of capital, 60% of voting rights",
+            "backend": "inpi",
+            "reference": "owner-1",
+            "active": True,
+        }
+    ]
+    url = _url("zone_action", organization, "service=get_ultimate_beneficial_owners")
+    with patch(
+        "django_organizationatlas.services.persons.call_zone_action",
+        return_value=rows,
+    ):
+        response = _client().post(url, {"action": "save_all_zone_action_results"})
+
+    owner = OrganizationAtlasPerson.objects.get()
+    assert response.status_code == 302
+    assert owner.officer_or_owner == "owner"
+    assert owner.first_name == "Jean"
+    assert owner.last_name == "Dupont"
+    assert str(owner.birth_date) == "1980-05-01"
+    assert owner.metadata["birth_date"] == "1980-05"
+    assert owner.metadata["percentage"] == 50
+    assert owner.metadata["voting_percentage"] == 60
+    assert owner.metadata["reference"] == "owner-1"

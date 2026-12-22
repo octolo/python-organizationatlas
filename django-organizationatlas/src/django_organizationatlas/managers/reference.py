@@ -13,10 +13,14 @@ from django.db.models import (
 )
 from django.db.models.lookups import Exact
 
-from ..category_names import category_name_expression
+from ..category_names import category_name, category_name_expression
 from ..country_codes import GLOBAL_COUNTRY_CODE
 
 FEATURE_CATEGORY = "feature"
+INTEGRATION_CATEGORY = "Integration"
+INTEGRATION_FIELD_CATEGORY = "Integration field"
+ACCESS_OPTION_CATEGORY = "Access option"
+DOMAIN_CATEGORY = "Domain"
 
 
 class OrganizationAtlasReferenceCategoryQuerySet(models.QuerySet):
@@ -106,5 +110,65 @@ class OrganizationAtlasReferenceQuerySet(models.QuerySet):
         """References tagged as features."""
         return self.filter(category__name=FEATURE_CATEGORY)
 
+    def integrations(self):
+        """References tagged as integrations."""
+        return self.filter(category__name=INTEGRATION_CATEGORY)
+
+    def integration_fields(self):
+        """References tagged as integration configuration fields."""
+        return self.filter(category__name=INTEGRATION_FIELD_CATEGORY)
+
+    def access_options(self):
+        """References tagged as access options."""
+        return self.filter(category__name=ACCESS_OPTION_CATEGORY)
+
+    def catalog(self, *data_types, country=None):
+        """References for one or more data types, combined with OR."""
+        keys = _catalog_keys(data_types)
+        if not keys:
+            return self.none()
+
+        category_ids = set()
+        for key in keys:
+            category_ids.update(_catalog_category_ids(key, country))
+        if not category_ids:
+            return self.none()
+        return self.filter(category_id__in=category_ids).select_related("category")
+
 
 OrganizationAtlasReferenceManager = models.Manager.from_queryset(OrganizationAtlasReferenceQuerySet)
+
+
+def _catalog_keys(data_types):
+    keys = []
+    for item in data_types:
+        if isinstance(item, (list, tuple, set)):
+            keys.extend(item)
+        elif item is not None:
+            keys.append(item)
+    return [str(key).strip() for key in keys if str(key).strip()]
+
+
+def _catalog_category_ids(data_type, country=None):
+    from ..models.data import OrganizationAtlasDataType
+    from ..models.reference import OrganizationAtlasReferenceCategory
+
+    categories = OrganizationAtlasReferenceCategory.objects.all()
+    typed_ids = list(
+        OrganizationAtlasDataType.objects.filter(
+            data_type=data_type,
+            category__isnull=False,
+        ).values_list("category_id", flat=True),
+    )
+    if typed_ids:
+        categories = categories.filter(pk__in=typed_ids)
+    else:
+        categories = categories.filter(name__in={data_type, category_name(data_type)})
+
+    if country:
+        country = country.strip().upper()
+        local = categories.filter(country_code=country)
+        categories = local if local.exists() else categories.filter(
+            country_code=GLOBAL_COUNTRY_CODE,
+        )
+    return list(categories.values_list("pk", flat=True))

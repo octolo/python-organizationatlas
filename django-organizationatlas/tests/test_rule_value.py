@@ -46,7 +46,7 @@ def test_rule_value_prefers_current_data_linked_to_the_reference():
     reference = _majority()
     data = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key("company_rule"),
+        data_type=OrganizationAtlasDataType.for_key("organization_rule"),
         value="66%",
         source="organizationatlas",
         country_code="FR",
@@ -62,7 +62,7 @@ def test_rule_value_ignores_closed_data():
     reference = _majority()
     data = OrganizationAtlasData.objects.create(
         organization=organization,
-        data_type=OrganizationAtlasDataType.for_key("company_rule"),
+        data_type=OrganizationAtlasDataType.for_key("organization_rule"),
         value="66%",
         source="organizationatlas",
         country_code="FR",

@@ -12,6 +12,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
+    OrganizationAtlasPerson,
     OrganizationAtlasTimeline,
 )
 
@@ -93,6 +94,46 @@ def test_timeline_queryset_unions_records_and_skips_documents_with_events():
     html = _client().get(_timeline_url(organization)).content.decode()
     assert "Convocation" in html
     assert "Hidden resume text" not in html
+
+
+@pytest.mark.django_db
+def test_timeline_lists_a_mandate_start_and_end():
+    organization = _organization()
+    OrganizationAtlasPerson.objects.create(
+        organization=organization,
+        officer_or_owner="officer",
+        first_name="Alice",
+        last_name="Martin",
+        role="Président de SAS",
+        valid_from=date(2019, 6, 1),
+        valid_to=date(2024, 3, 1),
+        source="inpi",
+        country_code="FR",
+    )
+    OrganizationAtlasPerson.objects.create(
+        organization=organization,
+        officer_or_owner="officer",
+        first_name="Jean",
+        last_name="Dupont",
+        role="Administrateur",
+        valid_from=date(2021, 1, 15),
+        source="inpi",
+        country_code="FR",
+    )
+
+    rows = list(OrganizationAtlasTimeline.objects.for_organization(organization))
+
+    assert [(row.start_at, row.kind, row.data_type, row.value) for row in rows] == [
+        (date(2019, 6, 1), "mandate_start", "Mandate start", "Alice Martin — Président de SAS"),
+        (date(2021, 1, 15), "mandate_start", "Mandate start", "Jean Dupont — Administrateur"),
+        (date(2024, 3, 1), "mandate_end", "Mandate end", "Alice Martin — Président de SAS"),
+    ]
+    html = _client().get(_timeline_url(organization)).content.decode()
+    assert "Mandate start" in html
+    assert "Mandate end" in html
+    assert "Alice Martin — Président de SAS" in html
+    assert "2019-06-01" in html
+    assert "2024-03-01" in html
 
 
 @pytest.mark.django_db

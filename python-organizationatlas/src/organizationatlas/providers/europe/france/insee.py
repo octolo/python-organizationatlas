@@ -5,6 +5,8 @@ from urllib.parse import quote, urlencode
 
 import requests
 
+from organizationatlas.providers import remember_reference_lookup
+
 from . import OrganizationAtlasFranceProvider
 
 
@@ -24,7 +26,7 @@ _LEGAL_UNIT_HISTORY_FIELDS = {
     "nomenclatureActivitePrincipaleUniteLegale": "ape_noun",
     "nicSiegeUniteLegale": "headquarters_nic",
     "economieSocialeSolidaireUniteLegale": "social_economy",
-    "societeMissionUniteLegale": "mission_company",
+    "societeMissionUniteLegale": "mission_organization",
     "caractereEmployeurUniteLegale": "employer",
 }
 
@@ -283,6 +285,7 @@ class InseeProvider(OrganizationAtlasFranceProvider):
             endpoint="siret",
         )
 
+    @remember_reference_lookup
     def search_organization_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> dict[str, Any] | None:
         if not code:
             return None

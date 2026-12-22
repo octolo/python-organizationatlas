@@ -12,4 +12,4 @@ pip install python-organizationatlas
 
 ## Requirements
 
-Python 3.10+.
+Python 3.11+.

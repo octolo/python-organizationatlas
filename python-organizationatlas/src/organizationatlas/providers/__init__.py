@@ -2,21 +2,45 @@ from __future__ import annotations
 
 import copy
 import json
+from functools import wraps
 from typing import Any
 
 from providerkit import ProviderBase
+from providerkit.kit import memory
 
 from .. import (
     ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_EVENT_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_EVENTS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_OFFICERS_FIELDS,
     ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
     ORGANIZATIONATLAS_GET_ORGANIZATION_HISTORY_FIELDS,
     ORGANIZATIONATLAS_GET_REFERENTIEL_FIELDS,
-    ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS,
+    ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
 )
+
+# A reference lookup is reused for a short time so create, officers, and owners
+# can read the company record that the previous call already fetched.
+_REFERENCE_LOOKUP_TTL = 5 * 60
+
+
+def remember_reference_lookup(method: Any) -> Any:
+    @wraps(method)
+    def wrapper(self: Any, code: str, raw: bool = False, **kwargs: Any) -> Any:
+        ignore_cache = bool(kwargs.pop("ignore_cache", False))
+        key = f"organizationatlas|{getattr(self, 'name', '')}|reference|{code}"
+        if not ignore_cache:
+            found, cached = memory.lookup(key)
+            if found:
+                return copy.deepcopy(cached)
+        result = method(self, code, raw=raw, **kwargs)
+        if result is not None:
+            memory.store(key, copy.deepcopy(result), _REFERENCE_LOOKUP_TTL)
+        return result
+
+    wrapper._remembered_lookup = True
+    return wrapper
 
 
 class OrganizationAtlasProvider(ProviderBase):
@@ -31,36 +55,36 @@ class OrganizationAtlasProvider(ProviderBase):
             "label": "Search organization",
             "description": "Search organization",
             "format": "str",
-            "fields": ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS,
+            "fields": ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
         },
         "search_organization_by_reference": {
             "label": "Search organization by reference",
             "description": "Search organization by reference",
             "format": "str",
-            "fields": ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS,
+            "fields": ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
         },
         "get_organization_documents": {
             "label": "Get organization documents",
             "description": "Get organization documents",
             "format": "list",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
         },
         "get_organization_events": {
             "label": "Get organization events",
             "description": "Get organization events",
             "format": "str",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_EVENTS_FIELDS,
         },
         "get_organization_officers": {
-            "label": "Get organization officers",
-            "description": "Get organization officers",
-            "format": "str",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS,
+            "label": "Officers",
+            "description": "Get the officers of an organization",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_OFFICERS_FIELDS,
         },
         "get_ultimate_beneficial_owners": {
-            "label": "Get ultimate beneficial owners",
-            "description": "Get ultimate beneficial owners",
-            "format": "str",
+            "label": "Ultimate beneficial owners",
+            "description": "Get the ultimate beneficial owners of an organization",
+            "format": "list",
             "fields": ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
         },
         "get_referentiel": {
@@ -79,25 +103,25 @@ class OrganizationAtlasProvider(ProviderBase):
             "label": "Regulated financial publications",
             "description": "Get regulated financial publications for an organization",
             "format": "list",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
         },
         "get_legal_publications": {
             "label": "Legal publications",
             "description": "Get legal publications for an organization",
             "format": "list",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_EVENT_FIELDS,
         },
         "get_legal_documents": {
             "label": "Legal documents",
             "description": "Get legal documents for an organization",
             "format": "list",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
         },
         "get_accounting_documents": {
             "label": "Accounting documents",
             "description": "Get accounting documents for an organization",
             "format": "list",
-            "fields": ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
+            "fields": ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
         },
         "get_administrative_data": {
             "label": "Administrative and legal data",
@@ -190,6 +214,8 @@ _GLOBAL_ACTIONS = (
     "get_legal_publications",
     "get_legal_documents",
     "get_accounting_documents",
+    "get_organization_officers",
+    "get_ultimate_beneficial_owners",
 )
 
 

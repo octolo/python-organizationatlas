@@ -24,7 +24,7 @@ For detailed information, refer to:
 ### OrganizationAtlas-Specific Guidelines
 
 - **Provider development**: All providers must inherit from `OrganizationAtlasProvider` and implement required services
-- **Organization format**: Always use the standardized organization format defined in `ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS`
+- **Organization format**: Always use the standardized organization format defined in `ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS`
 - **ProviderKit integration**: Use ProviderKit for provider management, discovery, and configuration
 - **API keys**: Never hardcode API keys, use environment variables with provider-specific prefixes
 - **Error handling**: Handle API rate limits and failures gracefully with retry logic and fallback mechanisms

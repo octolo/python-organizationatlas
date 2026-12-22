@@ -10,8 +10,10 @@ from namedid.fields import NamedIDField
 
 from ..category_names import category_name
 from ..country_codes import GLOBAL_COUNTRY_CODE
+from ..domain import email_domain, normalize_domain, website_domain
 from ..fields import RichTextField
 from ..managers.organization import OrganizationAtlasOrganizationManager
+from ..managers.reference import ACCESS_OPTION_CATEGORY
 from ..reference_codes import normalize_reference_code
 from .source import OrganizationAtlasSourceBase
 
@@ -42,7 +44,7 @@ def organization_abbreviation(denomination: str, *, max_length: int = 32) -> str
     return "".join(word[0] for word in words).upper()[:max_length]
 
 
-ORGANIZATIONATLAS_FIELDS_COMPANY = [
+ORGANIZATIONATLAS_FIELDS_ORGANIZATION = [
     "denomination",
     "short_denomination",
     "abbreviation",
@@ -115,6 +117,24 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         verbose_name=_("Resume"),
         help_text=_("Organization resume"),
     )
+    involved_access = models.ManyToManyField(
+        "django_organizationatlas.OrganizationAtlasReference",
+        blank=True,
+        related_name="organizations_involved_access",
+        limit_choices_to={"category__name": ACCESS_OPTION_CATEGORY},
+        verbose_name=_("Involved access"),
+        help_text=_("Authentication options required for involved or guest access. Empty means login is enough."),
+    )
+    manager_access = models.ManyToManyField(
+        "django_organizationatlas.OrganizationAtlasReference",
+        blank=True,
+        related_name="organizations_manager_access",
+        limit_choices_to={"category__name": ACCESS_OPTION_CATEGORY},
+        verbose_name=_("Manager access"),
+        help_text=_(
+            "Authentication options required for administrators and managers. Empty means login is enough."
+        ),
+    )
     stakeholder_relations_as_holder = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
         related_query_name="holder_organization",
@@ -161,8 +181,43 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
             valid_to__isnull=True,
         ).first()
 
+    def access_options(self, audience: str):
+        """Return the access options configured for involved or manager access."""
+        if audience == "involved":
+            return self.involved_access.all()
+        if audience == "manager":
+            return self.manager_access.all()
+        raise ValueError("audience must be 'involved' or 'manager'")
+
+    def domain_values(self) -> list[str]:
+        """Current organization domains, or the website domain when none are stored."""
+        from ..domain import DOMAIN_DATA_TYPE
+
+        stored = []
+        seen = set()
+        rows = (
+            self.to_organizationatlasdata.filter(data_type__data_type=DOMAIN_DATA_TYPE)
+            .active()
+            .order_by("-main", "-created_at", "-pk")
+            .values_list("value", flat=True)
+        )
+        for value in rows:
+            domain = normalize_domain(value)
+            if domain and domain not in seen:
+                stored.append(domain)
+                seen.add(domain)
+        if stored:
+            return stored
+        fallback = website_domain(self.website)
+        return [fallback] if fallback else []
+
+    def email_matches_domain(self, email: str) -> bool:
+        """Whether the email belongs to one of the organization domains."""
+        domain = email_domain(email)
+        return bool(domain) and domain in self.domain_values()
+
     def rule_value(self, category: str, code: str) -> str:
-        """Current value of a company rule, or the reference default when none is set."""
+        """Current value of an organization rule, or the reference default when none is set."""
         from .reference import OrganizationAtlasReference
 
         reference = (

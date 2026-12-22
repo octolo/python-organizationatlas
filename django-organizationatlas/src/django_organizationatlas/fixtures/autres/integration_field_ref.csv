@@ -1,0 +1,15 @@
+category,code,description,country_code,source,characteristics,priority
+Integration field,api_key,API key,XG,organizationatlas,Secret token used to authenticate API calls,10
+Integration field,username,Username,XG,organizationatlas,Account username,20
+Integration field,password,Password,XG,organizationatlas,Account password,30
+Integration field,base_url,Base URL,XG,organizationatlas,Root URL of the service API,40
+Integration field,tenant_id,Tenant ID,XG,organizationatlas,Directory or tenant identifier,50
+Integration field,client_id,Client ID,XG,organizationatlas,Application client identifier,60
+Integration field,client_secret,Client secret,XG,organizationatlas,Application client secret,70
+Integration field,account_id,Account ID,XG,organizationatlas,Account identifier,80
+Integration field,host,Host,XG,organizationatlas,Server hostname,90
+Integration field,port,Port,XG,organizationatlas,Server port,100
+Integration field,hosted_domain,Hosted domain,XG,organizationatlas,Workspace or directory domain used for SSO,110
+Integration field,metadata_url,Metadata URL,XG,organizationatlas,SAML identity provider metadata URL,120
+Integration field,entity_id,Entity ID,XG,organizationatlas,SAML entity identifier,130
+Integration field,certificate,Certificate,XG,organizationatlas,SAML identity provider certificate,140

@@ -31,12 +31,13 @@ from ..forms.organization import (
 from ..reference_codes import normalize_reference_code
 from ..services.documents import save_zone_action_documents
 from ..services.events import save_zone_action_events
+from ..services.persons import save_zone_action_persons
 from ..services.history import load_history_from_providers
 from ..services.refresh import preferred_data, refresh_from_providers
 from ..task.history import enqueue_load_one_organization_history
 from ..task.refresh import enqueue_refresh_one_organization
 from ..models.data import OrganizationAtlasData, OrganizationAtlasDataType
-from ..models.organization import ORGANIZATIONATLAS_FIELDS_COMPANY, OrganizationAtlasOrganization
+from ..models.organization import ORGANIZATIONATLAS_FIELDS_ORGANIZATION, OrganizationAtlasOrganization
 from ..models.reference import OrganizationAtlasReference
 from ..models.source import (
     ORGANIZATIONATLAS_FIELDS_AUDIT,
@@ -55,6 +56,7 @@ from .timeline import (
 )
 from .data import OrganizationAtlasDataInline
 from .feature import OrganizationAtlasFeatureManagerInline
+from .integration import OrganizationAtlasOrganizationIntegrationInline
 from .person import OrganizationAtlasPersonInline
 from .related_object import OrganizationAtlasRelatedObjectInline
 from .relation import OrganizationAtlasOrganizationRelationInline
@@ -129,6 +131,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     list_display_links = ["denomination_display"]
     list_filter = [SameCodeFilter, "created_at"]
     search_fields = ["denomination", "abbreviation", "code", "to_organizationatlasdata__value"]
+    filter_horizontal = ["involved_access", "manager_access"]
     readonly_fields = [
         "named_id",
         "is_duplicate",
@@ -143,6 +146,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         OrganizationAtlasStakeholderRelationInline,
         OrganizationAtlasPartyRoleInline,
         OrganizationAtlasFeatureManagerInline,
+        OrganizationAtlasOrganizationIntegrationInline,
         OrganizationAtlasOrganizationRelationInline,
         OrganizationAtlasRelatedObjectInline,
     ]
@@ -214,6 +218,11 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             kwargs.setdefault("required", False)
         return super().formfield_for_dbfield(db_field, request, **kwargs)
 
+    def formfield_for_manytomany(self, db_field, request, **kwargs):
+        if db_field.name in {"involved_access", "manager_access"}:
+            kwargs["queryset"] = OrganizationAtlasReference.objects.access_options()
+        return super().formfield_for_manytomany(db_field, request, **kwargs)
+
     def get_fieldsets(self, request, obj=None):
         fieldsets = super().get_fieldsets(request, obj)
         inline = OrganizationAtlasDataInline(self.model, self.admin_site)
@@ -237,11 +246,12 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         self.add_to_fieldset(
             None,
             [
-                *ORGANIZATIONATLAS_FIELDS_COMPANY,
+                *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
                 "is_duplicate",
                 "preferred_data_display",
             ],
         )
+        self.add_to_fieldset(_("Access"), ["involved_access", "manager_access"])
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
 
     @admin.display(description=_("Preferred data"))
@@ -274,37 +284,23 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     headquarters_address_display.short_description = _("Headquarters Address")
 
-    @admin_boost_view("list", _("Actions"), requires_object=True, permission="change")
-    def organization_actions(self, request, obj):
-        rows = []
-        for name, label in (
-            ("refresh", _("Refresh")),
-            ("add_data_references", _("Add data")),
-            ("load_history", _("Load history")),
-        ):
-            row = OrganizationAtlasOrganization(denomination=str(label))
-            row.action_url = self._organization_admin_url(name, obj.pk)
-            rows.append(row)
+    def get_boost_object_links(self, request, obj):
+        items = super().get_boost_object_links(request, obj)
+        if obj is None or not self.has_change_permission(request, obj):
+            return items
         for action in get_zone_actions(obj.country_code):
-            row = OrganizationAtlasOrganization(denomination=str(action["label"]))
-            row.action_url = self._organization_admin_url(
-                "zone_action",
-                obj.pk,
-                query=urlencode({"service": action["name"]}),
+            items.append(
+                {
+                    "label": action["label"],
+                    "url": self._organization_admin_url(
+                        "zone_action",
+                        obj.pk,
+                        query=urlencode({"service": action["name"]}),
+                    ),
+                    "dropdown": True,
+                }
             )
-            rows.append(row)
-
-        def action_link(item):
-            return format_html('<a href="{}">{}</a>', item.action_url, item.denomination)
-
-        action_link.short_description = _("Action")
-
-        return {
-            "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
-            "list_display": [action_link],
-            "actions_on_top": False,
-            "actions_on_bottom": False,
-        }
+        return items
 
     @admin_boost_view(
         "list",
@@ -319,16 +315,16 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         action = actions.get(service)
         if action is None:
             messages.error(request, _("Unknown zone action."))
-            return redirect(self._organization_admin_url("organization_actions", obj.pk))
+            return redirect(self._organization_admin_url("change", obj.pk))
         provider_kwargs = _zone_action_provider_kwargs(request)
         fields = action.get("fields") or {}
-        can_save = "event_type" in fields or "document_type" in fields
+        saver = _zone_action_saver(fields)
         if request.method == "POST" and request.POST.get("action") == "save_all_zone_action_results":
-            return self._save_zone_action(request, obj, service, fields, can_save, provider_kwargs)
-        return _zone_action_list(request, obj, service, action, can_save, provider_kwargs)
+            return self._save_zone_action(request, obj, service, saver, provider_kwargs)
+        return _zone_action_list(request, obj, service, action, saver is not None, provider_kwargs)
 
-    def _save_zone_action(self, request, obj, service, fields, can_save, provider_kwargs):
-        if not can_save:
+    def _save_zone_action(self, request, obj, service, saver, provider_kwargs):
+        if saver is None:
             messages.error(request, _("This action cannot be saved."))
             return redirect(
                 self._organization_admin_url(
@@ -337,19 +333,11 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                     query=urlencode({"service": service}),
                 )
             )
-        save_results = save_zone_action_events if "event_type" in fields else save_zone_action_documents
+        save_results, saved_label, saved_model = saver
         created, updated, skipped = save_results(obj, service, **provider_kwargs)
-        saved_label = (
-            _("Saved %(created)s events. %(updated)s updated. %(skipped)s already stored.")
-            if save_results is save_zone_action_events
-            else _("Saved %(created)s documents. %(updated)s updated. %(skipped)s already stored.")
-        )
         messages.success(
             request,
             saved_label % {"created": created, "updated": updated, "skipped": skipped},
-        )
-        saved_model = (
-            "organizationatlasevent" if save_results is save_zone_action_events else "organizationatlasdocument"
         )
         return redirect(
             "{}?organization_id={}".format(
@@ -362,7 +350,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     def save_all_zone_action_results(self, request, queryset):
         return None
 
-    @admin_boost_view("adminform", _("Refresh"), hidden=True)
+    @admin_boost_view("adminform", _("Refresh"), permission="change", dropdown=True)
     def refresh(self, request, obj, form=None):
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
@@ -390,7 +378,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             return {"redirect_url": url}
         return {"form": OrganizationRefreshForm()}
 
-    @admin_boost_view("adminform", _("Load history"), permission="change", hidden=True)
+    @admin_boost_view("adminform", _("Load history"), permission="change", dropdown=True)
     def load_history(self, request, obj, form=None):
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
@@ -601,7 +589,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         _("Add data"),
         requires_object=True,
         permission="change",
-        hidden=True,
+        dropdown=True,
     )
     def add_data_references(self, request, obj):
         denied = self._deny_data_change(request, obj)
@@ -707,6 +695,28 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         }
 
 
+def _zone_action_saver(fields):
+    if "event_type" in fields:
+        return (
+            save_zone_action_events,
+            _("Saved %(created)s events. %(updated)s updated. %(skipped)s already stored."),
+            "organizationatlasevent",
+        )
+    if "document_type" in fields:
+        return (
+            save_zone_action_documents,
+            _("Saved %(created)s documents. %(updated)s updated. %(skipped)s already stored."),
+            "organizationatlasdocument",
+        )
+    if "role" in fields or "percentage" in fields:
+        return (
+            save_zone_action_persons,
+            _("Saved %(created)s persons. %(updated)s updated. %(skipped)s already stored."),
+            "organizationatlasperson",
+        )
+    return None
+
+
 def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
     rows = []
     provider_errors: list[str] = []
@@ -718,8 +728,15 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
             denomination=str(item.get("title") or item.get("reference") or service),
         )
         row.pk = index
+        row.action_officer = _zone_action_officer(item)
+        row.action_title = str(item.get("role") or item.get("title") or "")
         row.action_date = item.get("date") or ""
-        row.action_valid_from = item.get("valid_from") or ""
+        if service in _PERSON_ZONE_SERVICES:
+            row.action_valid_from = item.get("valid_from") or item.get("date") or ""
+        else:
+            row.action_valid_from = item.get("valid_from") or ""
+        row.action_valid_to = item.get("valid_to") or ""
+        row.action_birth_date = item.get("birth_date") or ""
         row.action_resume = item.get("resume") or item.get("description") or ""
         row.action_backend = item.get("backend_name") or item.get("backend") or ""
         row.action_url = item.get("file_url") or item.get("url") or ""
@@ -738,6 +755,16 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
 
     title_link.short_description = action["label"]
 
+    def action_officer(item):
+        return item.action_officer
+
+    action_officer.short_description = _("Officer")
+
+    def action_title(item):
+        return item.action_title
+
+    action_title.short_description = _("Title")
+
     def action_date(item):
         return item.action_date
 
@@ -747,6 +774,16 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
         return item.action_valid_from
 
     action_valid_from.short_description = _("Valid from")
+
+    def action_valid_to(item):
+        return item.action_valid_to
+
+    action_valid_to.short_description = _("Valid to")
+
+    def action_birth_date(item):
+        return item.action_birth_date
+
+    action_birth_date.short_description = _("Birth date")
 
     def action_resume(item):
         return item.action_resume
@@ -758,20 +795,53 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
 
     action_backend.short_description = _("Source")
 
-    return {
-        "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
-        "list_display": [
+    fields = action.get("fields") or {}
+    if service in _PERSON_ZONE_SERVICES:
+        columns = [action_officer]
+        if service == "get_organization_officers":
+            columns.append(action_title)
+        columns.extend([action_valid_from, action_valid_to, action_birth_date])
+        if service == "get_ultimate_beneficial_owners":
+            columns.append(action_resume)
+        columns.append(action_backend)
+    else:
+        columns = [
             title_link,
-            action_date,
-            action_valid_from,
+            *_available_date_columns(
+                rows,
+                action_date,
+                action_valid_from,
+                *([action_valid_to] if "valid_to" in fields or any(row.action_valid_to for row in rows) else []),
+                *([action_birth_date] if "birth_date" in fields else []),
+            ),
             action_resume,
             action_backend,
-        ],
+        ]
+    return {
+        "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
+        "list_display": columns,
         "list_filter": [_zone_action_backend_filter(obj.country_code)],
         "actions": [OrganizationAtlasOrganizationAdmin.save_all_zone_action_results] if can_save else [],
         "actions_on_top": True,
         "actions_on_bottom": False,
     }
+
+
+_PERSON_ZONE_SERVICES = frozenset({"get_organization_officers", "get_ultimate_beneficial_owners"})
+
+
+def _available_date_columns(rows, *columns):
+    shown = []
+    for column in columns:
+        attr = column.__name__
+        if any(getattr(row, attr, "") for row in rows):
+            shown.append(column)
+    return shown
+
+
+def _zone_action_officer(item: dict) -> str:
+    name = f"{item.get('first_name') or ''} {item.get('last_name') or ''}".strip()
+    return name or str(item.get("entity_name") or item.get("denomination") or "")
 
 
 def _zone_action_provider_kwargs(request):

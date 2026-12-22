@@ -5,12 +5,12 @@ from unittest.mock import MagicMock
 import pytest
 
 from organizationatlas import (
-    ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS,
-    ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_EVENTS_FIELDS,
+    ORGANIZATIONATLAS_GET_ORGANIZATION_OFFICERS_FIELDS,
     ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
     ORGANIZATIONATLAS_GET_REFERENTIEL_FIELDS,
-    ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS,
+    ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
 )
 from organizationatlas.helpers import call_zone_action
 from organizationatlas.providers import get_search_organization_fields, get_zone_actions
@@ -21,24 +21,24 @@ from organizationatlas.providers.europe.france.entdatagouv import EntdatagouvPro
 class TestFieldSchemas:
     def test_search_organization_fields_has_required_keys(self):
         required = {"denomination", "reference", "organizationatlas_id", "backend_name"}
-        assert required.issubset(ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS)
+        assert required.issubset(ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS)
 
     def test_country_fields_declared_on_country_provider(self):
         france_fields = OrganizationAtlasFranceProvider.services_cfg["search_organization"]["fields"]
-        assert "siren" not in ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS
+        assert "siren" not in ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS
         assert {"siren", "denomination"}.issubset(france_fields)
         assert {"siren", "denomination"}.issubset(get_search_organization_fields())
 
     def test_publication_services_are_global_and_france_adds_siren(self):
-        from organizationatlas import ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS
+        from organizationatlas import ORGANIZATIONATLAS_GET_ORGANIZATION_EVENT_FIELDS
         from organizationatlas.providers import OrganizationAtlasProvider
 
         financial = "get_regulated_financial_publications"
         legal = "get_legal_publications"
         assert financial in OrganizationAtlasProvider.services_cfg
         assert legal in OrganizationAtlasProvider.services_cfg
-        assert "siren" not in ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS
-        assert "siren" not in ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS
+        assert "siren" not in ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS
+        assert "siren" not in ORGANIZATIONATLAS_GET_ORGANIZATION_EVENT_FIELDS
         france_financial = OrganizationAtlasFranceProvider.services_cfg[financial]["fields"]
         france_legal = OrganizationAtlasFranceProvider.services_cfg[legal]["fields"]
         assert "siren" in france_financial
@@ -54,6 +54,8 @@ class TestFieldSchemas:
             "get_legal_publications",
             "get_legal_documents",
             "get_accounting_documents",
+            "get_organization_officers",
+            "get_ultimate_beneficial_owners",
         ]
         assert france_actions[0]["label"] == "Regulated financial publications"
         assert france_actions[1]["label"] == "Legal publications"
@@ -65,9 +67,9 @@ class TestFieldSchemas:
 
     def test_list_response_fields_have_organizationatlas_id(self):
         for schema in [
-            ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS,
-            ORGANIZATIONATLAS_GET_COMPANY_EVENTS_FIELDS,
-            ORGANIZATIONATLAS_GET_COMPANY_OFFICERS_FIELDS,
+            ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS,
+            ORGANIZATIONATLAS_GET_ORGANIZATION_EVENTS_FIELDS,
+            ORGANIZATIONATLAS_GET_ORGANIZATION_OFFICERS_FIELDS,
             ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
         ]:
             assert "organizationatlas_id" in schema

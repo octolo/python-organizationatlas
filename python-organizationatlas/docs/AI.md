@@ -247,7 +247,7 @@ All providers must implement:
 
 ### Organization Format Standardization
 
-- All providers must return organizations in the standardized format defined by `ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS`
+- All providers must return organizations in the standardized format defined by `ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS`
 - Map provider's native response format to standard organization format
 - Use `None` or empty strings for missing optional fields
 - Never omit required fields
@@ -348,7 +348,7 @@ Before producing output, ensure:
 - [ ] Public APIs are typed and documented
 - [ ] Providers inherit from OrganizationAtlasProvider correctly
 - [ ] Providers implement all required services
-- [ ] Organization format follows standardization (ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS)
+- [ ] Organization format follows standardization (ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS)
 - [ ] No API keys or secrets are hardcoded
 - [ ] Tests are included when required
 - [ ] Error handling is graceful with fallback support

@@ -568,7 +568,7 @@ def test_library_action_loads_selected_fixtures(client):
             "index": "0",
             "_selected_action": [
                 "autres/gender_ref.csv",
-                "europe/france/company_rules_ref.csv",
+                "europe/france/organization_rules_ref.csv",
             ],
         },
     )
@@ -623,7 +623,7 @@ def test_category_library_lists_and_loads_only_categories(client):
     assert OrganizationAtlasReferenceCategory.objects.filter(
         name="Decisions",
         country_code="FR",
-        description="Rules governing company decisions.",
+        description="Rules governing organization decisions.",
     ).exists()
 
     response = client.post(
@@ -812,13 +812,13 @@ def test_category_csv_rejects_invalid_uniqueness(tmp_path):
 
 
 @pytest.mark.django_db
-def test_company_rule_fixtures_load_and_reload():
+def test_organization_rule_fixtures_load_and_reload():
     base = fixtures_root() / "europe" / "france"
     call_command("reference", "--import", str(base / "list_cat.csv"))
-    call_command("reference", "--import", str(base / "company_rules_ref.csv"))
+    call_command("reference", "--import", str(base / "organization_rules_ref.csv"))
 
     decisions = OrganizationAtlasReferenceCategory.objects.get(name="Decisions", country_code="FR")
-    assert decisions.description == "Rules governing company decisions."
+    assert decisions.description == "Rules governing organization decisions."
     law = OrganizationAtlasReferenceCategory.objects.get(name="Law", country_code="FR")
     assert law.description == "Applicable laws and regulations."
     ordinary = OrganizationAtlasReference.objects.get(category=decisions, code="ORDINARY_MAJORITY")
@@ -841,7 +841,7 @@ def test_company_rule_fixtures_load_and_reload():
     )
 
     call_command("reference", "--import", str(base / "list_cat.csv"))
-    call_command("reference", "--import", str(base / "company_rules_ref.csv"))
+    call_command("reference", "--import", str(base / "organization_rules_ref.csv"))
 
     assert OrganizationAtlasReference.objects.filter(code="ORDINARY_MAJORITY").count() == 1
     assert OrganizationAtlasReferenceCategory.objects.filter(name="Law", country_code="FR").count() == 1

@@ -48,7 +48,7 @@
 
 ### Organization Format Standardization
 
-- **Consistent fields**: All providers must return organizations in the standardized format defined by `ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS`
+- **Consistent fields**: All providers must return organizations in the standardized format defined by `ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS`
 - **Field mapping**: Each provider should map its native response format to the standard organization format
 - **Missing fields**: Use `None` or empty strings for missing optional fields, never omit required fields
 - **Data types**: Store organization data with appropriate types and precision

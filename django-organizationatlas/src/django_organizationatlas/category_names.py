@@ -30,7 +30,7 @@ CATEGORY_NAMES = {
     "OTHER": "Other",
     "UNKNOWN": "Unknown",
     "ape": "APE code",
-    "category": "Company category",
+    "category": "Organization category",
     "legalform": "Legal form",
     "profil_capitalisation": "Capitalization profile",
     "qualite_detenteur": "Holder status",
@@ -45,15 +45,20 @@ CATEGORY_NAMES = {
     "quality_independent": "Director independence",
 }
 DATA_TYPE_NAMES = {name: key for key, name in CATEGORY_NAMES.items()}
+CATEGORY_NAME_ALIASES = {
+    "Company category": "Organization category",
+}
 
 
 def category_name(data_type):
     """Resolve a provider data key to its built-in category name."""
-    return CATEGORY_NAMES.get(data_type, data_type)
+    name = CATEGORY_NAMES.get(data_type, data_type)
+    return CATEGORY_NAME_ALIASES.get(name, name)
 
 
 def data_type_name(category):
     """Resolve a built-in category name to its provider data key."""
+    category = CATEGORY_NAME_ALIASES.get(category, category)
     return DATA_TYPE_NAMES.get(category, category)
 
 

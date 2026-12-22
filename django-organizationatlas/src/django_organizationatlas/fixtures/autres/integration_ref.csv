@@ -1,0 +1,9 @@
+category,code,description,country_code,source,characteristics,priority
+Integration,teams,Microsoft Teams,XG,organizationatlas,Microsoft Teams and Graph API,10
+Integration,zoom,Zoom,XG,organizationatlas,Zoom meetings and API,20
+Integration,brevo,Brevo,XG,organizationatlas,Brevo email and SMS API,30
+Integration,smtp,SMTP,XG,organizationatlas,Generic SMTP mail server,40
+Integration,microsoft,Microsoft,XG,organizationatlas,Microsoft Entra ID SSO,50
+Integration,google,Google,XG,organizationatlas,Google Workspace SSO,60
+Integration,oidc,OIDC,XG,organizationatlas,Internal or custom OpenID Connect SSO,70
+Integration,saml,SAML,XG,organizationatlas,Internal or custom SAML SSO,80

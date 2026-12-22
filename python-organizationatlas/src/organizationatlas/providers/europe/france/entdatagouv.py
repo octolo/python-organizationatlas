@@ -5,6 +5,8 @@ from urllib.parse import quote
 
 import requests
 
+from organizationatlas.providers import remember_reference_lookup
+
 from . import OrganizationAtlasFranceProvider, bodacc_pdf, resume, text
 
 _BODACC_DATASERVICE = "api-bulletin-officiel-des-annonces-civiles-et-commerciales-bodacc"
@@ -141,6 +143,7 @@ class EntdatagouvProvider(OrganizationAtlasFranceProvider):
             return f"{self._get_config_or_env('BASE_URL')}/search?q={code_clean}"
         return None
 
+    @remember_reference_lookup
     def search_organization_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> dict[str, Any] | None:
         if not code:
             return None

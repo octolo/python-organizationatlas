@@ -6,6 +6,7 @@ from django.core.management.base import CommandError
 REFERENCE_COLUMNS = ("category", "code", "description", "country_code", "source")
 REQUIRED_COLUMNS = set(REFERENCE_COLUMNS)
 CATEGORY_COLUMNS = {"name", "country_code"}
+REQUIREMENT_COLUMNS = {"integration", "field"}
 _PRESENT_WHEN_COLUMN_EXISTS = (
     "default_value",
     "display_code",
@@ -61,6 +62,32 @@ def _reference_row(row, fieldnames):
     return item
 
 
+def _bool_cell(row, name, default):
+    value = _cell(row, name).lower()
+    if not value:
+        return default
+    if value not in {"true", "false"}:
+        raise CommandError(f"{name} must be true or false.")
+    return value == "true"
+
+
+def _requirement_row(row, _fieldnames):
+    integration = _cell(row, "integration")
+    field = _cell(row, "field")
+    if not integration or not field:
+        return None
+    order = _cell(row, "order")
+    return {
+        "integration": integration,
+        "field": field,
+        "required": _bool_cell(row, "required", True),
+        "secret": _bool_cell(row, "secret", False),
+        "order": int(order) if order else 0,
+        "default_value": _cell(row, "default_value"),
+        "country_code": _cell(row, "country_code"),
+    }
+
+
 def _category_row(row, _fieldnames):
     name = _cell(row, "name")
     if not name:
@@ -86,6 +113,10 @@ def read_category_csv_file(csv_file):
     return _read_rows(csv_file, CATEGORY_COLUMNS, _category_row)
 
 
+def read_requirement_csv_file(csv_file):
+    return _read_rows(csv_file, REQUIREMENT_COLUMNS, _requirement_row)
+
+
 def read_csv(path):
     csv_path = Path(path)
     if not csv_path.exists():
@@ -97,6 +128,14 @@ def read_csv(path):
 def read_category_csv(path):
     with Path(path).open(encoding="utf-8", newline="") as csv_file:
         return read_category_csv_file(csv_file)
+
+
+def read_requirement_csv(path):
+    csv_path = Path(path)
+    if not csv_path.exists():
+        raise CommandError(f"CSV file not found: {csv_path}")
+    with csv_path.open(encoding="utf-8", newline="") as csv_file:
+        return read_requirement_csv_file(csv_file)
 
 
 def csv_fieldnames(path):
@@ -111,3 +150,8 @@ def has_reference_columns(path) -> bool:
 def is_category_csv(path) -> bool:
     fieldnames = csv_fieldnames(path)
     return fieldnames >= CATEGORY_COLUMNS and "code" not in fieldnames
+
+
+def is_requirement_csv(path) -> bool:
+    fieldnames = csv_fieldnames(path)
+    return fieldnames >= REQUIREMENT_COLUMNS and "code" not in fieldnames

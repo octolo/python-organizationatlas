@@ -18,3 +18,7 @@ Grouping,Named parties that are neither a natural person nor a legal entity.,XG,
 Party role,"Dated roles of a party toward a person, a legal entity, or a grouping.",XG,false
 Stakeholder kind,Name given to the holders of an organization.,XG,true
 Stock kind,Instrument those holders own.,XG,true
+Integration,External services an organization can configure.,XG,false
+Integration field,Configuration keys required by an integration.,XG,false
+Access option,Authentication options an organization can require.,XG,true
+Domain,Mail and website domains of an organization.,XG,false

@@ -2,6 +2,7 @@ from io import TextIOWrapper
 
 from django.contrib import admin, messages
 from django.core.management.base import CommandError
+from django.http import JsonResponse
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.utils.translation import gettext_lazy as _
@@ -10,7 +11,12 @@ from django_boosted import AdminBoostModel, admin_boost_view
 from .history import with_history
 
 from ..forms.reference import ReferenceImportForm
-from ..models.reference import OrganizationAtlasReference, OrganizationAtlasReferenceCategory
+from ..helpers import catalog_request_types, catalog_rows
+from ..models.reference import (
+    OrganizationAtlasReference,
+    OrganizationAtlasReferenceCategory,
+    OrganizationAtlasReferenceRequirement,
+)
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
 from ..models.virtuals.reference import OrganizationAtlasReferenceFixture
 from ..services.reference import (
@@ -21,6 +27,19 @@ from ..services.reference import (
     resolve_fixture,
 )
 from ..services.reference_csv import read_csv_file
+
+
+class OrganizationAtlasReferenceRequirementInline(admin.TabularInline):
+    model = OrganizationAtlasReferenceRequirement
+    fk_name = "integration"
+    extra = 0
+    fields = ["field", "required", "secret", "order", "default_value"]
+    autocomplete_fields = ["field"]
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        if db_field.name == "field":
+            kwargs["queryset"] = OrganizationAtlasReference.objects.integration_fields()
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
 
 base_fields = [
@@ -145,6 +164,7 @@ class OrganizationAtlasReferenceAdmin(
     ]
     readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "used_count"]
     raw_id_fields = ["category", "source_category"]
+    inlines = [OrganizationAtlasReferenceRequirementInline]
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("category", "source_category").with_usage_count()
@@ -168,6 +188,19 @@ class OrganizationAtlasReferenceAdmin(
     def change_fieldsets(self):
         self.add_to_fieldset(None, base_fields)
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
+
+    @admin_boost_view(
+        "json",
+        _("Catalog"),
+        requires_object=False,
+        permission="view",
+    )
+    def catalog_json(self, request):
+        data_types = catalog_request_types(request)
+        if not data_types:
+            return JsonResponse({"error": "At least one type is required."}, status=400)
+        country = request.GET.get("country") or None
+        return catalog_rows(*data_types, country=country)
 
     @admin_boost_view(
         "adminform",

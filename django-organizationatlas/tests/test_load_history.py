@@ -109,11 +109,8 @@ def test_load_history_button_opens_provider_form():
     assert change.status_code == 200
     change_html = change.content.decode()
     assert "Actions" in change_html
-    assert "Load history" not in change_html
-
-    actions = client.get(_url("organization_actions", organization))
-    assert actions.status_code == 200
-    assert _url("load_history", organization) in actions.content.decode()
+    assert "Load history" in change_html
+    assert _url("load_history", organization) in change_html
 
     form_page = client.get(_url("load_history", organization))
     assert form_page.status_code == 200

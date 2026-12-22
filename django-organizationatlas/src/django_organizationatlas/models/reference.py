@@ -3,12 +3,15 @@ from django.db import models, transaction
 from django.db.models import Count, Q
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
-from django_boosted import get_current_user
+from django_boosted import AuditMixin, get_current_user
 
 from ..category_names import category_name, data_type_name
 from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..reference_codes import normalize_reference_code
 from ..managers.reference import (
+    DOMAIN_CATEGORY,
+    INTEGRATION_CATEGORY,
+    INTEGRATION_FIELD_CATEGORY,
     OrganizationAtlasReferenceCategoryManager,
     OrganizationAtlasReferenceManager,
 )
@@ -18,7 +21,13 @@ from .source import OrganizationAtlasSourceBase
 
 def category_default_unique(name):
     """Return the default uniqueness for an automatically created category."""
-    return name not in {VISUAL_IDENTITY_CATEGORY, "API trace"}
+    return name not in {
+        VISUAL_IDENTITY_CATEGORY,
+        "API trace",
+        INTEGRATION_CATEGORY,
+        INTEGRATION_FIELD_CATEGORY,
+        DOMAIN_CATEGORY,
+    }
 
 
 class OrganizationAtlasReferenceCategory(models.Model):
@@ -167,6 +176,16 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
         verbose_name=_("Default value"),
         help_text=_("Optional default value. Empty when the reference has none, for example 50% for a majority."),
     )
+    requirements = models.ManyToManyField(
+        "self",
+        through="OrganizationAtlasReferenceRequirement",
+        through_fields=("integration", "field"),
+        symmetrical=False,
+        related_name="required_by",
+        blank=True,
+        verbose_name=_("Requirements"),
+        help_text=_("Configuration fields this integration needs."),
+    )
 
     objects: OrganizationAtlasReferenceManager = OrganizationAtlasReferenceManager()
 
@@ -252,3 +271,73 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
     @property
     def used_count(self):
         return self.sql_used_count
+
+
+class OrganizationAtlasReferenceRequirement(AuditMixin, models.Model):
+    """Configuration field required by one integration."""
+
+    integration = models.ForeignKey(
+        OrganizationAtlasReference,
+        on_delete=models.CASCADE,
+        related_name="requirement_links",
+        limit_choices_to={"category__name": INTEGRATION_CATEGORY},
+        verbose_name=_("Integration"),
+        help_text=_("Integration that needs this field"),
+    )
+    field = models.ForeignKey(
+        OrganizationAtlasReference,
+        on_delete=models.CASCADE,
+        related_name="required_by_links",
+        limit_choices_to={"category__name": INTEGRATION_FIELD_CATEGORY},
+        verbose_name=_("Field"),
+        help_text=_("Configuration field required by the integration"),
+    )
+    required = models.BooleanField(
+        default=True,
+        verbose_name=_("Required"),
+        help_text=_("Whether the organization must fill this field."),
+    )
+    secret = models.BooleanField(
+        default=False,
+        verbose_name=_("Secret"),
+        help_text=_("Whether the stored value is a secret, such as an API key."),
+    )
+    order = models.PositiveSmallIntegerField(
+        default=0,
+        verbose_name=_("Order"),
+        help_text=_("Display order of this field for the integration."),
+    )
+    default_value = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Default value"),
+        help_text=_("Optional default value for this integration field."),
+    )
+
+    class Meta:
+        verbose_name = _("Reference requirement")
+        verbose_name_plural = _("Reference requirements")
+        ordering = ["order", "field__code"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["integration", "field"],
+                name="unique_reference_requirement",
+            ),
+        ]
+
+    def __str__(self):
+        return f"{self.integration.display_code} - {self.field.display_code}"
+
+    def clean(self):
+        super().clean()
+        if self.integration_id and self.integration.category.name != INTEGRATION_CATEGORY:
+            raise ValidationError(
+                {"integration": _("Reference must belong to the 'Integration' category.")}
+            )
+        if self.field_id and self.field.category.name != INTEGRATION_FIELD_CATEGORY:
+            raise ValidationError(
+                {"field": _("Reference must belong to the 'Integration field' category.")}
+            )
+        if self.integration_id and self.field_id and self.integration_id == self.field_id:
+            raise ValidationError(_("A reference cannot require itself."))

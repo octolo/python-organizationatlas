@@ -39,20 +39,13 @@ jobs:
       fail-fast: false
       matrix:
         package_name: ["organizationatlas", "django-organizationatlas"]
-        python_version: ["3.10", "3.11", "3.12"]
-        django_version: ["", "5.0.*", "5.1.*", "5.2.*"]
+        python_version: ["3.11", "3.12"]
+        django_version: ["", "5.2.*"]
         exclude:
-          - package_name: organizationatlas
-            django_version: "5.0.*"
-          - package_name: organizationatlas
-            django_version: "5.1.*"
           - package_name: organizationatlas
             django_version: "5.2.*"
           - package_name: django-organizationatlas
             django_version: ""
-          # django-boosted>=1.1.0 requires Python >=3.11.
-          - package_name: django-organizationatlas
-            python_version: "3.10"
         include:
           - package_name: organizationatlas
             working_directory: python-organizationatlas

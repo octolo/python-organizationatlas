@@ -4,10 +4,10 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "python-organizationatlas"
-version = "0.2.4"
+version = "0.2.5"
 description = ""
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
@@ -15,7 +15,7 @@ authors = [
 ]
 dependencies = [
   "clicommands>=0.1.0",
-  "providerkit>=1.1.2",
+  "providerkit>=1.1.4",
   "requests>=2.33.0",  # imported at module level by the France providers
 ]
 
@@ -51,7 +51,7 @@ markers = [
 ]
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 mypy_path = ["src"]
 ignore_missing_imports = true
 

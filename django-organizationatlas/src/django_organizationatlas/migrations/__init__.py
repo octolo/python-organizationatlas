@@ -1,1 +1,1 @@
-"""Migrations for companyatlas app."""
+"""Migrations for django_organizationatlas app."""

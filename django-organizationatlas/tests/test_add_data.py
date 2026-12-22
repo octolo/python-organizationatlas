@@ -729,30 +729,26 @@ def test_organization_detail_opens_reference_list():
 
     change = client.get(_url("change", organization))
     content = change.content.decode()
+    assert change.status_code == 200
     assert "Actions" in content
-    assert "Add data" not in content
-
-    actions = client.get(_url("organization_actions", organization))
-    actions_html = actions.content.decode()
-    assert actions.status_code == 200
-    assert "Add data" in actions_html
-    assert _url("add_data_references", organization) in actions_html
-    assert _url("refresh", organization) in actions_html
-    assert _url("load_history", organization) in actions_html
-    assert "Regulated financial publications" in actions_html
-    assert "Legal publications" in actions_html
-    assert "Legal documents" in actions_html
-    assert "Accounting documents" in actions_html
-    assert "Administrative and legal data" in actions_html
+    assert "Add data" in content
+    assert _url("add_data_references", organization) in content
+    assert _url("refresh", organization) in content
+    assert _url("load_history", organization) in content
+    assert "Regulated financial publications" in content
+    assert "Legal publications" in content
+    assert "Legal documents" in content
+    assert "Accounting documents" in content
+    assert "Administrative and legal data" not in content
     assert (
         _url(
             "zone_action",
             organization,
             "service=get_regulated_financial_publications",
         )
-        in actions_html
+        in content
     )
-    assert _url("zone_action", organization, "service=get_legal_publications") in actions_html
+    assert _url("zone_action", organization, "service=get_legal_publications") in content
 
 
 @pytest.mark.django_db
@@ -983,10 +979,10 @@ def test_add_reference_data_closes_previous_unique_data():
 
 
 @pytest.mark.django_db
-def test_company_rules_have_distinct_data_types_and_main_values():
+def test_organization_rules_have_distinct_data_types_and_main_values():
     base = fixtures_root() / "europe" / "france"
     import_csv_file(base / "list_cat.csv")
-    import_csv_file(base / "company_rules_ref.csv")
+    import_csv_file(base / "organization_rules_ref.csv")
     organization = _organization()
     client, _user = _client()
 

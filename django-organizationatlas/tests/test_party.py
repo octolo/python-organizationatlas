@@ -3,8 +3,10 @@ from decimal import Decimal
 
 import pytest
 from django.contrib.contenttypes.models import ContentType
+from django import forms
 from django.core.exceptions import ValidationError
 
+from django_organizationatlas.forms.person import OrganizationAtlasPersonForm
 from django_organizationatlas.models import (
     OrganizationAtlasGrouping,
     OrganizationAtlasOrganization,
@@ -68,8 +70,8 @@ def _shareholder(holder, organization, relation_type, percentage):
 
 @pytest.mark.django_db
 def test_gender_is_limited_to_a_natural_person():
-    company = _organization("Octolo", "917432254")
-    person = _person(company, "Alice")
+    organization = _organization("Octolo", "917432254")
+    person = _person(organization, "Alice")
     person.gender = _reference("Ownership structure", "indivision")
     with pytest.raises(ValidationError):
         person.full_clean()
@@ -79,11 +81,34 @@ def test_gender_is_limited_to_a_natural_person():
 
 
 @pytest.mark.django_db
+def test_person_form_uses_selects_and_requires_a_legal_denomination():
+    organization = _organization("Octolo", "917432254")
+    form = OrganizationAtlasPersonForm()
+    assert isinstance(form.fields["person_kind"].widget, forms.Select)
+    assert isinstance(form.fields["officer_or_owner"].widget, forms.Select)
+    assert isinstance(form.fields["gender"].widget, forms.Select)
+    assert not isinstance(form.fields["gender"].widget, forms.RadioSelect)
+
+    legal = OrganizationAtlasPerson(
+        organization=organization,
+        officer_or_owner="officer",
+        person_kind="legal",
+    )
+    with pytest.raises(ValidationError) as error:
+        legal.full_clean()
+    assert "denomination" in error.value.message_dict
+
+    legal.denomination = "HOLDING"
+    legal.full_clean()
+    assert legal.full_name == "HOLDING"
+
+
+@pytest.mark.django_db
 def test_indivision_lists_members_and_a_representative_with_dates():
-    company = _organization("Octolo", "917432254")
+    organization = _organization("Octolo", "917432254")
     holding = _organization("Holding Durand", "111111111")
-    alice = _person(company, "Alice")
-    paul = _person(company, "Paul")
+    alice = _person(organization, "Alice")
+    paul = _person(organization, "Paul")
     indivision = OrganizationAtlasGrouping.objects.create(
         name="Indivision Durand",
         kind=_reference("Grouping", "indivision"),
@@ -114,8 +139,8 @@ def test_indivision_lists_members_and_a_representative_with_dates():
 
 @pytest.mark.django_db
 def test_a_party_cannot_be_linked_to_itself():
-    company = _organization("Octolo", "917432254")
-    alice = _person(company, "Alice")
+    organization = _organization("Octolo", "917432254")
+    alice = _person(organization, "Alice")
     member = _reference("Party role", "member")
     link = OrganizationAtlasPartyRole(role=member)
     link.subject = alice
@@ -127,10 +152,10 @@ def test_a_party_cannot_be_linked_to_itself():
 
 @pytest.mark.django_db
 def test_beneficial_owners_follow_open_member_shares():
-    company = _organization("Cible", "111111111")
+    organization = _organization("Cible", "111111111")
     holding = _organization("Holding Durand", "222222222")
     alice = _person(holding, "Alice")
-    paul = _person(company, "Paul")
+    paul = _person(organization, "Paul")
     indivision = OrganizationAtlasGrouping.objects.create(
         name="Indivision Durand",
         kind=_reference("Grouping", "indivision"),
@@ -138,7 +163,7 @@ def test_beneficial_owners_follow_open_member_shares():
     member = _reference("Party role", "member")
     representative = _reference("Party role", "representative")
     shareholder = _reference("Stakeholder relation", "shareholder")
-    _shareholder(indivision, company, shareholder, Decimal("50"))
+    _shareholder(indivision, organization, shareholder, Decimal("50"))
     _shareholder(alice, holding, shareholder, Decimal("100"))
     _role(indivision, alice, member, percentage=Decimal("60"))
     _role(indivision, paul, member, percentage=Decimal("40"))
@@ -151,15 +176,15 @@ def test_beneficial_owners_follow_open_member_shares():
         valid_to=date(2019, 1, 1),
     )
 
-    shares = {share.person.first_name: share.percentage for share in ownership_interests(company)}
+    shares = {share.person.first_name: share.percentage for share in ownership_interests(organization)}
 
     assert shares == {"Alice": Decimal("30.0000"), "Paul": Decimal("20.0000")}
-    assert [share.person.first_name for share in beneficial_owners(company)] == ["Alice"]
+    assert [share.person.first_name for share in beneficial_owners(organization)] == ["Alice"]
 
 
 @pytest.mark.django_db
 def test_a_legal_entity_can_be_a_member_of_an_indivision():
-    company = _organization("Cible", "111111111")
+    organization = _organization("Cible", "111111111")
     holding = _organization("Holding Durand", "222222222")
     alice = _person(holding, "Alice")
     indivision = OrganizationAtlasGrouping.objects.create(
@@ -169,9 +194,9 @@ def test_a_legal_entity_can_be_a_member_of_an_indivision():
     member = _reference("Party role", "member")
     shareholder = _reference("Stakeholder relation", "shareholder")
     _shareholder(alice, holding, shareholder, Decimal("100"))
-    _shareholder(indivision, company, shareholder, Decimal("40"))
+    _shareholder(indivision, organization, shareholder, Decimal("40"))
     _role(indivision, holding, member, percentage=Decimal("100"))
 
-    shares = {share.person.first_name: share.percentage for share in ownership_interests(company)}
+    shares = {share.person.first_name: share.percentage for share in ownership_interests(organization)}
 
     assert shares == {"Alice": Decimal("40.0000")}

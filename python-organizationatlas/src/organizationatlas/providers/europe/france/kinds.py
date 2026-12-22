@@ -224,7 +224,7 @@ def _has_rna(rna: str | None) -> bool:
 
 
 def stakeholder_kind(legal_form: str | None, rna: str | None = None) -> str | None:
-    """Holder name. An RNA forces member, as company does for an association."""
+    """Holder name. An RNA forces member for an association."""
     if _has_rna(rna):
         return "member"
     code = _legal_form_code(legal_form)
@@ -234,7 +234,7 @@ def stakeholder_kind(legal_form: str | None, rna: str | None = None) -> str | No
 
 
 def stock_kind(legal_form: str | None, rna: str | None = None) -> str | None:
-    """Instrument. An RNA forces voice, as company does for an association."""
+    """Instrument. An RNA forces voice for an association."""
     if _has_rna(rna):
         return "voice"
     code = _legal_form_code(legal_form)

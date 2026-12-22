@@ -16,8 +16,8 @@ FRANCE_SEARCH_FIELDS = {
     "ape_noun": _f("Ape noun", description="APE nomenclature (e.g., NAFRev2)"),
     "legalform": _f("Legal form", description="Legal form code or description"),
     "category": _f(
-        "Company category",
-        description="Company size category (PME, ETI, GE, MIC)",
+        "Organization category",
+        description="Organization size category (PME, ETI, GE, MIC)",
     ),
     "slice_effective": _f(
         "Headcount bracket",
@@ -84,6 +84,8 @@ class OrganizationAtlasFranceProvider(OrganizationAtlasEuropeProvider):
         "get_legal_documents": FRANCE_PUBLICATION_FIELDS,
         "get_accounting_documents": FRANCE_PUBLICATION_FIELDS,
         "get_administrative_data": FRANCE_PUBLICATION_FIELDS,
+        "get_organization_officers": FRANCE_PUBLICATION_FIELDS,
+        "get_ultimate_beneficial_owners": FRANCE_PUBLICATION_FIELDS,
     }
 
     # ------------------------------------------------------------------ #

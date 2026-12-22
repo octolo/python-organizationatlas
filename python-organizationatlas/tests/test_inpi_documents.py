@@ -31,7 +31,7 @@ _BILAN = {
     "dateCloture": "2022-12-31",
     "typeBilan": "C",
 }
-_COMPANY = {
+_ORGANIZATION = {
     "siren": "351058151",
     "content": {
         "personneMorale": {
@@ -104,11 +104,11 @@ def test_inpi_accounting_documents_map_public_bilans(call_api):
     assert rows[0]["file_url"].endswith("/api/bilans/bilan-1/download")
     provider = InpiProvider()
     assert provider.normalize(rows[0], provider.services_cfg["get_accounting_documents"])["reference"] == "bilan-1"
-    assert provider.normalize(_COMPANY, provider.services_cfg["search_organization"])["reference"] == "351058151"
+    assert provider.normalize(_ORGANIZATION, provider.services_cfg["search_organization"])["reference"] == "351058151"
 
 
-@patch.object(InpiProvider, "search_organization_by_reference", return_value=_COMPANY)
-def test_inpi_administrative_data_keeps_the_company_record(search):
+@patch.object(InpiProvider, "search_organization_by_reference", return_value=_ORGANIZATION)
+def test_inpi_administrative_data_keeps_the_organization_record(search):
     rows = InpiProvider().get_administrative_data("351058151")
 
     search.assert_called_once_with("351058151", raw=True)

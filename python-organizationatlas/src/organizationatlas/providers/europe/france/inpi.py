@@ -1,12 +1,26 @@
+import json
 import logging
+import time
+from base64 import urlsafe_b64decode
+from collections.abc import Mapping
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from http import HTTPStatus
 from typing import Any, cast
 
 import requests
+from providerkit.kit.auth import drop_auth, remember_auth
+
+from organizationatlas.providers import remember_reference_lookup
 
 from . import OrganizationAtlasFranceProvider
 
 logger = logging.getLogger(__name__)
+
+# INPI answers 429 when login is repeated. The shared auth cache keeps one
+# state for every provider instance until shortly before it expires.
+_TOKEN_FALLBACK_SECONDS = 50 * 60
+_TOKEN_MARGIN_SECONDS = 60
 
 
 class InpiProvider(OrganizationAtlasFranceProvider):
@@ -110,6 +124,15 @@ class InpiProvider(OrganizationAtlasFranceProvider):
     def _get_token(self) -> str:
         if self._token:
             return self._token
+        token = remember_auth(self._token_cache_key(), self._load_token)
+        self._token = str(token)
+        return self._token
+
+    def _load_token(self) -> tuple[str, float]:
+        token, ttl = self._request_token()
+        return token, ttl if ttl > 0 else 0
+
+    def _request_token(self) -> tuple[str, float]:
         username = self._get_config_or_env("API_USERNAME")
         password = self._get_config_or_env("API_PASSWORD")
         if not username or not password:
@@ -125,15 +148,24 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         token = data.get("token") or data.get("access_token")
         if not token:
             raise ValueError("INPI authentication response does not contain a token")
-        self._token = str(token)
-        return self._token
+        return str(token), _token_ttl(str(token), data)
+
+    def _token_cache_key(self) -> str:
+        username = self._get_config_or_env("API_USERNAME") or ""
+        url = self._get_config_or_env("SSO_URL") or ""
+        return f"inpi|{username}|{url}"
+
+    def _drop_token(self) -> None:
+        rejected = self._token
+        self._token = None
+        drop_auth(self._token_cache_key(), rejected)
 
     def _call_api(self, url: str, params: dict[str, Any] | None = None) -> dict[str, Any] | list[dict[str, Any]] | None:
         token = self._get_token()
         headers = {"Authorization": f"Bearer {token}", "Accept": "application/json"}
         response = requests.get(url, headers=headers, params=params, timeout=10)
         if response.status_code == HTTPStatus.UNAUTHORIZED:
-            self._token = None
+            self._drop_token()
             token = self._get_token()
             headers = {
                 "Authorization": f"Bearer {token}",
@@ -165,7 +197,7 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         return None
 
     def get_normalize_reference(self, data: dict[str, Any]) -> str | None:
-        # Document rows already carry their own identifier. The company mapping
+        # Document rows already carry their own identifier. The organization mapping
         # would otherwise replace it with the SIREN.
         reference = data.get("reference")
         if reference in (None, ""):
@@ -254,12 +286,12 @@ class InpiProvider(OrganizationAtlasFranceProvider):
     def _warn_if_rate_limited(response: requests.Response) -> None:
         if response.status_code != HTTPStatus.TOO_MANY_REQUESTS:
             return
-        logger.warning("INPI rate limit reached (HTTP 429). This address is temporarily blocked.")
+        logger.warning(_rate_limit_message(response))
 
     def _raise_for_status(self, response: requests.Response) -> None:
         self._warn_if_rate_limited(response)
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise RuntimeError("INPI rate limit reached (HTTP 429). This address is temporarily blocked.")
+            raise RuntimeError(_rate_limit_message(response))
         response.raise_for_status()
 
     def _companies_api_url(self) -> str:
@@ -312,6 +344,27 @@ class InpiProvider(OrganizationAtlasFranceProvider):
             return [record]
         return [_administrative_row(record, self)]
 
+    def get_organization_officers(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        record = self.search_organization_by_reference(code, raw=True)
+        if not isinstance(record, dict):
+            return []
+        powers = _pouvoirs(record)
+        if raw:
+            return powers
+        siren = self._siren_from_code(code) or str(record.get("siren") or "")
+        starts = _mandate_starts(record)
+        return [_officer_row(power, siren, starts) for power in powers]
+
+    def get_ultimate_beneficial_owners(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        record = self.search_organization_by_reference(code, raw=True)
+        if not isinstance(record, dict):
+            return []
+        owners = _beneficial_owners(record)
+        if raw:
+            return owners
+        siren = self._siren_from_code(code) or str(record.get("siren") or "")
+        return [_beneficial_owner_row(owner, siren) for owner in owners]
+
     def download_file(self, url: str) -> bytes | None:
         base = str(self._get_config_or_env("BASE_URL")).rstrip("/")
         if not url.startswith(f"{base}/"):
@@ -323,7 +376,7 @@ class InpiProvider(OrganizationAtlasFranceProvider):
             timeout=30,
         )
         if response.status_code == HTTPStatus.UNAUTHORIZED:
-            self._token = None
+            self._drop_token()
             token = self._get_token()
             response = requests.get(
                 url,
@@ -350,6 +403,7 @@ class InpiProvider(OrganizationAtlasFranceProvider):
     def _base_url(self) -> str:
         return str(self._get_config_or_env("BASE_URL")).rstrip("/")
 
+    @remember_reference_lookup
     def search_organization_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> dict[str, Any] | None:
         siren = self._siren_from_code(code)
         if not siren:
@@ -623,9 +677,409 @@ def _filename(name: Any, identifier: str) -> str:
     return filename
 
 
+def _rate_limit_message(response: requests.Response) -> str:
+    wait = _retry_after_seconds(response)
+    if wait is None:
+        detail = _rate_limit_detail(response)
+        if detail:
+            return f"INPI rate limit reached (HTTP 429). {detail}"
+        return "INPI rate limit reached (HTTP 429). This address is temporarily blocked."
+    return f"INPI rate limit reached (HTTP 429). Retry in {_format_wait(wait)}."
+
+
+def _retry_after_seconds(response: requests.Response) -> int | None:
+    header = _header(response, "Retry-After")
+    if header.isdigit():
+        return int(header)
+    if header:
+        try:
+            moment = parsedate_to_datetime(header)
+        except (TypeError, ValueError, IndexError, OverflowError):
+            moment = None
+        if moment is not None:
+            if moment.tzinfo is None:
+                moment = moment.replace(tzinfo=timezone.utc)
+            return max(0, int((moment - datetime.now(timezone.utc)).total_seconds()))
+    payload = _json_body(response)
+    for key in ("retry_after", "retryAfter", "delay"):
+        value = payload.get(key) if isinstance(payload, dict) else None
+        if isinstance(value, (int, float)) and value >= 0:
+            return int(value)
+        if isinstance(value, str) and value.strip().isdigit():
+            return int(value.strip())
+    reset = _header(response, "X-RateLimit-Reset")
+    if reset.isdigit():
+        return max(0, int(reset) - int(time.time()))
+    return None
+
+
+def _rate_limit_detail(response: requests.Response) -> str:
+    payload = _json_body(response)
+    if isinstance(payload, dict):
+        for key in ("message", "error", "detail"):
+            value = payload.get(key)
+            if isinstance(value, str) and value.strip():
+                return value.strip()
+    text = getattr(response, "text", "")
+    if isinstance(text, str):
+        cleaned = " ".join(text.split())
+        if cleaned and not cleaned.startswith("{") and not cleaned.startswith("<"):
+            return cleaned[:240]
+    return ""
+
+
+def _json_body(response: requests.Response) -> Any:
+    content_type = _header(response, "Content-Type")
+    if content_type and "json" not in content_type.lower():
+        return None
+    try:
+        return response.json()
+    except (ValueError, AttributeError):
+        return None
+
+
+def _header(response: requests.Response, name: str) -> str:
+    headers = getattr(response, "headers", None)
+    if not isinstance(headers, Mapping):
+        return ""
+    value = headers.get(name)
+    if value in (None, ""):
+        value = headers.get(name.lower())
+    return str(value).strip() if value not in (None, "") else ""
+
+
+def _format_wait(seconds: int) -> str:
+    seconds = max(0, seconds)
+    hours, remainder = divmod(seconds, 3600)
+    minutes, secs = divmod(remainder, 60)
+    parts = []
+    if hours:
+        parts.append(f"{hours} hour" if hours == 1 else f"{hours} hours")
+    if minutes:
+        parts.append(f"{minutes} minute" if minutes == 1 else f"{minutes} minutes")
+    if secs or not parts:
+        parts.append(f"{secs} second" if secs == 1 else f"{secs} seconds")
+    return " ".join(parts)
+
+
+def _token_ttl(token: str, payload: dict[str, Any]) -> float:
+    expires_in = payload.get("expires_in") or payload.get("expiresIn")
+    if isinstance(expires_in, (int, float)) and expires_in > _TOKEN_MARGIN_SECONDS:
+        return float(expires_in) - _TOKEN_MARGIN_SECONDS
+    expiry = _jwt_expiry(token)
+    if expiry is None:
+        return _TOKEN_FALLBACK_SECONDS
+    remaining = expiry - time.time() - _TOKEN_MARGIN_SECONDS
+    return remaining if remaining > 0 else 0
+
+
+def _jwt_expiry(token: str) -> float | None:
+    parts = token.split(".")
+    if len(parts) < 2:
+        return None
+    padded = parts[1] + "=" * (-len(parts[1]) % 4)
+    try:
+        data = json.loads(urlsafe_b64decode(padded))
+    except (ValueError, json.JSONDecodeError):
+        return None
+    expiry = data.get("exp") if isinstance(data, dict) else None
+    if isinstance(expiry, (int, float)):
+        return float(expiry)
+    return None
+
+
 def _day(value: Any) -> str | None:
     text = str(value or "").strip()
     return text[:10] if len(text) >= 10 else None
+
+
+def _birth_text(value: Any) -> str | None:
+    text = str(value or "").strip()
+    if len(text) >= 10 and text[4] == "-" and text[7] == "-" and text[:4].isdigit() and text[5:7].isdigit():
+        return text[:10]
+    if len(text) >= 7 and text[4] == "-" and text[:4].isdigit() and text[5:7].isdigit():
+        return f"{text[:7]}-01"
+    if len(text) >= 4 and text[:4].isdigit() and (len(text) == 4 or not text[4].isdigit()):
+        return f"{text[:4]}-01-01"
+    return None
+
+
+_POUVOIR_PATHS = (
+    "content.personneMorale.composition.pouvoirs",
+    "formality.content.personneMorale.composition.pouvoirs",
+    "content.personnePhysique.composition.pouvoirs",
+    "formality.content.personnePhysique.composition.pouvoirs",
+)
+_BENEFICIAL_OWNER_PATHS = (
+    "content.personneMorale.beneficiairesEffectifs",
+    "formality.content.personneMorale.beneficiairesEffectifs",
+    "content.personnePhysique.beneficiairesEffectifs",
+    "formality.content.personnePhysique.beneficiairesEffectifs",
+)
+_ROLE_LABELS = {
+    "11": "Membre",
+    "13": "Contrôleur de gestion",
+    "14": "Contrôleur des comptes",
+    "23": "Autre associé majoritaire",
+    "28": "Gérant et associé indéfiniment et solidairement responsable",
+    "29": "Gérant et associé indéfiniment responsable",
+    "30": "Gérant",
+    "40": "Liquidateur",
+    "41": "Associé unique",
+    "51": "Président du conseil d'administration",
+    "52": "Président du directoire",
+    "53": "Directeur général",
+    "55": "Dirigeant à l'étranger d'une personne morale étrangère",
+    "56": "Dirigeant en France d'une personne morale étrangère",
+    "60": "Président du conseil d'administration et directeur général",
+    "61": "Président du conseil de surveillance",
+    "63": "Membre du directoire",
+    "64": "Membre du conseil de surveillance",
+    "65": "Administrateur",
+    "66": "Personne ayant le pouvoir d'engager à titre habituel la société",
+    "67": "Personne ayant le pouvoir d'engager l'établissement",
+    "69": "Directeur général unique de SA à directoire",
+    "70": "Directeur général délégué",
+    "71": "Commissaire aux comptes titulaire",
+    "72": "Commissaire aux comptes suppléant",
+    "73": "Président de SAS",
+    "74": "Associé indéfiniment et solidairement responsable",
+    "75": "Associé indéfiniment responsable",
+    "76": "Représentant social d'une entreprise étrangère",
+    "77": "Représentant fiscal d'une entreprise étrangère",
+    "82": "Indivisaire",
+    "86": "Exploitant pour le compte de l'indivision",
+    "90": "Personne physique, exploitant en commun",
+    "97": "Mandataire ad hoc",
+    "98": "Administrateur provisoire",
+    "99": "Autre",
+    "100": "Repreneur",
+    "101": "Entrepreneur",
+    "103": "Suppléant",
+    "104": "Personne chargée du contrôle",
+    "105": "Personne décisionnaire désignée",
+    "106": "Comptable",
+    "107": "Héritier indivisaire",
+    "108": "Loueur",
+    "109": "Mandataire fiscal",
+    "110": "Vice-président",
+    "111": "Président",
+    "120": "Président du conseil syndical",
+    "121": "Président du conseil d'administration, directeur général et administrateur",
+    "122": "Associé commandité",
+    "130": "Associé commanditaire",
+    "131": "Associé en nom",
+    "140": "Président de l'EPIC",
+    "150": "Avocat",
+    "200": "Fiduciaire",
+    "201": "Dirigeant",
+    "203": "Membre bénéficiant d'un mandat général d'administration",
+    "204": "Personne capable d'engager l'entité",
+    "205": "Membre",
+    "206": "Président",
+    "207": "Directeur",
+    "208": "Secrétaire général",
+    "209": "Membre du conseil syndical",
+    "210": "Président du conseil syndical",
+    "211": "Trésorier",
+    "212": "Secrétaire",
+    "213": "Personne désignée par les statuts",
+    "214": "Membre du conseil d'administration",
+}
+
+
+def _pouvoirs(record: dict[str, Any]) -> list[dict[str, Any]]:
+    powers = _records_at(record, _POUVOIR_PATHS)
+    if powers:
+        return powers
+    entrepreneur = _entrepreneur_power(record)
+    return [entrepreneur] if entrepreneur else []
+
+
+_MANDATE_EVENTS = frozenset({"30M", "34M", "35M"})
+
+
+def _mandate_starts(record: dict[str, Any]) -> dict[str, str]:
+    """Earliest mandate date found in the company history, keyed by representative id."""
+    historique = _walk(record, "formality.historique")
+    if not isinstance(historique, list):
+        historique = record.get("historique") if isinstance(record.get("historique"), list) else []
+    starts: dict[str, str] = {}
+    for item in historique:
+        if not isinstance(item, dict) or item.get("codeEvenement") not in _MANDATE_EVENTS:
+            continue
+        person_id = _history_power_id(str(item.get("cheminDateEffetId") or ""))
+        started = _birth_text(item.get("dateEffet"))
+        if not person_id or not started:
+            continue
+        previous = starts.get(person_id)
+        if previous is None or started < previous:
+            starts[person_id] = started
+    return starts
+
+
+def _history_power_id(path: str) -> str | None:
+    marker = "pouvoirs["
+    start = path.find(marker)
+    if start < 0:
+        return None
+    start += len(marker)
+    end = path.find("]", start)
+    if end < 0:
+        return None
+    person_id = path[start:end]
+    if not person_id or person_id.isdigit():
+        return None
+    return person_id
+
+
+def _beneficial_owners(record: dict[str, Any]) -> list[dict[str, Any]]:
+    return _records_at(record, _BENEFICIAL_OWNER_PATHS)
+
+
+def _officer_row(power: dict[str, Any], siren: str, starts: dict[str, str] | None = None) -> dict[str, Any]:
+    role_code, role = _role(power)
+    individual = power.get("individu") if isinstance(power.get("individu"), dict) else {}
+    company = power.get("entreprise") if isinstance(power.get("entreprise"), dict) else {}
+    representative = power.get("representant") if isinstance(power.get("representant"), dict) else {}
+    person = _identity(individual) or _identity(representative) or _identity(power)
+    first_name, last_name = _person_name(person)
+    entity_name = str(company.get("denomination") or "").strip()
+    name = f"{first_name} {last_name}".strip() or entity_name
+    started = _birth_text(
+        power.get("dateEffet") or power.get("dateDebut") or power.get("dateEffet34Or35M") or power.get("dateEffet31P")
+    ) or (starts or {}).get(str(power.get("representantId") or ""))
+    ended = _birth_text(power.get("dateFin") or power.get("dateDesactivation"))
+    return {
+        "title": _titled(role, name),
+        "role": role or None,
+        "role_code": role_code or None,
+        "first_name": first_name,
+        "last_name": last_name,
+        "entity_name": entity_name or None,
+        "birth_date": _birth_text(person.get("dateDeNaissance")),
+        "date": started,
+        "valid_from": started,
+        "valid_to": ended,
+        "resume": role or None,
+        "active": _is_active(power),
+        "reference": _text(power.get("representantId") or power.get("id")),
+        "siren": siren,
+        "represented_siren": _text(company.get("siren")) or None,
+        "metadata": {**power, "kind": "pouvoir"},
+    }
+
+
+def _beneficial_owner_row(owner: dict[str, Any], siren: str) -> dict[str, Any]:
+    beneficiary = owner.get("beneficiaire") if isinstance(owner.get("beneficiaire"), dict) else owner
+    person = _identity(beneficiary)
+    first_name, last_name = _person_name(person)
+    name = f"{first_name} {last_name}".strip()
+    terms = owner.get("modalite") if isinstance(owner.get("modalite"), dict) else {}
+    percentage = terms.get("detentionPartTotale")
+    voting = terms.get("detentionVoteTotal")
+    started = _birth_text(owner.get("dateDebut") or owner.get("dateEffet"))
+    ended = _birth_text(owner.get("dateFin") or owner.get("dateDesactivation"))
+    return {
+        "title": name or "Beneficial owner",
+        "first_name": first_name,
+        "last_name": last_name,
+        "birth_date": _birth_text(person.get("dateDeNaissance")),
+        "date": started,
+        "valid_from": started,
+        "valid_to": ended,
+        "resume": _ownership_resume(percentage, voting),
+        "active": _is_active(owner),
+        "percentage": percentage,
+        "voting_percentage": voting,
+        "reference": _text(owner.get("beneficiaireId") or owner.get("id")),
+        "siren": siren,
+        "metadata": {**owner, "kind": "beneficiaire"},
+    }
+
+
+def _records_at(record: dict[str, Any], paths: tuple[str, ...]) -> list[dict[str, Any]]:
+    for path in paths:
+        value = _walk(record, path)
+        if isinstance(value, list) and value:
+            return [item for item in value if isinstance(item, dict)]
+    return []
+
+
+def _entrepreneur_power(record: dict[str, Any]) -> dict[str, Any] | None:
+    for path in _ENTREPRENEUR_PREFIXES:
+        person = _walk(record, path)
+        if _identity(person):
+            return {
+                "roleEntreprise": "101",
+                "libelleRoleEntreprise": "Entrepreneur",
+                "actif": True,
+                "individu": person,
+            }
+    return None
+
+
+def _walk(data: dict[str, Any], path: str) -> Any:
+    current: Any = data
+    for part in path.split("."):
+        if not isinstance(current, dict):
+            return None
+        current = current.get(part)
+    return current
+
+
+def _identity(node: Any) -> dict[str, Any]:
+    if not isinstance(node, dict):
+        return {}
+    person = node.get("descriptionPersonne")
+    if isinstance(person, dict):
+        return person
+    if node.get("nom") or node.get("prenoms") or node.get("nomUsage"):
+        return node
+    return {}
+
+
+def _person_name(person: dict[str, Any]) -> tuple[str, str]:
+    first_name = _joined(person.get("prenoms"))
+    last_name = _text(person.get("nomUsage") or person.get("nom"))
+    return first_name, last_name
+
+
+def _role(power: dict[str, Any]) -> tuple[str, str]:
+    code = _text(power.get("roleEntreprise"))
+    label = _text(power.get("libelleRoleEntreprise")) or _ROLE_LABELS.get(code, code)
+    return code, label
+
+
+def _titled(role: str | None, name: str) -> str:
+    if role and name and name != role:
+        return f"{role} — {name}"
+    return name or role or "Officer"
+
+
+def _ownership_resume(percentage: Any, voting: Any) -> str | None:
+    parts = []
+    if percentage not in (None, ""):
+        parts.append(f"{percentage}% of capital")
+    if voting not in (None, ""):
+        parts.append(f"{voting}% of voting rights")
+    return ", ".join(parts) or None
+
+
+def _is_active(record: dict[str, Any]) -> bool:
+    if "actif" in record:
+        return bool(record.get("actif"))
+    return not bool(record.get("dateFin") or record.get("dateDesactivation"))
+
+
+def _joined(value: Any) -> str:
+    if isinstance(value, list):
+        return " ".join(item for item in (_text(part) for part in value) if item)
+    return _text(value)
+
+
+def _text(value: Any) -> str:
+    return str(value or "").strip()
 
 
 def _first_nested(data: dict[str, Any], get_nested, paths: tuple[str, ...]) -> Any:
