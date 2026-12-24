@@ -7,6 +7,10 @@ on:
     branches: ["main"]
   workflow_dispatch:
 
+env:
+  # aiproviders 0.5.0 is released on GitHub but not yet published to PyPI.
+  AIPROVIDERS_GIT: git+https://github.com/octolo/python-aiproviders.git@99de8c633bbebdf9a3687fd5150f18554ee69ba6#subdirectory=python-aiproviders
+
 jobs:
   lint:
     name: Lint
@@ -67,6 +71,7 @@ jobs:
         working-directory: ${{ matrix.working_directory }}
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
           if [ "${{ matrix.package_name }}" = "django-organizationatlas" ]; then
             # Install the local organizationatlas first so its (unreleased)
             # version satisfies the django-organizationatlas constraint and
@@ -114,6 +119,7 @@ jobs:
         working-directory: python-organizationatlas
         run: |
           python -m pip install --upgrade pip
+          python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
           python -m pip install -e ".[test-full]"
           python -m spacy download fr_core_news_lg
 
@@ -376,6 +382,7 @@ jobs:
         id: audit_setup
         continue-on-error: true
         run: |
+          python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
           python -m pip install -e "./python-organizationatlas[test]" -e "./django-organizationatlas[test]" "Django==5.2.*"
           python -m pip install "ruff==0.15.18" mypy bandit pip-audit vulture radon xenon pytest pytest-django pytest-cov build twine
       - name: Report setup failure
