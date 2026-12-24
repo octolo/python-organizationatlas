@@ -29,6 +29,9 @@ INSTALLED_APPS = [
     "django_organizationatlas",
 ]
 
+if find_spec("django_aiproviders") is not None:
+    INSTALLED_APPS = ["django_aiproviders", *INSTALLED_APPS]
+
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",

@@ -5,6 +5,7 @@ import pytest
 from django.contrib.auth.models import Permission
 from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
 from django.test import Client
 from django.urls import reverse
@@ -23,6 +24,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasOrganizationRelation,
     OrganizationAtlasStakeholderRelation,
 )
+from django_organizationatlas.services.refresh_merge import apply_provider_history
 
 
 def _organization():
@@ -448,3 +450,99 @@ def test_load_history_form_hides_provider_error_details():
     assert "Organization history load failed." in html
     assert "Insee: history import failed" in html
     assert "secret provider URL" not in html
+
+
+@pytest.mark.django_db
+def test_history_replaces_establishment_data_from_a_previous_siret():
+    organization = _organization()
+    ape = OrganizationAtlasDataType.for_key("establishment_ape")
+    status = OrganizationAtlasDataType.for_key("establishment_status")
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        source="insee",
+        country_code="FR",
+        data_type=ape,
+        value="85.20Z",
+        valid_from=date(2010, 7, 1),
+    )
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        source="insee",
+        country_code="FR",
+        data_type=status,
+        value="F",
+        valid_from=date(2001, 6, 26),
+    )
+
+    apply_provider_history(
+        organization,
+        [
+            {
+                "field": "establishment_ape",
+                "value": "85.32Z",
+                "valid_from": "2008-07-03",
+                "valid_to": None,
+                "country_code": "FR",
+                "scope": "establishment",
+                "siret": "91743225400019",
+            },
+            {
+                "field": "establishment_status",
+                "value": "A",
+                "valid_from": "2008-07-03",
+                "valid_to": None,
+                "country_code": "FR",
+                "scope": "establishment",
+                "siret": "91743225400019",
+            },
+        ],
+        source="insee",
+        provider_priorities={"insee": 4},
+    )
+
+    current_ape = organization.to_organizationatlasdata.get(
+        data_type=ape,
+        valid_to__isnull=True,
+    )
+    current_status = organization.to_organizationatlasdata.get(
+        data_type=status,
+        valid_to__isnull=True,
+    )
+    assert current_ape.value == "85.32Z"
+    assert current_ape.valid_from == date(2008, 7, 3)
+    assert current_status.value == "A"
+    assert not organization.to_organizationatlasdata.filter(
+        data_type=ape,
+        value="85.20Z",
+    ).exists()
+
+
+@pytest.mark.django_db
+def test_history_still_rejects_a_conflicting_legal_unit_value():
+    organization = _organization()
+    datatype = OrganizationAtlasDataType.for_key("denomination")
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        source="insee",
+        country_code="FR",
+        data_type=datatype,
+        value="CURRENT",
+        valid_from=date(2020, 1, 1),
+    )
+
+    with pytest.raises(ValidationError, match="History conflicts with current denomination data."):
+        apply_provider_history(
+            organization,
+            [
+                {
+                    "field": "denomination",
+                    "value": "OTHER",
+                    "valid_from": "2019-01-01",
+                    "valid_to": None,
+                    "country_code": "FR",
+                    "scope": "legal_unit",
+                }
+            ],
+            source="insee",
+            provider_priorities={"insee": 4},
+        )

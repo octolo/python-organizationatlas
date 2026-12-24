@@ -58,7 +58,8 @@ def _address_metadata(incoming, source_date, base=None, *, reset_dates=False):
 
 def _current_headquarters_address(organization, source, country):
     return (
-        organization.to_organizationatlasaddress.select_for_update()
+        organization.to_organizationatlasaddress.organization_owned()
+        .select_for_update()
         .filter(
             source=source,
             country_code=country,
@@ -110,7 +111,7 @@ def _is_headquarters(obj) -> bool:
 
 
 def _store_establishment(organization, incoming, source, country):
-    rows = organization.to_organizationatlasaddress.select_for_update().filter(
+    rows = organization.to_organizationatlasaddress.organization_owned().select_for_update().filter(
         source=source,
         country_code=country,
         valid_to__isnull=True,

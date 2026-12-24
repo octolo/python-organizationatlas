@@ -176,7 +176,7 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
 
     @property
     def headquarters_address(self):
-        return self.to_organizationatlasaddress.filter(
+        return self.to_organizationatlasaddress.organization_owned().filter(
             is_headquarters=True,
             valid_to__isnull=True,
         ).first()

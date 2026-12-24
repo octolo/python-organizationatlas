@@ -1,0 +1,417 @@
+"""Extract search data from stored organization documents and events."""
+
+import hashlib
+import json
+
+from django.contrib.contenttypes.models import ContentType
+from organizationatlas.extraction import (
+    ENGINE_VERSION,
+    DocumentReadError,
+    enhance_extraction,
+    extract_document,
+    extract_text,
+    normalize_extraction_mode,
+    pages_from_representation,
+    read_document_pages,
+    summarize_pages,
+)
+
+from ..models import (
+    OrganizationAtlasDocument,
+    OrganizationAtlasEvent,
+    OrganizationAtlasExtractionProposal,
+)
+
+_RESUME_LENGTH = 500
+_EVENT_TEXT_KEYS = (
+    "familleavis_lib",
+    "commercant",
+    "tribunal",
+    "administration",
+    "activite",
+    "descriptif",
+    "complementJugement",
+    "typeDepot",
+)
+
+
+def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool = False) -> dict:
+    """Read one stored document and save the extracted facts on ``search_data``."""
+    if not document.file:
+        document.search_data = {
+            "engine": "organizationatlas.extraction",
+            "status": "empty",
+            "facts": [],
+            "relations": [],
+        }
+        document.save(update_fields=["search_data", "updated_at"])
+        return document.search_data
+
+    document.file.open("rb")
+    try:
+        content = document.file.read()
+    finally:
+        document.file.close()
+
+    current = document.search_data if isinstance(document.search_data, dict) else {}
+    filename = document.file.name or ""
+    digest = hashlib.sha256(content).hexdigest()
+    ai_enabled, ai_provider, mode = _extraction_settings()
+    if not force and _extraction_is_current(current, digest, ai_enabled=ai_enabled, mode=mode):
+        return current
+
+    stored_representation = current.get("representation") if isinstance(current.get("representation"), dict) else None
+    result = extract_document(content, filename, representation=stored_representation, mode=mode)
+    pages = pages_from_representation(result.get("representation")) or _document_pages(content, filename)
+    business_context = _document_ai_context(document)
+    ai_trace = None
+    if ai_enabled and mode != "nlp_only":
+        from .proposals import prompt_review_examples
+
+        business_context["review_examples"] = prompt_review_examples(
+            organization=document.organization,
+            exclude=document,
+        )
+        from .ai_trace import AICallTrace
+
+        ai_trace = AICallTrace()
+        result = enhance_extraction(
+            result,
+            pages,
+            enabled=True,
+            provider=ai_provider,
+            business_context=business_context,
+            tracer=ai_trace,
+            mode=mode,
+        )
+    update_fields = ["search_data", "updated_at"]
+    if not document.resume.strip():
+        resume = ""
+        if ai_enabled and mode != "nlp_only":
+            resume = summarize_pages(
+                pages,
+                enabled=True,
+                provider=ai_provider,
+                business_context=business_context,
+                tracer=ai_trace,
+            )
+        if not resume:
+            resume = _resume_from_pages(pages) or _resume_from_result(result, content, filename)
+        if resume:
+            document.resume = resume
+            update_fields.append("resume")
+    if ai_trace is not None:
+        result = ai_trace.attach(result)
+    document.search_data = result
+    document.save(update_fields=update_fields)
+    if _shadow_mode():
+        return result
+    from .proposals import propose_from_extraction
+
+    propose_from_extraction(document, result)
+    _store_proposal_coverage(document, result)
+    return document.search_data
+
+
+def reset_document_extraction(document: OrganizationAtlasDocument) -> None:
+    """Drop stored extraction results and proposals for one document."""
+    _proposals_for(document).delete()
+    document.search_data = {}
+    document.save(update_fields=["search_data", "updated_at"])
+
+
+def extract_documents(documents, *, force: bool = False, erase: bool = False) -> int:
+    """Extract documents one at a time."""
+    count = 0
+    for document in documents:
+        if erase:
+            reset_document_extraction(document)
+        extract_stored_document(document, force=force)
+        count += 1
+    return count
+
+
+def extract_stored_event(event: OrganizationAtlasEvent, *, force: bool = False) -> dict:
+    """Extract facts from one event and save them on ``search_data``."""
+    text = event_extraction_text(event)
+    digest = hashlib.sha256(text.encode()).hexdigest()
+    current = event.search_data if isinstance(event.search_data, dict) else {}
+    ai_enabled, ai_provider, mode = _extraction_settings()
+    if not force and _extraction_is_current(current, digest, ai_enabled=ai_enabled, mode=mode):
+        return current
+    result = extract_text(text, mode=mode)
+    administrations = _administration_texts(event.metadata if isinstance(event.metadata, dict) else {})
+    if administrations:
+        from organizationatlas.extraction import parse_administration
+
+        officers = []
+        for administration in administrations:
+            officers.extend(parse_administration(administration))
+        result["officers"] = officers
+        result["names"] = _unique_names(result, officers)
+    result["file_hash"] = digest
+    if ai_enabled and mode != "nlp_only":
+        from .ai_trace import AICallTrace
+        from .proposals import prompt_review_examples
+
+        ai_trace = AICallTrace()
+        business_context = _event_ai_context(event)
+        business_context["review_examples"] = prompt_review_examples(
+            organization=event.organization,
+            exclude=event,
+        )
+        result = enhance_extraction(
+            result,
+            [text] if text.strip() else [],
+            enabled=True,
+            provider=ai_provider,
+            business_context=business_context,
+            tracer=ai_trace,
+            mode=mode,
+        )
+        result["file_hash"] = digest
+        result = ai_trace.attach(result)
+    event.search_data = result
+    event.save(update_fields=["search_data", "updated_at"])
+    if _shadow_mode():
+        return result
+    from .proposals import propose_from_event
+
+    propose_from_event(event, result)
+    _store_proposal_coverage(event, result)
+    return event.search_data
+
+
+def reset_event_extraction(event: OrganizationAtlasEvent) -> None:
+    """Drop stored extraction results and proposals for one event."""
+    _proposals_for(event).delete()
+    event.search_data = {}
+    event.save(update_fields=["search_data", "updated_at"])
+
+
+def extract_events(events, *, force: bool = False, erase: bool = False) -> int:
+    """Extract events one at a time."""
+    count = 0
+    for event in events:
+        if erase:
+            reset_event_extraction(event)
+        extract_stored_event(event, force=force)
+        count += 1
+    return count
+
+
+def event_extraction_text(event: OrganizationAtlasEvent) -> str:
+    """Build the text an event contributes to extraction."""
+    parts = [event.title, event.event_type, event.description]
+    if event.date:
+        parts.append(event.date.isoformat())
+    parts.extend(_metadata_texts(event.metadata if isinstance(event.metadata, dict) else {}))
+    return "\n".join(part for part in parts if str(part or "").strip())
+
+
+def _proposals_for(obj):
+    return OrganizationAtlasExtractionProposal.objects.filter(
+        content_type=ContentType.objects.get_for_model(obj),
+        object_id=obj.pk,
+    )
+
+
+def _metadata_texts(value) -> list[str]:
+    if isinstance(value, str):
+        parsed = _json_value(value)
+        if parsed is not value:
+            return _metadata_texts(parsed)
+        return [value]
+    if isinstance(value, dict):
+        texts = []
+        for key, item in value.items():
+            if key in _EVENT_TEXT_KEYS or isinstance(item, (dict, list, str)):
+                texts.extend(_metadata_texts(item))
+            elif key in {"montantCapital", "dateCloture", "date", "categorieVente", "categorieCreation"}:
+                texts.extend(_metadata_texts(item))
+        return texts
+    if isinstance(value, list):
+        texts = []
+        for item in value:
+            texts.extend(_metadata_texts(item))
+        return texts
+    if value in (None, ""):
+        return []
+    return [str(value)]
+
+
+def _administration_texts(metadata: dict) -> list[str]:
+    found = []
+    _collect_administration(metadata, found)
+    return found
+
+
+def _collect_administration(value, found: list[str]) -> None:
+    if isinstance(value, str):
+        parsed = _json_value(value)
+        if parsed is not value:
+            _collect_administration(parsed, found)
+        return
+    if isinstance(value, dict):
+        administration = value.get("administration")
+        if isinstance(administration, str) and administration.strip():
+            found.append(administration)
+        for key, item in value.items():
+            if key != "administration":
+                _collect_administration(item, found)
+        return
+    if isinstance(value, list):
+        for item in value:
+            _collect_administration(item, found)
+
+
+def _unique_names(result: dict, officers: list[dict]) -> list[str]:
+    names = []
+    for fact in result.get("facts") or []:
+        if fact.get("category") in {"person", "organization"}:
+            value = fact.get("normalized_value")
+            if value and value not in names:
+                names.append(value)
+    for officer in officers:
+        name = officer.get("name")
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def _json_value(value: str):
+    text = value.strip()
+    if not text or text[0] not in "{[":
+        return value
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return value
+
+
+def _resume_from_result(result: dict, content: bytes, filename: str) -> str:
+    if result.get("status") != "extracted":
+        return ""
+    return _resume_from_pages(_document_pages(content, filename))
+
+
+def _resume_from_pages(pages: list[str]) -> str:
+    text = " ".join(" ".join(page.split()) for page in pages).strip()
+    return text[:_RESUME_LENGTH]
+
+
+def _document_pages(content: bytes, filename: str) -> list[str]:
+    try:
+        pages, _status = read_document_pages(content, filename)
+    except DocumentReadError:
+        return []
+    return pages
+
+
+def _shadow_mode() -> bool:
+    from django.conf import settings
+
+    return bool(getattr(settings, "ORGANIZATIONATLAS_EXTRACTION_SHADOW", False))
+
+
+def store_proposal_coverage(source, result: dict) -> None:
+    """Store proposal review metrics on the extracted source."""
+    proposals = list(source.extraction_proposals.all())
+    coverage = dict(result.get("coverage") or {})
+    coverage["proposals"] = len(proposals)
+    coverage["proposals_applied"] = sum(1 for proposal in proposals if proposal.applied)
+    coverage["proposals_rejected"] = sum(
+        1 for proposal in proposals if (proposal.payload or {}).get("review_status") == "rejected"
+    )
+    coverage["proposals_blocked"] = sum(
+        1 for proposal in proposals if (proposal.payload or {}).get("review_status") == "blocked"
+    )
+    coverage["proposals_conflict"] = sum(
+        1 for proposal in proposals if (proposal.payload or {}).get("review_status") == "conflict"
+    )
+    coverage["proposals_corrected"] = sum(1 for proposal in proposals if _proposal_was_corrected(proposal))
+    coverage["proposals_applied_unchanged"] = sum(
+        1 for proposal in proposals if proposal.applied and not _proposal_was_corrected(proposal)
+    )
+    coverage["proposals_pending"] = sum(
+        1
+        for proposal in proposals
+        if not proposal.applied and (proposal.payload or {}).get("review_status") not in {"rejected", "blocked"}
+    )
+    reasons: dict[str, int] = {}
+    review_times = []
+    for proposal in proposals:
+        payload = proposal.payload or {}
+        reason = str(payload.get("reject_reason") or "").strip()
+        if payload.get("review_status") == "rejected" and reason:
+            reasons[reason] = reasons.get(reason, 0) + 1
+        if payload.get("review_ms") is not None:
+            review_times.append(int(payload.get("review_ms") or 0))
+    coverage["reject_reasons"] = reasons
+    coverage["proposals_reviewed"] = len(review_times)
+    coverage["review_ms_total"] = sum(review_times)
+    coverage["review_ms_avg"] = round(sum(review_times) / len(review_times), 2) if review_times else 0
+    result = dict(result)
+    result["coverage"] = coverage
+    source.search_data = result
+    source.save(update_fields=["search_data", "updated_at"])
+
+
+def _store_proposal_coverage(source, result: dict) -> None:
+    store_proposal_coverage(source, result)
+
+
+def _proposal_was_corrected(proposal) -> bool:
+    payload = proposal.payload or {}
+    return bool(payload.get("previous_action") or payload.get("chosen_person_id"))
+
+
+def _ai_settings() -> tuple[bool, str]:
+    enabled, provider, _mode = _extraction_settings()
+    return enabled, provider
+
+
+def _extraction_settings() -> tuple[bool, str, str]:
+    from django.conf import settings
+
+    enabled = bool(getattr(settings, "ORGANIZATIONATLAS_AI_ENABLED", False))
+    provider = str(getattr(settings, "ORGANIZATIONATLAS_AI_PROVIDER", "") or "")
+    requested = str(getattr(settings, "ORGANIZATIONATLAS_EXTRACTION_MODE", "") or "")
+    if requested:
+        mode = normalize_extraction_mode(requested)
+    else:
+        mode = "hybrid" if enabled else "nlp_only"
+    if mode in {"llm_only", "hybrid"} and not enabled:
+        mode = "nlp_only"
+    return enabled, provider, mode
+
+
+def _extraction_is_current(current: dict, digest: str, *, ai_enabled: bool, mode: str) -> bool:
+    if current.get("file_hash") != digest or current.get("engine_version") != ENGINE_VERSION:
+        return False
+    stored_mode = current.get("mode") or (
+        "hybrid" if (current.get("ai") or {}).get("status") == "applied" else "nlp_only"
+    )
+    if stored_mode != mode:
+        return False
+    if ai_enabled and mode != "nlp_only":
+        return (current.get("ai") or {}).get("status") == "applied"
+    return True
+
+
+def _document_ai_context(document: OrganizationAtlasDocument) -> dict:
+    return {
+        "organization": document.organization.denomination if document.organization_id else "",
+        "document_type": document.document_type,
+        "title": document.title,
+        "date": document.date.isoformat() if document.date else None,
+    }
+
+
+def _event_ai_context(event: OrganizationAtlasEvent) -> dict:
+    return {
+        "organization": event.organization.denomination if event.organization_id else "",
+        "event_type": event.event_type,
+        "title": event.title,
+        "date": event.date.isoformat() if event.date else None,
+    }

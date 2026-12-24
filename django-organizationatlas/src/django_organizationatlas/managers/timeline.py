@@ -159,7 +159,7 @@ class TimelineQuerySet:
         )
         data = self._apply_filters(data).values(*TIMELINE_FIELDS)
         addresses = (
-            OrganizationAtlasAddress.objects.filter(**org_filter)
+            OrganizationAtlasAddress.objects.organization_owned().filter(**org_filter)
             .exclude(Q(address__isnull=True) | Q(address={}))
             .annotate(address_text=Cast("address", TextField()))
             .filter(_text_search(self.search, "address_text", "source"))

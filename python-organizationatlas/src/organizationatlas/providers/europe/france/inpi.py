@@ -10,6 +10,7 @@ from typing import Any, cast
 
 import requests
 from providerkit.kit.auth import drop_auth, remember_auth
+from providerkit.kit.retry import RateLimitError, retry_after_seconds
 
 from organizationatlas.providers import remember_reference_lookup
 
@@ -178,6 +179,8 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         return cast("dict[str, Any] | list[dict[str, Any]]", response.json())
 
     def _content_root(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        if not isinstance(data, dict):
+            return None
         content = data.get("content")
         if isinstance(content, dict):
             return content
@@ -196,9 +199,21 @@ class InpiProvider(OrganizationAtlasFranceProvider):
                 return principal
         return None
 
+    def normalize(
+        self,
+        data: dict[str, Any],
+        config: dict[str, Any] | None = None,
+        raw: bool = True,
+    ) -> dict[str, Any]:
+        if not isinstance(data, dict):
+            return {}
+        return super().normalize(data, config, raw)
+
     def get_normalize_reference(self, data: dict[str, Any]) -> str | None:
         # Document rows already carry their own identifier. The organization mapping
         # would otherwise replace it with the SIREN.
+        if not isinstance(data, dict):
+            return None
         reference = data.get("reference")
         if reference in (None, ""):
             reference = self._fr_value(data, "reference")
@@ -262,12 +277,17 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         return None
 
     def get_normalize_address_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        if _is_person_row(data):
+            payload = data.get("address_json")
+            return payload if isinstance(payload, dict) else None
         addr = self._address_record(data)
         if not addr:
             return None
         return filled_address(address_payload(addr, self.geo_code, self.geo_country))
 
     def get_normalize_address(self, data: dict[str, Any]) -> str | None:
+        if _is_person_row(data):
+            return data.get("address") or address_text(self.get_normalize_address_json(data))
         return address_text(self.get_normalize_address_json(data))
 
     def get_normalize_description(self, data: dict[str, Any]) -> str | None:
@@ -291,7 +311,10 @@ class InpiProvider(OrganizationAtlasFranceProvider):
     def _raise_for_status(self, response: requests.Response) -> None:
         self._warn_if_rate_limited(response)
         if response.status_code == HTTPStatus.TOO_MANY_REQUESTS:
-            raise RuntimeError(_rate_limit_message(response))
+            raise RateLimitError(
+                _rate_limit_message(response),
+                retry_after=retry_after_seconds(response),
+            )
         response.raise_for_status()
 
     def _companies_api_url(self) -> str:
@@ -353,7 +376,7 @@ class InpiProvider(OrganizationAtlasFranceProvider):
             return powers
         siren = self._siren_from_code(code) or str(record.get("siren") or "")
         starts = _mandate_starts(record)
-        return [_officer_row(power, siren, starts) for power in powers]
+        return [_officer_row(power, siren, starts, self.geo_code, self.geo_country) for power in powers]
 
     def get_ultimate_beneficial_owners(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
         record = self.search_organization_by_reference(code, raw=True)
@@ -363,7 +386,7 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         if raw:
             return owners
         siren = self._siren_from_code(code) or str(record.get("siren") or "")
-        return [_beneficial_owner_row(owner, siren) for owner in owners]
+        return [_beneficial_owner_row(owner, siren, self.geo_code, self.geo_country) for owner in owners]
 
     def download_file(self, url: str) -> bytes | None:
         base = str(self._get_config_or_env("BASE_URL")).rstrip("/")
@@ -937,7 +960,13 @@ def _beneficial_owners(record: dict[str, Any]) -> list[dict[str, Any]]:
     return _records_at(record, _BENEFICIAL_OWNER_PATHS)
 
 
-def _officer_row(power: dict[str, Any], siren: str, starts: dict[str, str] | None = None) -> dict[str, Any]:
+def _officer_row(
+    power: dict[str, Any],
+    siren: str,
+    starts: dict[str, str] | None = None,
+    geo_code: str = "FR",
+    geo_country: str = "france",
+) -> dict[str, Any]:
     role_code, role = _role(power)
     individual = power.get("individu") if isinstance(power.get("individu"), dict) else {}
     company = power.get("entreprise") if isinstance(power.get("entreprise"), dict) else {}
@@ -966,11 +995,17 @@ def _officer_row(power: dict[str, Any], siren: str, starts: dict[str, str] | Non
         "reference": _text(power.get("representantId") or power.get("id")),
         "siren": siren,
         "represented_siren": _text(company.get("siren")) or None,
+        **_address_fields(_officer_address(power), geo_code, geo_country),
         "metadata": {**power, "kind": "pouvoir"},
     }
 
 
-def _beneficial_owner_row(owner: dict[str, Any], siren: str) -> dict[str, Any]:
+def _beneficial_owner_row(
+    owner: dict[str, Any],
+    siren: str,
+    geo_code: str = "FR",
+    geo_country: str = "france",
+) -> dict[str, Any]:
     beneficiary = owner.get("beneficiaire") if isinstance(owner.get("beneficiaire"), dict) else owner
     person = _identity(beneficiary)
     first_name, last_name = _person_name(person)
@@ -994,7 +1029,38 @@ def _beneficial_owner_row(owner: dict[str, Any], siren: str) -> dict[str, Any]:
         "voting_percentage": voting,
         "reference": _text(owner.get("beneficiaireId") or owner.get("id")),
         "siren": siren,
+        **_address_fields(_owner_address(owner, beneficiary), geo_code, geo_country),
         "metadata": {**owner, "kind": "beneficiaire"},
+    }
+
+
+def _officer_address(power: dict[str, Any]) -> dict[str, Any] | None:
+    individual = power.get("individu") if isinstance(power.get("individu"), dict) else {}
+    representative = power.get("representant") if isinstance(power.get("representant"), dict) else {}
+    for node in (individual, representative, power):
+        address = usable_address(node.get("adresseDomicile") or node.get("adresse"))
+        if address:
+            return address
+    return usable_address(power.get("adresseEntreprise"))
+
+
+def _owner_address(owner: dict[str, Any], beneficiary: dict[str, Any]) -> dict[str, Any] | None:
+    for node in (beneficiary, owner):
+        address = usable_address(node.get("adresseDomicile") or node.get("adresse"))
+        if address:
+            return address
+    return None
+
+
+def _is_person_row(data: dict[str, Any]) -> bool:
+    return "address_json" in data and "content" not in data and "formality" not in data
+
+
+def _address_fields(address: dict[str, Any] | None, geo_code: str, geo_country: str) -> dict[str, Any]:
+    payload = filled_address(address_payload(address, geo_code, geo_country)) if address else None
+    return {
+        "address": address_text(payload),
+        "address_json": payload,
     }
 
 

@@ -32,7 +32,7 @@ class HuwiseProvider(OrganizationAtlasFranceProvider):
             "denominationusuelleetablissement",
             "nomunitelegale",
         ),
-        "reference": ("identifiantassociationunitelegale", "siret", "siren"),
+        "reference": ("identifiantassociationunitelegale", "siren", "siret"),
         "siren": "siren",
         "siret": "siret",
         "nic": "nic",
@@ -130,5 +130,9 @@ class HuwiseProvider(OrganizationAtlasFranceProvider):
         }[code_type]
         code_clean = self._clean_code(code, upper=code_type == "rna")
         data = self._call_api(f'{field}="{_escape_search_phrase(code_clean)}"')
-        results = data.get("results", [])
+        results = [row for row in data.get("results", []) if isinstance(row, dict)]
+        if code_type in {"siren", "rna"}:
+            headquarters = next((row for row in results if self.get_normalize_is_headquarters(row)), None)
+            if headquarters is not None:
+                return headquarters
         return results[0] if results else None

@@ -13,3 +13,40 @@ pip install python-organizationatlas
 ## Requirements
 
 Python 3.11+.
+
+## Document extraction
+
+Install the PDF reader with `pip install "python-organizationatlas[extraction]"`.
+OCR and local NLP stay optional extras (`ocr`, `nlp`). Word and Excel files
+are read from `.docx`/`.xlsx` XML and from legacy `.doc`/`.xls` binaries.
+HTML and RTF are read as structured text. Images are read with Tesseract when
+it is available.
+
+AI enrichment is also optional and disabled by default:
+
+```bash
+pip install "python-organizationatlas[ai]"
+```
+
+Set `ORGANIZATIONATLAS_AI_ENABLED=1` and configure an `aiproviders` provider.
+`enhance_extraction()` then adds verified facts on top of the deterministic
+result. `summarize_pages()` can produce a document summary. Short documents are
+sent in one call. Longer documents are split on page, paragraph or sentence
+boundaries, each part is analyzed, then the extracted facts are merged. A long
+summary is built from partial summaries of those parts. If the provider is
+missing or fails, the deterministic extraction is kept. A failed AI call is
+retried once before falling back.
+
+Three comparable modes are available: `nlp_only` (default), `llm_only` and
+`hybrid`. `llm_only` still reads the document, then extracts from the language
+model without NLP candidates. Each result records `mode` and runtime
+`metrics` such as duration, page count and token usage when AI ran.
+
+`score_extraction()` compares names, events and modalities with an annotated
+reference set and returns precision, recall and F1. Participant tables, a vote
+on the following page, and weak OCR pages are handled in the deterministic
+engine.
+
+A small anonymized corpus of real filing excerpts lives in `tests/corpus/`.
+It is annotated independently of the engine and is used to measure quality
+beyond the synthetic examples.

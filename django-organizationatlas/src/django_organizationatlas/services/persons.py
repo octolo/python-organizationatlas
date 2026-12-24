@@ -1,9 +1,12 @@
 """Persist provider officers and beneficial owners for an organization."""
 
+from datetime import date, timedelta
+
 from django.db import transaction
 from organizationatlas.helpers import call_zone_action
 
-from ..models import OrganizationAtlasPerson
+from ..helpers import _address_items
+from ..models import OrganizationAtlasAddress, OrganizationAtlasPerson
 from .documents import _as_date, apply_fields, zone_action_providers
 
 _OWNER_SERVICE = "get_ultimate_beneficial_owners"
@@ -61,16 +64,62 @@ def _save_person(organization, kind: str, item: dict) -> str:
     }
     existing = _existing_person(organization, source, kind, reference, first_name, last_name, denomination)
     if existing:
-        return "updated" if apply_fields(existing, values) else "skipped"
+        with transaction.atomic():
+            changed = apply_fields(existing, values)
+            address_changed = _save_person_address(existing, item)
+        return "updated" if changed or address_changed else "skipped"
     with transaction.atomic():
-        OrganizationAtlasPerson.objects.create(
+        person = OrganizationAtlasPerson.objects.create(
             organization=organization,
             officer_or_owner=kind,
             source=source,
             country_code=organization.country_code,
             **values,
         )
+        _save_person_address(person, item)
     return "created"
+
+
+def _save_person_address(person, item: dict) -> bool:
+    incoming = _person_address(item)
+    if not incoming:
+        return False
+    current = (
+        person.addresses.select_for_update()
+        .filter(valid_to__isnull=True)
+        .order_by("-created_at")
+        .first()
+    )
+    if current and _address_items(current.address) == _address_items(incoming):
+        return False
+    today = date.today()
+    if current and current.valid_from and current.valid_from >= today:
+        current.address = incoming
+        current.save(update_fields=["address", "updated_at"])
+        return True
+    if current:
+        current.valid_to = today - timedelta(days=1)
+        current.save(update_fields=["valid_to", "updated_at"])
+    address = OrganizationAtlasAddress(
+        organization=person.organization,
+        source=person.source,
+        country_code=person.country_code,
+        address=incoming,
+        valid_from=today if current else (person.valid_from or today),
+    )
+    address.owner = person
+    address.save()
+    return True
+
+
+def _person_address(item: dict):
+    value = item.get("address_json") or item.get("address")
+    if isinstance(value, str):
+        text = value.strip()
+        return {"address_line1": text} if text else None
+    if isinstance(value, dict) and _address_items(value):
+        return value
+    return None
 
 
 def _existing_person(

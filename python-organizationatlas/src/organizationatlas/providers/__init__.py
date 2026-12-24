@@ -20,27 +20,35 @@ from .. import (
     ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
 )
 
-# A reference lookup is reused for a short time so create, officers, and owners
-# can read the company record that the previous call already fetched.
-_REFERENCE_LOOKUP_TTL = 5 * 60
+# Lookups are reused for a short time so a later service can read the same
+# provider response. History uses its own key and never replaces a reference.
+_LOOKUP_TTL = 5 * 60
 
 
-def remember_reference_lookup(method: Any) -> Any:
+def _remember_lookup(kind: str, method: Any) -> Any:
     @wraps(method)
     def wrapper(self: Any, code: str, raw: bool = False, **kwargs: Any) -> Any:
         ignore_cache = bool(kwargs.pop("ignore_cache", False))
-        key = f"organizationatlas|{getattr(self, 'name', '')}|reference|{code}"
+        key = f"organizationatlas|{getattr(self, 'name', '')}|{kind}|{code}"
         if not ignore_cache:
             found, cached = memory.lookup(key)
             if found:
                 return copy.deepcopy(cached)
         result = method(self, code, raw=raw, **kwargs)
         if result is not None:
-            memory.store(key, copy.deepcopy(result), _REFERENCE_LOOKUP_TTL)
+            memory.store(key, copy.deepcopy(result), _LOOKUP_TTL)
         return result
 
     wrapper._remembered_lookup = True
     return wrapper
+
+
+def remember_reference_lookup(method: Any) -> Any:
+    return _remember_lookup("reference", method)
+
+
+def remember_history_lookup(method: Any) -> Any:
+    return _remember_lookup("history", method)
 
 
 class OrganizationAtlasProvider(ProviderBase):

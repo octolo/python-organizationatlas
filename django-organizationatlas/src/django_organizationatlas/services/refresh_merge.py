@@ -74,8 +74,12 @@ def save_merged_data(organization, datatype, country, rows, observation_map, pro
         key=lambda item: observation_rank(item, provider_priorities),
     )
     current = rows[0] if rows else None
-    if any(row.source == source for row in rows[1:]):
-        raise ValidationError(f"Existing {datatype.data_type} rows conflict with merging.")
+    if current is not None:
+        matches = [row for row in rows if row.source == source]
+        if len(matches) > 1:
+            raise ValidationError(f"Existing {datatype.data_type} rows conflict with merging.")
+        if matches:
+            current = matches[0]
     metadata = _merged_metadata(current, observation_map, winner)
     if not current:
         _create_merged_data(organization, datatype, country, source, winner, metadata)
@@ -323,6 +327,57 @@ def _current_provider_data(organization, source, country, field):
     )
 
 
+def _is_establishment_history_field(row):
+    field = str(row.get("field") or "")
+    return (
+        row.get("scope") == "establishment"
+        or field.startswith("establishment_")
+        or field.startswith("trade_sign_")
+    )
+
+
+def _replace_stale_establishment_history(organization, source, rows):
+    """Drop establishment periods recorded against a previous establishment."""
+    open_rows = [
+        row
+        for row in rows
+        if _is_establishment_history_field(row)
+        and not row.get("valid_to")
+        and row.get("field")
+        and row.get("value")
+    ]
+    if not open_rows:
+        return
+    country = open_rows[0].get("country_code") or organization.country_code or ""
+    stale = False
+    for row in open_rows:
+        current = _current_provider_data(organization, source, country, row["field"])
+        if current is None:
+            continue
+        if current.value != _history_row_value(row, current.data_type, country):
+            stale = True
+            break
+    if not stale:
+        return
+    fields = {row["field"] for row in rows if _is_establishment_history_field(row) and row.get("field")}
+    fields.update(
+        organization.to_organizationatlasdata.filter(
+            source=source,
+            country_code=country,
+        )
+        .filter(
+            Q(data_type__data_type__startswith="establishment_")
+            | Q(data_type__data_type__startswith="trade_sign_")
+        )
+        .values_list("data_type__data_type", flat=True)
+    )
+    organization.to_organizationatlasdata.filter(
+        source=source,
+        country_code=country,
+        data_type__data_type__in=fields,
+    ).delete()
+
+
 def _align_current_with_history(current, row, country):
     value = _history_row_value(row, current.data_type, country)
     start = _as_date(row.get("valid_from"), field="valid_from")
@@ -377,6 +432,7 @@ def apply_provider_history(organization, rows, *, source, provider_priorities):
 
     OrganizationAtlasOrganization.objects.select_for_update().get(pk=organization.pk)
     skipped = set()
+    _replace_stale_establishment_history(organization, source, rows)
     for row in rows:
         _apply_history_row(organization, source, row, provider_priorities, skipped)
     apply_organization_history(

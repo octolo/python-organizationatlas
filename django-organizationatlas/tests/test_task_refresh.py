@@ -230,6 +230,54 @@ def test_refresh_keeps_existing_duplicates_without_adding_another():
 
 
 @pytest.mark.django_db
+def test_refresh_merges_when_history_already_stored_the_winner_source():
+    organization = OrganizationAtlasOrganization.objects.create(
+        denomination="Old",
+        code="123",
+        source="manual",
+        country_code="FR",
+    )
+    datatype = OrganizationAtlasDataType.for_key("denomination")
+    observed = OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=datatype,
+        source="SECOND",
+        country_code="FR",
+        value="Same",
+        valid_from=date.today(),
+        metadata={"provider_observations": {"SECOND": {"value": "Same", "valid_from": None}}},
+    )
+    historized = OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=datatype,
+        source="FIRST",
+        country_code="FR",
+        value="Same",
+        valid_from=date(2019, 1, 11),
+        metadata={"provider_valid_from": "2019-01-11", "provider_valid_value": "Same"},
+    )
+    providers = [_provider("first", 5), _provider("second", 3)]
+    with (
+        patch(
+            "django_organizationatlas.services.refresh.available_providers",
+            return_value=providers,
+        ),
+        patch(
+            "django_organizationatlas.services.refresh.fetch_organization_for_refresh",
+            side_effect=lambda _code, name: _virtual(name, "Same", "11"),
+        ),
+    ):
+        assert refresh_from_providers(organization)["errors"] == []
+    historized.refresh_from_db()
+    observed.refresh_from_db()
+    assert historized.value == "Same"
+    assert historized.source == "FIRST"
+    assert historized.valid_to is None
+    assert set(historized.metadata["provider_observations"]) == {"FIRST", "SECOND"}
+    assert observed.valid_to is None
+
+
+@pytest.mark.django_db
 def test_refresh_uses_known_date_then_keeps_other_provider_as_fallback():
     organization = OrganizationAtlasOrganization.objects.create(
         denomination="Old",

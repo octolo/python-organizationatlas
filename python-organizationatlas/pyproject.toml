@@ -15,15 +15,29 @@ authors = [
 ]
 dependencies = [
   "clicommands>=0.1.0",
-  "providerkit>=1.1.4",
+  "providerkit>=1.1.5",
   "requests>=2.33.0",  # imported at module level by the France providers
 ]
 
 [project.optional-dependencies]
+extraction = [
+  "pypdf>=5",
+]
+ocr = [
+  "ocrmypdf>=16",
+]
+nlp = [
+  "dateparser>=1.2",
+  "spacy>=3.7",
+]
+ai = [
+  "aiproviders>=0.1.0",
+]
 test = [
   "mypy>=1.10",
   "pytest>=8",
   "pytest-cov>=5",
+  "pypdf>=5",
 ]
 
 [project.scripts]

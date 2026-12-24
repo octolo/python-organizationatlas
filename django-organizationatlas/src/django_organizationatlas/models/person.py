@@ -91,6 +91,10 @@ class OrganizationAtlasPerson(TemporalValidityMixin, OrganizationAtlasSourceBase
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
         related_query_name="person",
     )
+    addresses = GenericRelation(
+        "django_organizationatlas.OrganizationAtlasAddress",
+        related_query_name="person_owner",
+    )
 
     class Meta:
         verbose_name = _("Person")

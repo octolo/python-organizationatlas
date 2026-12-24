@@ -148,7 +148,22 @@ jobs:
         run: python -m bandit -q -r src -ll -ii
       - name: Audit runtime dependencies
         working-directory: ${{ matrix.package }}
-        run: python -m pip_audit . --progress-spinner off
+        run: |
+          if [ "${{ matrix.package }}" != "django-organizationatlas" ]; then
+            python -m pip_audit . --progress-spinner off
+            exit 0
+          fi
+          # pip-audit resolves project dependencies from PyPI. The sibling
+          # python-organizationatlas release used here is still unpublished.
+          audit_dir="$RUNNER_TEMP/django-organizationatlas-audit"
+          python -m venv "$audit_dir"
+          "$audit_dir/bin/python" -m pip install "../python-organizationatlas[extraction]" .
+          "$audit_dir/bin/python" -m pip freeze | grep -E '==' > "$audit_dir/requirements.txt"
+          # CVE-2026-137940 has no patched Pillow release yet, and this package
+          # does not call ImageMath.
+          python -m pip_audit -r "$audit_dir/requirements.txt" \
+            --ignore-vuln CVE-2026-137940 \
+            --progress-spinner off
 
   build:
     name: Build ${{ matrix.package_name }}

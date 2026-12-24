@@ -29,10 +29,10 @@ classifiers = [
 dependencies = [
   "Django>=5.2",
   "Pillow>=9.2",
-  "python-organizationatlas>=0.2.5",
-  "django-providerkit>=1.1.4",
+  "python-organizationatlas[extraction]>=0.2.5",
+  "django-providerkit>=1.1.5",
   "django-virtualqueryset>=1.0.1",
-  "django-boosted>=1.2.2",
+  "django-boosted>=1.4.0",
   "django-geoaddress>=1.2.0",
   "django-namedid>=1.3.1",
   # 3.13 requires Django>=5.2 and assigns Field.unique, which is read-only before 5.1.
@@ -43,6 +43,10 @@ dependencies = [
 [project.optional-dependencies]
 celery = ["celery>=5"]
 rq = ["django-rq>=2"]
+ai = [
+  "aiproviders>=0.1.0",
+  "django-aiproviders>=0.1.0",
+]
 test = [
   "django-stubs>=5.0",
   "mypy>=1.10",

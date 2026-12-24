@@ -16,8 +16,11 @@ from django_organizationatlas.models import (
     OrganizationAtlasAddress,
     OrganizationAtlasData,
     OrganizationAtlasDataType,
+    OrganizationAtlasDocument,
+    OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
     OrganizationAtlasOrganizationRelation,
+    OrganizationAtlasPerson,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
 )
@@ -330,7 +333,10 @@ def test_list_data_opens_data_admin_for_the_organization():
     client, _user = _client()
 
     change = client.get(_url("change", organization))
-    assert f'{_url("list_data", organization)}">Data</a>' in change.content.decode()
+    change_html = change.content.decode()
+    assert "Associated data" in change_html
+    assert "Actions" in change_html
+    assert f'{_url("list_data", organization)}">Data</a>' in change_html
 
     response = client.get(_url("list_data", organization))
     assert response.status_code == 302
@@ -362,6 +368,7 @@ def test_data_inline_hides_traces_and_links_to_filtered_lists():
     assert "visible-name" in change_html
     assert "secret-api-trace" not in change_html
     assert "secret-history-trace" not in change_html
+    assert "Associated data" in change_html
     assert f'{_url("list_data", organization)}">Data</a>' in change_html
     assert "API trace" not in change_html
     assert "API history" not in change_html
@@ -481,6 +488,100 @@ def test_list_address_and_relations_filter_by_organization():
     relations_html = relations.content.decode()
     assert "Target Co" in relations_html
     assert "Hidden Co" not in relations_html
+
+
+@pytest.mark.django_db
+def test_organization_list_buttons_filter_related_admin_lists():
+    organization = _organization()
+    other = OrganizationAtlasOrganization.objects.create(
+        denomination="Other",
+        code="111111111",
+        source="INSEE",
+        country_code="FR",
+    )
+    OrganizationAtlasEvent.objects.create(
+        organization=organization,
+        event_type="notice",
+        title="Kept event",
+        source="insee",
+        country_code="FR",
+    )
+    OrganizationAtlasEvent.objects.create(
+        organization=other,
+        event_type="notice",
+        title="Hidden event",
+        source="insee",
+        country_code="FR",
+    )
+    OrganizationAtlasDocument.objects.create(
+        organization=organization,
+        document_type="balo",
+        title="Kept document",
+        source="insee",
+        country_code="FR",
+    )
+    OrganizationAtlasDocument.objects.create(
+        organization=other,
+        document_type="balo",
+        title="Hidden document",
+        source="insee",
+        country_code="FR",
+    )
+    kept_person = OrganizationAtlasPerson.objects.create(
+        organization=organization,
+        officer_or_owner="officer",
+        first_name="Alice",
+        last_name="Keptperson",
+        source="insee",
+        country_code="FR",
+    )
+    hidden_person = OrganizationAtlasPerson.objects.create(
+        organization=other,
+        officer_or_owner="officer",
+        first_name="Hidden",
+        last_name="Zzzhidden",
+        source="insee",
+        country_code="FR",
+    )
+    kept_address = OrganizationAtlasAddress(
+        organization=organization,
+        address={"address_line1": "2 rue Kept", "city": "Paris"},
+        source="insee",
+        country_code="FR",
+    )
+    kept_address.owner = kept_person
+    kept_address.save()
+    hidden_address = OrganizationAtlasAddress(
+        organization=other,
+        address={"address_line1": "8 rue Hidden", "city": "Lyon"},
+        source="insee",
+        country_code="FR",
+    )
+    hidden_address.owner = hidden_person
+    hidden_address.save()
+    client, _user = _client()
+    html = client.get(_url("change", organization)).content.decode()
+    assert "Associated data" in html
+    buttons = {
+        "list_events": ("Events", "Kept event", "Hidden event"),
+        "list_documents": ("Documents", "Kept document", "Hidden document"),
+        "list_persons": ("Persons", "Keptperson", "Zzzhidden"),
+        "list_person_addresses": ("Person addresses", "2 rue Kept", "8 rue Hidden"),
+        "list_stakeholders": ("Stakeholders", None, None),
+        "list_feature_managers": ("Feature managers", None, None),
+        "list_integrations": ("Integrations", None, None),
+        "list_integration_values": ("Integration values", None, None),
+        "list_related_objects": ("Related objects", None, None),
+        "list_extraction_proposals": ("Extraction proposals", None, None),
+    }
+    for name, (label, kept, hidden) in buttons.items():
+        assert f'{_url(name, organization)}">{label}</a>' in html
+        page = client.get(_url(name, organization), follow=True)
+        assert page.status_code == 200
+        page_html = page.content.decode()
+        if kept:
+            assert kept in page_html
+            assert hidden not in page_html
 
 
 @pytest.mark.django_db

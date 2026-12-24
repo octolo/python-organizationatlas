@@ -4,6 +4,7 @@ from .address import OrganizationAtlasAddress
 from .data import OrganizationAtlasData, OrganizationAtlasDataType
 from .document import OrganizationAtlasDocument
 from .event import OrganizationAtlasEvent
+from .extraction import OrganizationAtlasExtractionProposal
 from .feature import OrganizationAtlasFeatureManager
 from .grouping import OrganizationAtlasGrouping
 from .integration import (
@@ -34,6 +35,7 @@ __all__ = [
     "OrganizationAtlasDataType",
     "OrganizationAtlasDocument",
     "OrganizationAtlasEvent",
+    "OrganizationAtlasExtractionProposal",
     "OrganizationAtlasFeatureManager",
     "OrganizationAtlasGrouping",
     "OrganizationAtlasOrganization",

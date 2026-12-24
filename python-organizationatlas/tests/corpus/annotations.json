@@ -1,0 +1,323 @@
+{
+  "schema_version": "1.0",
+  "description": "Anonymized excerpts from real French company filings, annotated independently of the extractor.",
+  "cases": [
+    {
+      "id": "bodacc_capital_increase",
+      "family": "bodacc",
+      "source": "BODACC B modification notice",
+      "text_file": "bodacc_capital_increase.txt",
+      "expected": {
+        "names": ["ALTAIR"],
+        "events": ["augmentation de capital"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "augmentation de capital",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bodacc_accounts_filing",
+      "family": "bodacc",
+      "source": "BODACC C accounts filing notice",
+      "text_file": "bodacc_accounts_filing.txt",
+      "expected": {
+        "names": ["ALTAIR"],
+        "events": ["dépôt des comptes"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "dépôt des comptes",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "president_capital_increase",
+      "family": "decision",
+      "source": "President decision recording a completed BSPCE capital increase",
+      "text_file": "president_capital_increase.txt",
+      "expected": {
+        "names": ["ALTAIR", "Marie Martin", "Paul Durand", "Luc Bernard", "Alain Petit"],
+        "events": ["augmentation de capital", "statuts"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "augmentation de capital",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "statuts",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "ag_no_dissolution",
+      "family": "minutes",
+      "source": "AG extract deciding that early dissolution is not required",
+      "text_file": "ag_no_dissolution.txt",
+      "expected": {
+        "names": ["ALTAIR", "Marie Martin"],
+        "events": ["assemblée générale", "procès-verbal", "dissolution"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "procès-verbal",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "dissolution",
+            "modality": "conditional"
+          },
+          {
+            "category": "event",
+            "normalized_value": "dissolution",
+            "modality": "rejected"
+          }
+        ]
+      },
+      "forbidden_actual_events": ["dissolution"]
+    },
+    {
+      "id": "ag_equity_rebuilt",
+      "family": "minutes",
+      "source": "AG extract recording restored equity",
+      "text_file": "ag_equity_rebuilt.txt",
+      "expected": {
+        "names": ["ALTAIR", "Marie Martin"],
+        "events": ["assemblée générale", "procès-verbal"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "procès-verbal",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "age_meeting_held",
+      "family": "ocr",
+      "source": "OCR page of an extraordinary general meeting that was held",
+      "text_file": "age_meeting_held.txt",
+      "expected": {
+        "names": [
+          "ALTAIR",
+          "Marie Martin",
+          "Luc Bernard",
+          "Paul Durand",
+          "ALPHA CONSULTING",
+          "BETA",
+          "GAMMA AIRLINES",
+          "DELTA",
+          "EPSILON AUDIT"
+        ],
+        "events": ["assemblée générale", "procès-verbal"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "procès-verbal",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bodacc_a_partial_contribution",
+      "family": "bodacc",
+      "source": "BODACC A notice of a planned partial asset contribution",
+      "text_file": "bodacc_a_partial_contribution.txt",
+      "expected": {
+        "names": ["ALTAIR", "ZETA TRANSIT"],
+        "events": ["apport partiel d'actifs"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "apport partiel d'actifs",
+            "modality": "proposed"
+          }
+        ]
+      },
+      "forbidden_actual_events": ["cession", "apport partiel d'actifs"]
+    },
+    {
+      "id": "bodacc_administration_nomination",
+      "family": "bodacc",
+      "source": "BODACC B notice replacing a strategic committee member",
+      "text_file": "bodacc_administration_nomination.txt",
+      "expected": {
+        "names": ["ALTAIR", "ALPHA PARTNERS", "BETA INVEST"],
+        "events": ["nomination"],
+        "officers": [
+          {
+            "name": "ALPHA PARTNERS",
+            "role": "membre du comité stratégique"
+          },
+          {
+            "name": "BETA INVEST",
+            "role": "membre du comité stratégique"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "nomination",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bodacc_capital_and_nomination",
+      "family": "bodacc",
+      "source": "BODACC B notice recording a capital increase and appointments",
+      "text_file": "bodacc_capital_and_nomination.txt",
+      "expected": {
+        "names": ["ALTAIR", "Alain Petit", "Luc Bernard", "EPSILON AUDIT"],
+        "events": ["augmentation de capital", "nomination"],
+        "officers": [
+          {
+            "name": "Alain Petit",
+            "role": "membre du comité stratégique"
+          },
+          {
+            "name": "Luc Bernard",
+            "role": "membre du comité stratégique"
+          },
+          {
+            "name": "EPSILON AUDIT",
+            "role": "commissaire aux comptes titulaire"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "augmentation de capital",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "nomination",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "president_mandate_expired",
+      "family": "decision",
+      "source": "President decision recording an expired committee mandate after a held meeting",
+      "text_file": "president_mandate_expired.txt",
+      "expected": {
+        "names": ["ALTAIR", "Marie Martin", "Paul Durand"],
+        "events": ["assemblée générale"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "unanimous_partial_contribution",
+      "family": "minutes",
+      "source": "Unanimous associate decisions preparing a partial asset contribution",
+      "text_file": "unanimous_partial_contribution.txt",
+      "expected": {
+        "names": [
+          "ALTAIR",
+          "Marie Martin",
+          "Paul Durand",
+          "Luc Bernard",
+          "ALPHA CONSULTING",
+          "EPSILON AUDIT"
+        ],
+        "events": ["apport partiel d'actifs"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          },
+          {
+            "name": "EPSILON AUDIT",
+            "role": "commissaire aux apports"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "apport partiel d'actifs",
+            "modality": "proposed"
+          }
+        ]
+      },
+      "forbidden_actual_events": ["apport partiel d'actifs", "scission"]
+    },
+    {
+      "id": "statuts_updated",
+      "family": "statutes",
+      "source": "Updated articles of association",
+      "text_file": "statuts_updated.txt",
+      "expected": {
+        "names": ["ALTAIR", "Marie Martin"],
+        "events": ["statuts"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "statuts",
+            "modality": "actual"
+          }
+        ]
+      }
+    }
+  ]
+}

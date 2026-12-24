@@ -1,0 +1,212 @@
+{
+  "schema_version": "1.0",
+  "description": "Holdout excerpts from other French companies and legal forms, annotated independently of the extractor.",
+  "cases": [
+    {
+      "id": "norval_agm_statutes",
+      "legal_form": "SCIC",
+      "family": "minutes",
+      "source": "Cooperative mixed assembly extract recording a held meeting",
+      "text_file": "norval_agm_statutes.txt",
+      "expected": {
+        "names": ["NORVAL", "Alain Robert", "HABITAT NORD", "Claire Bernard", "Sophie Petit", "Luc Bernard", "EXPERT CONSEIL", "Paul Durand"],
+        "events": ["assemblée générale", "procès-verbal", "statuts"],
+        "officers": [
+          {
+            "name": "Alain Robert",
+            "role": "président du conseil d'administration"
+          },
+          {
+            "name": "Paul Durand",
+            "role": "commissaire aux comptes"
+          },
+          {
+            "name": "Luc Bernard",
+            "role": "directeur général"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "procès-verbal",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "statuts",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "norval_nomination_admin",
+      "legal_form": "SCIC",
+      "family": "minutes",
+      "source": "Cooperative ordinary assembly appointing a director",
+      "text_file": "norval_nomination_admin.txt",
+      "expected": {
+        "names": ["NORVAL", "Claire Martin", "Luc Bernard"],
+        "events": ["assemblée générale", "procès-verbal", "nomination"],
+        "officers": [
+          {
+            "name": "Claire Martin",
+            "role": "administrateur"
+          },
+          {
+            "name": "Luc Bernard",
+            "role": "directeur général"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "assemblée générale",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "procès-verbal",
+            "modality": "actual"
+          },
+          {
+            "category": "event",
+            "normalized_value": "nomination",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "helia_permanent_representative",
+      "legal_form": "SAS",
+      "family": "letter",
+      "source": "SAS letter confirming a permanent representative",
+      "text_file": "helia_permanent_representative.txt",
+      "expected": {
+        "names": ["HELIA", "Paul Durand", "Sophie Petit"],
+        "events": [],
+        "officers": [
+          {
+            "name": "Paul Durand",
+            "role": "représentant permanent"
+          },
+          {
+            "name": "Sophie Petit",
+            "role": "président"
+          }
+        ],
+        "facts": []
+      }
+    },
+    {
+      "id": "helios_statuts",
+      "legal_form": "SAS",
+      "family": "statutes",
+      "source": "SAS articles of association",
+      "text_file": "helios_statuts.txt",
+      "expected": {
+        "names": ["HELIOS", "Marie Martin"],
+        "events": ["statuts"],
+        "officers": [
+          {
+            "name": "Marie Martin",
+            "role": "président"
+          }
+        ],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "statuts",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "meridian_quarterly",
+      "legal_form": "SA",
+      "family": "accounts",
+      "source": "SA quarterly situation published in the BALO",
+      "text_file": "meridian_quarterly.txt",
+      "expected": {
+        "names": ["MERIDIAN"],
+        "events": ["situation trimestrielle"],
+        "facts": [
+          {
+            "category": "event",
+            "normalized_value": "situation trimestrielle",
+            "modality": "actual"
+          }
+        ]
+      }
+    },
+    {
+      "id": "bodacc_sarl_creation",
+      "legal_form": "SARL",
+      "family": "bodacc",
+      "source": "BODACC A creation notice for an SARL with two managers",
+      "text_file": "bodacc_sarl_creation.txt",
+      "expected": {
+        "names": ["ATELIER NORD", "Claire Martin", "Paul Durand"],
+        "events": [],
+        "officers": [
+          {
+            "name": "Claire Martin",
+            "role": "gérant"
+          },
+          {
+            "name": "Paul Durand",
+            "role": "gérant"
+          }
+        ],
+        "facts": []
+      }
+    },
+    {
+      "id": "bodacc_sci_administration",
+      "legal_form": "SCI",
+      "family": "bodacc",
+      "source": "BODACC B administration notice for an SCI",
+      "text_file": "bodacc_sci_administration.txt",
+      "expected": {
+        "names": ["SCI LES TILLEULS", "Claire Martin", "Paul Durand"],
+        "events": [],
+        "officers": [
+          {
+            "name": "Claire Martin",
+            "role": "gérant"
+          },
+          {
+            "name": "Paul Durand",
+            "role": "gérant"
+          }
+        ],
+        "facts": []
+      }
+    },
+    {
+      "id": "bodacc_sa_administrateur",
+      "legal_form": "SA",
+      "family": "bodacc",
+      "source": "BODACC B notice recording a leaving SA director",
+      "text_file": "bodacc_sa_administrateur.txt",
+      "expected": {
+        "names": ["CENDRA", "Alain Petit"],
+        "events": [],
+        "officers": [
+          {
+            "name": "Alain Petit",
+            "role": "administrateur"
+          }
+        ],
+        "facts": []
+      }
+    }
+  ]
+}

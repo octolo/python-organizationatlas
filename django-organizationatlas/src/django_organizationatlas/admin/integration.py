@@ -95,6 +95,11 @@ class OrganizationAtlasOrganizationIntegrationValueAdmin(with_history(AdminBoost
     raw_id_fields = ["organization_integration"]
     readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT]
 
+    def lookup_allowed(self, lookup, value, request=None):
+        if lookup == "organization_integration__organization_id":
+            return True
+        return super().lookup_allowed(lookup, value, request)
+
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
         if db_field.name == "field":
             kwargs["queryset"] = OrganizationAtlasReference.objects.integration_fields()

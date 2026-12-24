@@ -1,3 +1,4 @@
+from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -51,6 +52,10 @@ class OrganizationAtlasDocument(TemporalValidityMixin, OrganizationAtlasSourceBa
         blank=True,
         verbose_name=_("Search data"),
         help_text=_("Names, dates, figures and events kept for search"),
+    )
+    extraction_proposals = GenericRelation(
+        "django_organizationatlas.OrganizationAtlasExtractionProposal",
+        related_query_name="document",
     )
 
     class Meta:

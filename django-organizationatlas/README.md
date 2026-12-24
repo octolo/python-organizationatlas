@@ -8,6 +8,36 @@ Django integration for organizationatlas: models, admin and the search-then-crea
 pip install django-organizationatlas
 ```
 
+Optional AI enrichment of document extraction and summaries:
+
+```bash
+pip install "django-organizationatlas[ai]"
+```
+
+The deterministic extractor remains the default. Enable the optional service only when a provider is configured. Add `django_aiproviders` to `INSTALLED_APPS`, include its URLs, and run its migrations so each extract/summarize call is stored as a Handle with provider, model and tokens. Those traces appear in the Django admin under AI Providers → Handles.
+
+```python
+INSTALLED_APPS = [
+    # ...
+    "django_boosted",
+    "django_aiproviders",
+    "django_organizationatlas",
+]
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("aiproviders/", include("django_aiproviders.urls")),
+]
+
+ORGANIZATIONATLAS_AI_ENABLED = True
+ORGANIZATIONATLAS_AI_PROVIDER = "mistral"  # optional; otherwise the first ready provider is used
+ORGANIZATIONATLAS_EXTRACTION_MODE = "hybrid"  # nlp_only, llm_only or hybrid
+```
+
+Handle context keeps the intent, business context, chunk index and truncation flag. The document text itself is not copied into the trace. Long documents are split into page-sized parts for the optional AI extract and summary.
+
+Reviewers can open the original file at the source page, choose an identity, change a compatible destination, reject a proposal with a reason, and apply a group in dependency order. A person mentioned several times produces one person proposal, then the related mandates. Facts without a business destination stay as unclassified proposals. `extract_documents --limit` and `--offset` backfill documents in batches. Set `ORGANIZATIONATLAS_EXTRACTION_SHADOW = True` to extract without creating proposals. Default reference fixtures load after migrate.
+
 ## Requirements
 
 Python 3.11+ and Django 5.2+ (CI covers Django 5.2).
@@ -59,6 +89,11 @@ test environments.
 The `refresh` and `load_history` commands accept `--organization-id` to select
 one organization when several share a code. Selecting by `--code` reports an
 ambiguity instead of choosing one. Bulk operations include duplicates.
+
+When `DEBUG` is enabled, the organization list shows **Load test organizations**.
+It creates the public SIREN and RNA panel and skips identifiers already stored.
+It does not run refresh, history or zone actions. Select organizations in the
+list and use **Run actions** to queue those operations.
 
 The organization admin shows the count beside the duplicate indicator. It
 counts all organizations with the same exact code, including the current row
@@ -132,7 +167,10 @@ enqueue_refresh_all_organizations(actions=["refresh", "history"])
 The default action is `refresh`. `history` imports available historical
 periods; when both are selected, the history response is reused for refresh.
 An ambiguous conflict with existing current data is reported rather than
-overwriting that data. Person, document and event tasks are not yet supported.
+overwriting that data. The organization admin view **Run actions** lists
+refresh, history, and the zone actions available for that country. Checked
+actions are queued on the configured task backend and saved for that
+organization.
 
 `ORGANIZATIONATLAS_TASK_BACKEND` selects `sync` (default), `thread`, `celery`,
 or `rq`. Install the matching optional Celery or RQ dependency when needed.

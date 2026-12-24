@@ -2,15 +2,19 @@ from datetime import date
 from decimal import Decimal
 
 import pytest
+from django.contrib.auth.models import User
 from django.contrib.contenttypes.models import ContentType
 from django import forms
 from django.core.exceptions import ValidationError
+from django.test import Client
+from django.urls import reverse
 
 from django_organizationatlas.forms.person import OrganizationAtlasPersonForm
 from django_organizationatlas.models import (
     OrganizationAtlasGrouping,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
+    OrganizationAtlasAddress,
     OrganizationAtlasPerson,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
@@ -101,6 +105,39 @@ def test_person_form_uses_selects_and_requires_a_legal_denomination():
     legal.denomination = "HOLDING"
     legal.full_clean()
     assert legal.full_name == "HOLDING"
+
+
+@pytest.mark.django_db
+def test_person_admin_shows_the_role_and_source_under_the_main_columns():
+    organization = _organization("Octolo", "917432254")
+    gender = _reference("Gender", "male")
+    gender.description = "Male person"
+    gender.save(update_fields=["description"])
+    OrganizationAtlasPerson.objects.create(
+        organization=organization,
+        officer_or_owner="officer",
+        first_name="Alice",
+        last_name="Martin",
+        role="Président de SAS",
+        source="inpi",
+        country_code="FR",
+    )
+    user = User.objects.create_superuser("ada", "ada@example.com", "password")
+    client = Client()
+    client.force_login(user)
+
+    response = client.get(reverse("admin:django_organizationatlas_organizationatlasperson_changelist"))
+    html = response.content.decode()
+
+    assert response.status_code == 200
+    assert "Alice Martin" in html
+    assert "Président de SAS" in html
+    assert "Octolo" in html
+    assert "FR/inpi" in html
+    assert html.index("Alice Martin") < html.index("Président de SAS")
+    assert html.index("Octolo") < html.index("FR/inpi")
+    assert "Male person" in html
+    assert "male - Male person" not in html
 
 
 @pytest.mark.django_db
@@ -200,3 +237,42 @@ def test_a_legal_entity_can_be_a_member_of_an_indivision():
     shares = {share.person.first_name: share.percentage for share in ownership_interests(organization)}
 
     assert shares == {"Alice": Decimal("40.0000")}
+
+
+@pytest.mark.django_db
+def test_person_address_keeps_the_previous_address_when_it_changes():
+    organization = _organization("Octolo", "917432254")
+    person = _person(organization, "Alice")
+    first = OrganizationAtlasAddress(
+        organization=organization,
+        source="inpi",
+        country_code="FR",
+        address={"postal_code": "92400", "city": "Courbevoie", "country_code": "FR"},
+        valid_from=date(2020, 1, 1),
+    )
+    first.owner = person
+    first.save()
+    first.valid_to = date(2024, 3, 1)
+    first.save(update_fields=["valid_to"])
+    current = OrganizationAtlasAddress(
+        organization=organization,
+        source="inpi",
+        country_code="FR",
+        address={"address_line1": "2 rue B", "postal_code": "75001", "city": "Paris"},
+        valid_from=date(2024, 3, 2),
+    )
+    current.owner = person
+    current.save()
+
+    first.full_clean()
+    current.full_clean()
+    assert person.addresses.count() == 2
+    assert person.addresses.get(valid_to__isnull=True) == current
+
+    duplicate = OrganizationAtlasAddress(
+        organization=organization,
+        address={"city": "Lyon"},
+    )
+    duplicate.owner = person
+    with pytest.raises(ValidationError):
+        duplicate.full_clean()

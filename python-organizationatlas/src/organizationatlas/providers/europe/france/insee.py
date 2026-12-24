@@ -4,13 +4,24 @@ from typing import Any, cast
 from urllib.parse import quote, urlencode
 
 import requests
+from providerkit.kit.retry import call_with_rate_limit
 
-from organizationatlas.providers import remember_reference_lookup
+from organizationatlas.providers import remember_history_lookup, remember_reference_lookup
 
 from . import OrganizationAtlasFranceProvider
 
 
 _SIRENE_API = "https://api.insee.fr/api-sirene/3.11"
+_RATE_LIMIT_WAIT = 60
+
+
+def _sirene_get(url: str, headers: dict[str, str]):
+    return call_with_rate_limit(
+        lambda: requests.get(url, headers=headers, timeout=10),
+        max_wait=_RATE_LIMIT_WAIT,
+        attempts=3,
+        default_wait=_RATE_LIMIT_WAIT,
+    )
 
 # Sirene period variables that carry a successive value. Change flags are omitted.
 _LEGAL_UNIT_HISTORY_FIELDS = {
@@ -264,7 +275,9 @@ class InseeProvider(OrganizationAtlasFranceProvider):
         )
         url = f"{_SIRENE_API}/{endpoint}?{query_string}"
         headers = {"Accept": "application/json", "X-INSEE-Api-Key-Integration": api_key}
-        response = requests.get(url, headers=headers, timeout=10)
+        response = _sirene_get(url, headers)
+        if response.status_code == HTTPStatus.NOT_FOUND:
+            return []
         response.raise_for_status()
         data = response.json()
         if "etablissements" in data:
@@ -307,10 +320,9 @@ class InseeProvider(OrganizationAtlasFranceProvider):
         api_key = self._get_config_or_env("API_KEY")
         if not api_key:
             raise ValueError("INSEE API_KEY is required but not configured")
-        response = requests.get(
+        response = _sirene_get(
             f"{_SIRENE_API}/{path}",
-            headers={"Accept": "application/json", "X-INSEE-Api-Key-Integration": api_key},
-            timeout=10,
+            {"Accept": "application/json", "X-INSEE-Api-Key-Integration": api_key},
         )
         if response.status_code == HTTPStatus.NOT_FOUND:
             return None
@@ -342,6 +354,7 @@ class InseeProvider(OrganizationAtlasFranceProvider):
             return str(siren), str(result_siret) if result_siret else None
         return None, None
 
+    @remember_history_lookup
     def get_organization_history(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
         if not code:
             return []

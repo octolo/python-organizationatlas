@@ -2,6 +2,7 @@
 
 from django.apps import AppConfig
 from django.core.exceptions import ImproperlyConfigured
+from django.db.models.signals import post_migrate
 
 
 class DjangoOrganizationatlasConfig(AppConfig):
@@ -13,6 +14,7 @@ class DjangoOrganizationatlasConfig(AppConfig):
 
     def ready(self):
         self.register_simple_history()
+        post_migrate.connect(_load_default_references, sender=self)
 
     def register_simple_history(self):
         """Track every concrete model."""
@@ -32,3 +34,14 @@ class DjangoOrganizationatlasConfig(AppConfig):
                 app=self.name,
                 table_name=f"oa_hist_{model._meta.model_name}",
             )
+
+
+def _load_default_references(sender, **kwargs):
+    from django.db.utils import OperationalError, ProgrammingError
+
+    from .services.reference import load_default_references
+
+    try:
+        load_default_references()
+    except (OperationalError, ProgrammingError):
+        return

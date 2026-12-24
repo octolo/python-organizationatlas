@@ -7,6 +7,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from providerkit.helpers import get_providerkit
+from providerkit.kit.retry import RateLimitError
 
 from ..helpers import (
     _address_items,
@@ -25,6 +26,12 @@ from .refresh_merge import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _provider_failure(provider_name, action, exc):
+    if isinstance(exc, RateLimitError) or "rate limit" in str(exc).lower():
+        return f"{provider_name}: {exc}"
+    return f"{provider_name}: {action}"
 
 
 def _priorities():
@@ -85,7 +92,10 @@ def _provider_source(organization, provider):
         organization.to_organizationatlasdata.filter(source__in=names).values_list("source", flat=True).distinct()
     )
     sources.update(
-        organization.to_organizationatlasaddress.filter(source__in=names).values_list("source", flat=True).distinct()
+        organization.to_organizationatlasaddress.organization_owned()
+        .filter(source__in=names)
+        .values_list("source", flat=True)
+        .distinct()
     )
     for metadata in organization.to_organizationatlasdata.values_list("metadata", flat=True):
         sources.update(names.intersection((metadata or {}).get(OBSERVATIONS_KEY, {})))
@@ -136,7 +146,7 @@ def _preferred_denomination(organization, priorities):
 
 def _open_headquarters_addresses(organization):
     return list(
-        organization.to_organizationatlasaddress.filter(
+        organization.to_organizationatlasaddress.organization_owned().filter(
             valid_to__isnull=True,
         ).filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
     )
@@ -193,6 +203,14 @@ def _refresh_providers(organization, provider_names):
     return providers, errors
 
 
+def _legal_unit_code(code):
+    """French lookups use the SIREN when the stored code is a SIRET."""
+    value = str(code or "").strip()
+    if value.isdigit() and len(value) == 14:
+        return value[:9]
+    return value
+
+
 def _organization_identifiers(obj):
     return {str(getattr(obj, name, "") or "").strip().upper() for name in ("reference", "siren", "siret", "rna")}
 
@@ -211,13 +229,13 @@ def _fetch_provider_history(organization, provider, code, history_cache, errors)
         return []
     try:
         return _cached_history(provider, code, history_cache)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "History fetch failed for organization %s and provider %s",
             organization.pk,
             provider.name,
         )
-        errors.append(f"{provider.name}: history failed")
+        errors.append(_provider_failure(provider.name, "history failed", exc))
         if history_cache is not None:
             history_cache[provider.name] = []
         return []
@@ -240,13 +258,13 @@ def _fetch_provider_refresh(organization, provider, code, history_cache, errors)
             return None
         history = _fetch_provider_history(organization, provider, code, history_cache, errors)
         return (provider, obj, history)
-    except Exception:
+    except Exception as exc:
         logger.exception(
             "Organization refresh failed for organization %s and provider %s",
             organization.pk,
             provider.name,
         )
-        errors.append(f"{provider.name}: refresh failed")
+        errors.append(_provider_failure(provider.name, "refresh failed", exc))
         return None
 
 
@@ -260,13 +278,13 @@ def _apply_refresh_results(organization, fetched, priorities, errors):
         for provider, obj, history in fetched:
             try:
                 _apply_provider(organization, provider, obj, history)
-            except Exception:
+            except Exception as exc:
                 logger.exception(
                     "Organization refresh failed for organization %s and provider %s",
                     organization.pk,
                     provider.name,
                 )
-                errors.append(f"{provider.name}: refresh failed")
+                errors.append(_provider_failure(provider.name, "refresh failed", exc))
                 continue
             refreshed.append(provider.name)
             results.append((obj, history))
@@ -303,7 +321,7 @@ def refresh_from_providers(organization, provider_names=None, *, history_cache=N
         result = _fetch_provider_refresh(
             organization,
             provider,
-            organization.code,
+            _legal_unit_code(organization.code),
             history_cache,
             errors,
         )
@@ -324,7 +342,7 @@ def _history_capable_providers(organization, provider_names):
 def _load_provider_history_rows(organization, provider, history_cache):
     if history_cache is not None and provider.name in history_cache:
         return history_cache[provider.name]
-    rows = fetch_organization_history(organization.code, provider.name)
+    rows = fetch_organization_history(_legal_unit_code(organization.code), provider.name)
     if history_cache is not None:
         history_cache[provider.name] = rows
     return rows
@@ -355,11 +373,11 @@ def load_history_from_providers(organization, provider_names=None, *, history_ca
             if rows:
                 _apply_provider_history(organization, provider, rows)
             processed.append(provider.name)
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "History import failed for organization %s and provider %s",
                 organization.pk,
                 provider.name,
             )
-            errors.append(f"{provider.name}: history import failed")
+            errors.append(_provider_failure(provider.name, "history import failed", exc))
     return {"processed": processed, "errors": errors}

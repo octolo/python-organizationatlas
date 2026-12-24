@@ -43,6 +43,9 @@ def test_french_organization_actions_include_balo():
     organization = _organization()
     html = _client().get(_url("change", organization)).content.decode()
 
+    assert "Associated data" in html
+    assert "Actions" in html
+    assert "Reading" not in html
     assert "Regulated financial publications" in html
     assert "Legal publications" in html
     assert "Legal documents" in html
@@ -109,6 +112,8 @@ def test_balo_action_lists_provider_notices():
         first=True,
     )
     assert "Convocation" in html
+    assert "Regulated financial publications" in html
+    assert "Zone action" not in html
     assert "2026-11-11" in html
     assert "Assemblee generale" in html
     assert "dila" in html
@@ -650,6 +655,7 @@ def test_officers_action_saves_people_and_updates_them():
             "backend": "inpi",
             "reference": "president-1",
             "active": True,
+            "address_json": {"postal_code": "92400", "city": "Courbevoie", "country_code": "FR"},
         },
         {
             "role": "Gérant",
@@ -669,6 +675,7 @@ def test_officers_action_saves_people_and_updates_them():
     ):
         first = client.post(url, {"action": "save_all_zone_action_results"})
         rows[0]["first_name"] = "Alice Marie"
+        rows[0]["address_json"] = {"address_line1": "2 rue B", "postal_code": "75001", "city": "Paris"}
         second = client.post(url, {"action": "save_all_zone_action_results"})
 
     people = OrganizationAtlasPerson.objects.order_by("last_name")
@@ -695,6 +702,13 @@ def test_officers_action_saves_people_and_updates_them():
     assert holding.last_name == ""
     assert holding.metadata["represented_siren"] == "123456789"
     assert holding.metadata["active"] is False
+    addresses = list(president.addresses.order_by("created_at"))
+    assert len(addresses) == 2
+    assert addresses[0].address["city"] == "Courbevoie"
+    assert addresses[0].valid_to is not None
+    assert addresses[1].address["city"] == "Paris"
+    assert addresses[1].valid_to is None
+    assert holding.addresses.count() == 0
 
 
 @pytest.mark.django_db

@@ -7,6 +7,7 @@ import pytest
 from requests import HTTPError
 
 from providerkit.kit.auth import clear_auth_cache, store_auth
+from providerkit.kit.retry import RateLimitError
 
 from organizationatlas.providers.europe.france.inpi import InpiProvider
 
@@ -108,6 +109,11 @@ class TestInpiProviderApiPaths:
 
         assert result == {"siren": "917432254"}
         assert mock_get.call_args_list[1][0][0].endswith("/api/companies/917432254")
+
+    def test_normalize_ignores_a_missing_organization(self):
+        provider = InpiProvider()
+
+        assert provider.normalize(None, config=provider.services_fields["search_organization"]) == {}
 
     def test_normalize_denomination_from_content(self):
         provider = InpiProvider()
@@ -318,7 +324,7 @@ class TestInpiProviderApiPaths:
 
         provider = InpiProvider()
         with caplog.at_level(logging.WARNING):
-            with pytest.raises(RuntimeError, match="INPI rate limit reached"):
+            with pytest.raises(RateLimitError, match="INPI rate limit reached"):
                 provider._call_api("https://example.test/api/companies")
 
         assert "INPI rate limit reached (HTTP 429)" in caplog.text
@@ -333,7 +339,7 @@ class TestInpiProviderApiPaths:
         mock_get.return_value = limited
 
         provider = InpiProvider()
-        with pytest.raises(RuntimeError, match="Retry in 1 minute 30 seconds"):
+        with pytest.raises(RateLimitError, match="Retry in 1 minute 30 seconds"):
             provider._call_api("https://example.test/api/companies")
 
     @patch("organizationatlas.providers.europe.france.inpi.requests.post")

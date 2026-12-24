@@ -1,3 +1,4 @@
+from django.contrib.contenttypes.fields import GenericRelation
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -51,6 +52,16 @@ class OrganizationAtlasEvent(TemporalValidityMixin, OrganizationAtlasSourceBase)
         related_name="events",
         verbose_name=_("Document"),
         help_text=_("Document published with the event"),
+    )
+    search_data = models.JSONField(
+        default=dict,
+        blank=True,
+        verbose_name=_("Search data"),
+        help_text=_("Names, dates, figures and officer mandates kept for search"),
+    )
+    extraction_proposals = GenericRelation(
+        "django_organizationatlas.OrganizationAtlasExtractionProposal",
+        related_query_name="event",
     )
 
     class Meta:

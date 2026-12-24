@@ -153,6 +153,35 @@ def add_organization_data_form(reference):
     return ReferenceDataForm()
 
 
+def organization_actions_form(country_code=None, *, country_codes=None):
+    """One checkbox per action. Fields stay on the class so a POST rebind keeps them."""
+    from ..services.actions import organization_action_choices, shared_organization_action_choices
+
+    if country_codes is None:
+        choices = organization_action_choices(country_code)
+    else:
+        choices = shared_organization_action_choices(country_codes)
+
+    class OrganizationActionsForm(forms.Form):
+        action_names = tuple(name for name, _label in choices)
+
+        def clean(self):
+            cleaned = super().clean()
+            if not self.selected_actions():
+                raise forms.ValidationError(_("Select at least one action."))
+            return cleaned
+
+        def selected_actions(self):
+            return [name for name in self.action_names if self.cleaned_data.get(name)]
+
+    for name, label in choices:
+        OrganizationActionsForm.base_fields[name] = forms.BooleanField(
+            label=label,
+            required=False,
+        )
+    return OrganizationActionsForm()
+
+
 class OrganizationHistoryForm(forms.Form):
     providers = forms.MultipleChoiceField(
         label=_("Providers"),

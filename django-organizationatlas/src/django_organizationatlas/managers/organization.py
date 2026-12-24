@@ -23,7 +23,7 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         return self.prefetch_related(
             Prefetch(
                 "to_organizationatlasaddress",
-                queryset=OrganizationAtlasAddress.objects.filter(
+                queryset=OrganizationAtlasAddress.objects.organization_owned().filter(
                     is_headquarters=True,
                     valid_to__isnull=True,
                 ),

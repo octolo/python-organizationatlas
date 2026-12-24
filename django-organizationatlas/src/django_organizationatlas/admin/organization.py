@@ -1,5 +1,6 @@
 from copy import copy
 
+from django.conf import settings
 from django.contrib import admin, messages
 from django.contrib.admin.views.main import IncorrectLookupParameters
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -26,14 +27,18 @@ from ..forms.organization import (
     OrganizationHistoryForm,
     OrganizationRefreshForm,
     add_organization_data_form,
+    organization_actions_form,
     reference_data_type,
 )
 from ..reference_codes import normalize_reference_code
+from ..services.actions import organization_action_choices, zone_action_saver
+from ..services.test_organizations import TEST_ORGANIZATIONS, create_test_organizations
 from ..services.documents import save_zone_action_documents
 from ..services.events import save_zone_action_events
 from ..services.persons import save_zone_action_persons
 from ..services.history import load_history_from_providers
 from ..services.refresh import preferred_data, refresh_from_providers
+from ..task.actions import enqueue_run_organization_actions
 from ..task.history import enqueue_load_one_organization_history
 from ..task.refresh import enqueue_refresh_one_organization
 from ..models.data import OrganizationAtlasData, OrganizationAtlasDataType
@@ -62,6 +67,16 @@ from .related_object import OrganizationAtlasRelatedObjectInline
 from .relation import OrganizationAtlasOrganizationRelationInline
 from .party import OrganizationAtlasPartyRoleInline
 from .stakeholder import OrganizationAtlasStakeholderRelationInline
+
+_ASSOCIATED_DATA = _("Associated data")
+_ACTIONS = _("Actions")
+_RUN_SELECTED_IDS = "ids"
+
+
+def _can_load_test_organizations(request):
+    return bool(settings.DEBUG) and request.user.has_perm(
+        "django_organizationatlas.add_organizationatlasorganization"
+    )
 
 
 class _AddDataReferenceListAdmin:
@@ -132,6 +147,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     list_filter = [SameCodeFilter, "created_at"]
     search_fields = ["denomination", "abbreviation", "code", "to_organizationatlasdata__value"]
     filter_horizontal = ["involved_access", "manager_access"]
+    actions = ["run_selected_organization_actions"]
     readonly_fields = [
         "named_id",
         "is_duplicate",
@@ -297,7 +313,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                         obj.pk,
                         query=urlencode({"service": action["name"]}),
                     ),
-                    "dropdown": True,
+                    "dropdown": _ACTIONS,
                 }
             )
         return items
@@ -350,7 +366,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     def save_all_zone_action_results(self, request, queryset):
         return None
 
-    @admin_boost_view("adminform", _("Refresh"), permission="change", dropdown=True)
+    @admin_boost_view("adminform", _("Refresh"), permission="change", dropdown=_ACTIONS)
     def refresh(self, request, obj, form=None):
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
@@ -378,7 +394,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             return {"redirect_url": url}
         return {"form": OrganizationRefreshForm()}
 
-    @admin_boost_view("adminform", _("Load history"), permission="change", dropdown=True)
+    @admin_boost_view("adminform", _("Load history"), permission="change", dropdown=_ACTIONS)
     def load_history(self, request, obj, form=None):
         if not self.has_change_permission(request, obj):
             raise PermissionDenied
@@ -405,6 +421,129 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             )
             return {"redirect_url": url}
         return {"form": OrganizationHistoryForm()}
+
+    @admin_boost_view("adminform", _("Run actions"), permission="change", dropdown=_ACTIONS)
+    def run_actions(self, request, obj, form=None):
+        if not self.has_change_permission(request, obj):
+            raise PermissionDenied
+        if request.method == "POST" and form is not None and form.is_valid():
+            try:
+                enqueue_run_organization_actions(obj.pk, form.selected_actions())
+            except (RuntimeError, ValueError) as exc:
+                messages.error(request, str(exc))
+                return {"form": form, "save_label": _("Run")}
+            messages.success(request, _("Selected actions queued."))
+            url = reverse(
+                "admin:django_organizationatlas_organizationatlasorganization_change",
+                args=[obj.pk],
+            )
+            return {"redirect_url": url}
+        return {
+            "form": organization_actions_form(obj.country_code),
+            "save_label": _("Run"),
+        }
+
+    @admin.action(description=_("Run actions"), permissions=["change"])
+    def run_selected_organization_actions(self, request, queryset):
+        ids = ",".join(str(pk) for pk in queryset.values_list("pk", flat=True))
+        return redirect(
+            self._organization_admin_url(
+                "run_selected_actions",
+                query=urlencode({_RUN_SELECTED_IDS: ids}),
+            )
+        )
+
+    @admin_boost_view(
+        "adminform",
+        _("Run actions"),
+        permission="change",
+        hidden=True,
+        requires_object=False,
+    )
+    def run_selected_actions(self, request, form=None):
+        if not self.has_change_permission(request):
+            raise PermissionDenied
+        organizations = self._selected_organizations(request)
+        list_url = reverse("admin:django_organizationatlas_organizationatlasorganization_changelist")
+        if not organizations:
+            messages.error(request, _("Select at least one organization."))
+            return redirect(list_url)
+        country_codes = [organization.country_code for organization in organizations]
+        if request.method == "POST" and form is not None and form.is_valid():
+            selected = form.selected_actions()
+            queued = 0
+            for organization in organizations:
+                allowed = {name for name, _label in organization_action_choices(organization.country_code)}
+                actions = [name for name in selected if name in allowed]
+                if not actions:
+                    continue
+                try:
+                    enqueue_run_organization_actions(organization.pk, actions)
+                except (RuntimeError, ValueError) as exc:
+                    messages.error(request, f"{organization}: {exc}")
+                    continue
+                queued += 1
+            if queued:
+                messages.success(
+                    request,
+                    _("Selected actions queued for %(count)s organization(s).") % {"count": queued},
+                )
+            return {"redirect_url": list_url}
+        return {
+            "form": organization_actions_form(country_codes=country_codes),
+            "save_label": _("Run"),
+        }
+
+    def _selected_organizations(self, request):
+        raw_ids = request.GET.get(_RUN_SELECTED_IDS) or request.POST.get(_RUN_SELECTED_IDS) or ""
+        ids = []
+        for value in raw_ids.split(","):
+            try:
+                ids.append(int(value))
+            except (TypeError, ValueError):
+                continue
+        if not ids:
+            return []
+        return list(self.get_queryset(request).filter(pk__in=ids))
+
+    @admin_boost_view(
+        "confirm",
+        _("Load test organizations"),
+        permission=_can_load_test_organizations,
+        requires_object=False,
+    )
+    def load_test_organizations(self, request, confirmed=False):
+        if not _can_load_test_organizations(request):
+            raise PermissionDenied
+        list_url = reverse("admin:django_organizationatlas_organizationatlasorganization_changelist")
+        if not confirmed:
+            return {
+                "confirm": _(
+                    "Create the %(count)s test organizations from public identifiers? "
+                    "Existing organizations are skipped. Actions are not run."
+                )
+                % {"count": len(TEST_ORGANIZATIONS)},
+                "confirm_class": "primary",
+            }
+        result = create_test_organizations()
+        if result["created"]:
+            messages.success(
+                request,
+                _("Created %(count)s test organization(s).") % {"count": len(result["created"])},
+            )
+        if result["skipped"]:
+            messages.info(
+                request,
+                _("Skipped %(count)s organization(s) already stored.") % {"count": len(result["skipped"])},
+            )
+        if result["missing"]:
+            messages.warning(
+                request,
+                _("No provider result for: %(codes)s") % {"codes": ", ".join(result["missing"])},
+            )
+        for error in result["errors"]:
+            messages.warning(request, error)
+        return redirect(list_url)
 
     @admin_boost_view(
         "message",
@@ -466,20 +605,80 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             search_fields=model_admin.search_fields,
         )
 
-    @admin_boost_view("redirect", _("Data"))
+    @admin_boost_view("redirect", _("Data"), dropdown=_ASSOCIATED_DATA)
     def list_data(self, request, obj):
         url = reverse("admin:django_organizationatlas_organizationatlasdata_changelist")
         return f"{url}?organization_id={obj.pk}"
 
-    @admin_boost_view("redirect", _("Address"))
+    @admin_boost_view("redirect", _("Address"), dropdown=_ASSOCIATED_DATA)
     def list_address(self, request, obj):
         url = reverse("admin:django_organizationatlas_organizationatlasaddress_changelist")
-        return f"{url}?organization_id={obj.pk}"
+        return f"{url}?organization_id={obj.pk}&content_type__model=organizationatlasorganization"
 
-    @admin_boost_view("redirect", _("Relations"))
+    @admin_boost_view("redirect", _("Relations"), dropdown=_ASSOCIATED_DATA)
     def list_relations(self, request, obj):
         url = reverse("admin:django_organizationatlas_organizationatlasorganizationrelation_changelist")
         return f"{url}?from_organization_id={obj.pk}"
+
+    @admin_boost_view("redirect", _("Events"), dropdown=_ASSOCIATED_DATA)
+    def list_events(self, request, obj):
+        return self._organization_list_url("organizationatlasevent", obj, "organization_id")
+
+    @admin_boost_view("redirect", _("Documents"), dropdown=_ASSOCIATED_DATA)
+    def list_documents(self, request, obj):
+        return self._organization_list_url("organizationatlasdocument", obj, "organization_id")
+
+    @admin_boost_view("redirect", _("Persons"), dropdown=_ASSOCIATED_DATA)
+    def list_persons(self, request, obj):
+        return self._organization_list_url("organizationatlasperson", obj, "organization_id")
+
+    @admin_boost_view("redirect", _("Person addresses"), dropdown=_ASSOCIATED_DATA)
+    def list_person_addresses(self, request, obj):
+        url = reverse("admin:django_organizationatlas_organizationatlasaddress_changelist")
+        return (
+            f"{url}?organization_id={obj.pk}"
+            "&content_type__model=organizationatlasperson"
+        )
+
+    @admin_boost_view("redirect", _("Stakeholders"), dropdown=_ASSOCIATED_DATA)
+    def list_stakeholders(self, request, obj):
+        return self._organization_list_url(
+            "organizationatlasstakeholderrelation",
+            obj,
+            "to_organization_id",
+        )
+
+    @admin_boost_view("redirect", _("Feature managers"), dropdown=_ASSOCIATED_DATA)
+    def list_feature_managers(self, request, obj):
+        return self._organization_list_url("organizationatlasfeaturemanager", obj, "organization_id")
+
+    @admin_boost_view("redirect", _("Integrations"), dropdown=_ASSOCIATED_DATA)
+    def list_integrations(self, request, obj):
+        return self._organization_list_url(
+            "organizationatlasorganizationintegration",
+            obj,
+            "organization_id",
+        )
+
+    @admin_boost_view("redirect", _("Integration values"), dropdown=_ASSOCIATED_DATA)
+    def list_integration_values(self, request, obj):
+        return self._organization_list_url(
+            "organizationatlasorganizationintegrationvalue",
+            obj,
+            "organization_integration__organization_id",
+        )
+
+    @admin_boost_view("redirect", _("Related objects"), dropdown=_ASSOCIATED_DATA)
+    def list_related_objects(self, request, obj):
+        return self._organization_list_url("organizationatlasrelatedobject", obj, "organization_id")
+
+    @admin_boost_view("redirect", _("Extraction proposals"), dropdown=_ASSOCIATED_DATA)
+    def list_extraction_proposals(self, request, obj):
+        return self._organization_list_url(
+            "organizationatlasextractionproposal",
+            obj,
+            "organization_id",
+        )
 
     @admin_boost_view("message", _("Search Organization"))
     def search_organization(self, request):
@@ -500,6 +699,10 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             params["partial"] = "1"
         encoded = params.urlencode()
         return f"?{encoded}" if encoded else "?"
+
+    def _organization_list_url(self, model_name, obj, lookup):
+        url = reverse(f"admin:django_organizationatlas_{model_name}_changelist")
+        return f"{url}?{lookup}={obj.pk}"
 
     def _organization_admin_url(self, name, *args, query=None):
         opts = self.model._meta
@@ -589,7 +792,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         _("Add data"),
         requires_object=True,
         permission="change",
-        dropdown=True,
+        dropdown=_ACTIONS,
     )
     def add_data_references(self, request, obj):
         denied = self._deny_data_change(request, obj)
@@ -696,21 +899,22 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
 
 def _zone_action_saver(fields):
-    if "event_type" in fields:
+    saver = zone_action_saver(fields)
+    if saver is save_zone_action_events:
         return (
-            save_zone_action_events,
+            saver,
             _("Saved %(created)s events. %(updated)s updated. %(skipped)s already stored."),
             "organizationatlasevent",
         )
-    if "document_type" in fields:
+    if saver is save_zone_action_documents:
         return (
-            save_zone_action_documents,
+            saver,
             _("Saved %(created)s documents. %(updated)s updated. %(skipped)s already stored."),
             "organizationatlasdocument",
         )
-    if "role" in fields or "percentage" in fields:
+    if saver is save_zone_action_persons:
         return (
-            save_zone_action_persons,
+            saver,
             _("Saved %(created)s persons. %(updated)s updated. %(skipped)s already stored."),
             "organizationatlasperson",
         )
@@ -818,6 +1022,7 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
             action_backend,
         ]
     return {
+        "title": action["label"],
         "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
         "list_display": columns,
         "list_filter": [_zone_action_backend_filter(obj.country_code)],

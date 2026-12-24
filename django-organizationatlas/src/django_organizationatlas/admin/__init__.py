@@ -2,6 +2,7 @@ from .address import OrganizationAtlasAddressAdmin
 from .data import OrganizationAtlasDataAdmin, OrganizationAtlasDataTypeAdmin
 from .document import OrganizationDocumentAdmin
 from .event import OrganizationEventAdmin
+from .extraction import OrganizationAtlasExtractionProposalAdmin
 from .feature import OrganizationAtlasFeatureManagerAdmin
 from .integration import (
     OrganizationAtlasOrganizationIntegrationAdmin,
@@ -39,4 +40,5 @@ __all__ = [
     "OrganizationAtlasVirtualOrganizationAdmin",
     "OrganizationDocumentAdmin",
     "OrganizationEventAdmin",
+    "OrganizationAtlasExtractionProposalAdmin",
 ]

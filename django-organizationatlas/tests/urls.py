@@ -19,6 +19,11 @@ urlpatterns = [
     path("geoaddress/", include("django_geoaddress.urls")),
 ]
 
+if find_spec("django_aiproviders") is not None:
+    urlpatterns += [
+        path("aiproviders/", include("django_aiproviders.urls")),
+    ]
+
 if find_spec("djrichtextfield") is not None:
     urlpatterns += [
         path("djrichtextfield/", include("djrichtextfield.urls")),
