@@ -8,7 +8,8 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from .canonical import representation_markdown
+from .assertions import add_claim, attach_assertions, locate_quote, normalize_modality
+from .canonical import representation_markdown, stamp_representation
 from .engine import attach_metrics, extract_text, normalize_extraction_mode
 from .rules import RULE_VERSION
 
@@ -27,26 +28,14 @@ _ALLOWED_KINDS = {
     "event",
     "role",
 }
-_NON_ACTUAL_MODALITIES = {
-    "authorized",
-    "authorised",
-    "proposed",
-    "planned",
-    "envisaged",
-    "conditional",
-    "rejected",
-    "cancelled",
-    "canceled",
-    "hypothetical",
-    "draft",
-    "projected",
-}
 _EPHEMERAL_ROLES = {
     "secrétaire de séance",
     "secretaire de seance",
     "invité",
     "invite",
     "scrutateur",
+    "représentant permanent",
+    "representant permanent",
 }
 _EXTRACT_INSTRUCTION = (
     "Extract organization facts from context.document. "
@@ -59,9 +48,10 @@ _EXTRACT_INSTRUCTION = (
     "officers (name, role, mandate, source_text, page), "
     "stakeholders (name, percentage, person_kind, source_text, page), "
     "and claims (subject, predicate, object, modality, source_text, page). "
-    "kind is one of person, organization, place, date, amount, percentage, event, role. "
+    "kind is one of person, organization, place, date, amount, percentage, event, role, or another kind stated in the document. "
     "mandate is current, leaving, appointed or modified. "
     "modality is actual, decided, authorized, proposed, planned, conditional, rejected or unknown. "
+    "Keep claims whose predicate is not in the known list; do not drop an unknown relation. "
     "Record only durable mandates such as president, director, manager or board member. "
     "Do not treat a meeting secretary, guest or one-off attendee as an officer. "
     "Do not treat an authorization, proposal, draft or rejected resolution as an accomplished event. "
@@ -110,7 +100,7 @@ def enhance_extraction(
     """
     resolved = normalize_extraction_mode(mode or "hybrid")
     if not ai_is_enabled(enabled) or resolved == "nlp_only":
-        return result
+        return stamp_representation(result)
     started = time.perf_counter()
     usage: dict[str, Any] = {}
 
@@ -126,7 +116,7 @@ def enhance_extraction(
     enhanced["mode"] = resolved
     if enhanced.get("status") != "extracted" or not pages:
         enhanced["ai"] = {"status": "skipped", "reason": "no_text"}
-        return attach_metrics(enhanced, mode=resolved, ai_ms=_elapsed_ms(started), usage=usage)
+        return stamp_representation(attach_metrics(enhanced, mode=resolved, ai_ms=_elapsed_ms(started), usage=usage))
     try:
         payload, provider_name, truncated, chunked = _run_intent(
             "extract",
@@ -154,6 +144,8 @@ def enhance_extraction(
             "AI extract response was not a structured object.",
             provider=provider_name,
         )
+    if "claims" not in enhanced:
+        attach_assertions(enhanced, pages)
     merged = _merge_extracted(enhanced, extracted, pages)
     merged["ai"] = {
         "status": "applied",
@@ -161,7 +153,7 @@ def enhance_extraction(
         "truncated": truncated,
         "chunked": chunked,
     }
-    return attach_metrics(merged, mode=resolved, ai_ms=_elapsed_ms(started), usage=usage)
+    return stamp_representation(attach_metrics(merged, mode=resolved, ai_ms=_elapsed_ms(started), usage=usage))
 
 
 def summarize_pages(
@@ -221,7 +213,7 @@ def _ai_failure(
         fallback["metrics"] = dict(result.get("metrics") or {})
         fallback["metrics"]["fallback"] = "nlp_only"
         failed = fallback
-    return attach_metrics(failed, mode=mode, ai_ms=_elapsed_ms(started), usage=usage)
+    return stamp_representation(attach_metrics(failed, mode=mode, ai_ms=_elapsed_ms(started), usage=usage))
 
 
 def _nlp_fallback(result: dict[str, Any], pages: list[str]) -> dict[str, Any]:
@@ -472,7 +464,7 @@ def _split_page(page: str, index: int) -> list[str]:
     while remaining:
         piece = remaining[:budget]
         if len(remaining) > budget:
-            split_at = max(piece.rfind("\n\n"), piece.rfind("\n"), piece.rfind(". "))
+            split_at = max(piece.rfind("\n\n"), piece.rfind("\n"), piece.rfind(". "), piece.rfind(" "))
             if split_at >= budget // 2:
                 piece = remaining[: split_at + 1]
         if not piece:
@@ -480,7 +472,11 @@ def _split_page(page: str, index: int) -> list[str]:
         text = piece.strip()
         if text:
             parts.append(f"[p.{index}]\n{text}")
-        remaining = remaining[len(piece) :].lstrip()
+        consumed = len(piece)
+        if consumed >= len(remaining):
+            break
+        overlap = min(240, max(consumed // 5, 0))
+        remaining = remaining[max(consumed - overlap, 1) :].lstrip()
     return parts or [labeled[:_MAX_DOCUMENT_CHARS]]
 
 
@@ -655,6 +651,8 @@ def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: l
     facts = list(result.get("facts") or [])
     relations = list(result.get("relations") or [])
     officers = list(result.get("officers") or [])
+    claims = list(result.get("claims") or [])
+    evidence = list(result.get("evidence") or [])
     seen_facts = {(fact.get("category"), _fact_key(fact.get("normalized_value"))) for fact in facts}
     seen_relations = {
         (
@@ -666,13 +664,13 @@ def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: l
     }
 
     for entity in _as_dicts(extracted.get("entities")):
-        _merge_entity(entity, pages, facts, seen_facts)
+        _merge_entity(entity, pages, facts, seen_facts, claims, evidence)
     for claim in _as_dicts(extracted.get("claims")):
-        _merge_claim(claim, pages, facts, relations, seen_facts, seen_relations)
+        _merge_claim(claim, pages, facts, relations, seen_facts, seen_relations, claims, evidence)
     for officer in _as_dicts(extracted.get("officers")):
         _merge_officer(officer, pages, facts, relations, officers, seen_facts, seen_relations)
     for stakeholder in _as_dicts(extracted.get("stakeholders")):
-        _merge_stakeholder(stakeholder, pages, facts, seen_facts)
+        _merge_stakeholder(stakeholder, pages, facts, seen_facts, claims, evidence)
 
     return _refresh_aggregates(
         {
@@ -680,6 +678,8 @@ def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: l
             "facts": facts,
             "relations": relations,
             "officers": officers,
+            "claims": claims,
+            "evidence": evidence,
         }
     )
 
@@ -689,18 +689,64 @@ def _merge_entity(
     pages: list[str],
     facts: list[dict[str, Any]],
     seen_facts: set[tuple[Any, str]],
+    claims: list[dict[str, Any]],
+    evidence: list[dict[str, Any]],
 ) -> None:
     kind = str(entity.get("kind") or entity.get("category") or "").strip().casefold()
-    if kind not in _ALLOWED_KINDS:
-        return
-    if kind == "event" and _is_non_actual(entity.get("modality")):
-        return
     name = str(entity.get("name") or entity.get("value") or "").strip()
     located = _locate(pages, entity.get("source_text") or name, entity.get("page"))
     if not name or located is None:
+        if name and kind and kind not in _ALLOWED_KINDS:
+            add_claim(
+                claims,
+                evidence,
+                pages=pages,
+                subject=name,
+                predicate="mentions",
+                obj="",
+                modality=_stored_modality(entity.get("modality")),
+                origin="llm",
+                page=entity.get("page"),
+                source_text=str(entity.get("source_text") or name),
+                verification="unverified",
+                kind=kind,
+            )
         return
     page, source_text = located
-    _add_fact(facts, seen_facts, kind, name, name, page, source_text)
+    if kind not in _ALLOWED_KINDS:
+        add_claim(
+            claims,
+            evidence,
+            pages=pages,
+            subject=name,
+            predicate="mentions",
+            obj="",
+            modality=_stored_modality(entity.get("modality")),
+            origin="llm",
+            page=page,
+            source_text=source_text,
+            verification="supported_by_source",
+            kind=kind,
+        )
+        return
+    modality = _stored_modality(entity.get("modality")) if kind == "event" else ""
+    verification = "supported_by_source"
+    if kind == "event":
+        verification = _reconcile_event_modality(facts, name, modality)
+        add_claim(
+            claims,
+            evidence,
+            pages=pages,
+            subject=name,
+            predicate="mentioned",
+            obj="",
+            modality=modality,
+            origin="llm",
+            page=page,
+            source_text=source_text,
+            verification=verification,
+        )
+    _add_fact(facts, seen_facts, kind, name, name, page, source_text, modality=modality)
 
 
 def _merge_claim(
@@ -710,25 +756,54 @@ def _merge_claim(
     relations: list[dict[str, Any]],
     seen_facts: set[tuple[Any, str]],
     seen_relations: set[tuple[Any, str, str]],
+    claims: list[dict[str, Any]],
+    evidence: list[dict[str, Any]],
 ) -> None:
-    if _is_non_actual(claim.get("modality")):
-        return
     located = _locate(pages, claim.get("source_text") or "", claim.get("page"))
-    if located is None:
-        return
-    page, source_text = located
     predicate = str(claim.get("predicate") or "").strip().casefold()
     subject = str(claim.get("subject") or "").strip()
     obj = str(claim.get("object") or "").strip()
+    modality = _stored_modality(claim.get("modality"))
+    source_text = str(claim.get("source_text") or "")
+    page = claim.get("page")
+    verification = "unverified"
+    if located is not None:
+        page, source_text = located
+        verification = "supported_by_source"
+    if predicate:
+        add_claim(
+            claims,
+            evidence,
+            pages=pages,
+            subject=subject,
+            predicate=predicate,
+            obj=obj,
+            modality=modality,
+            origin="llm",
+            page=page,
+            source_text=source_text or str(claim.get("source_text") or ""),
+            verification=verification if located is not None else "unverified",
+        )
+    if located is None:
+        return
+    page, source_text = located
+    if predicate in {"occurred_on", "dated"} and subject:
+        _reconcile_event_modality(facts, subject, modality)
+        _add_fact(facts, seen_facts, "event", subject, subject, page, source_text, modality=modality)
+        if obj:
+            _add_fact(facts, seen_facts, "date", obj, obj, page, source_text)
+        if obj and modality == "actual":
+            _add_relation(relations, seen_relations, subject, obj, "dated", page, source_text)
+        return
     if predicate in {"holds_role", "served_as", "appointed_as"} and subject and obj:
+        if modality in {"rejected", "proposed", "authorized", "conditional", "cancelled", "canceled"}:
+            return
         _add_officer_relation(relations, seen_relations, subject, obj, page, source_text)
         _add_fact(facts, seen_facts, "person", subject, subject, page, source_text)
         _add_fact(facts, seen_facts, "role", obj, obj, page, source_text)
         return
-    if predicate in {"occurred_on", "dated"} and subject and obj:
-        _add_fact(facts, seen_facts, "event", subject, subject, page, source_text)
-        _add_fact(facts, seen_facts, "date", obj, obj, page, source_text)
-        _add_relation(relations, seen_relations, subject, obj, "dated", page, source_text)
+    if _is_non_actual(modality):
+        return
 
 
 def _merge_officer(
@@ -748,9 +823,23 @@ def _merge_officer(
     page, source_text = located
     _add_fact(facts, seen_facts, "person", name, name, page, source_text)
     _add_fact(facts, seen_facts, "role", role, role, page, source_text)
-    if officers:
-        return
     _add_officer_relation(relations, seen_relations, name, role, page, source_text)
+    if any(
+        str(item.get("name") or "").casefold() == name.casefold()
+        and str(item.get("role") or "").casefold() == role.casefold()
+        for item in officers
+    ):
+        return
+    officers.append(
+        {
+            "name": name,
+            "role": role,
+            "mandate": str(officer.get("mandate") or "current"),
+            "person_kind": "legal" if str(officer.get("person_kind") or "") == "legal" else "natural",
+            "source_page": page,
+            "source_text": source_text,
+        }
+    )
 
 
 def _merge_stakeholder(
@@ -758,6 +847,8 @@ def _merge_stakeholder(
     pages: list[str],
     facts: list[dict[str, Any]],
     seen_facts: set[tuple[Any, str]],
+    claims: list[dict[str, Any]],
+    evidence: list[dict[str, Any]],
 ) -> None:
     name = str(stakeholder.get("name") or "").strip()
     percentage = str(stakeholder.get("percentage") or "").replace("%", "").strip()
@@ -768,6 +859,20 @@ def _merge_stakeholder(
     kind = "organization" if str(stakeholder.get("person_kind") or "") == "legal" else "person"
     _add_fact(facts, seen_facts, kind, name, name, page, source_text)
     _add_fact(facts, seen_facts, "percentage", f"{percentage}%", percentage, page, source_text)
+    add_claim(
+        claims,
+        evidence,
+        pages=pages,
+        subject=name,
+        predicate="holds_stake",
+        obj=percentage,
+        modality="actual",
+        origin="llm",
+        page=page,
+        source_text=source_text,
+        verification="supported_by_source",
+        qualifiers={"basis": str(stakeholder.get("basis") or "holding")},
+    )
 
 
 def _add_fact(
@@ -778,22 +883,48 @@ def _add_fact(
     normalized: Any,
     page: int,
     source_text: str,
+    modality: str = "",
 ) -> None:
     key = (category, _fact_key(normalized))
     if not raw or key in seen_facts:
         return
     seen_facts.add(key)
-    facts.append(
-        {
-            "category": category,
-            "value": raw,
-            "normalized_value": normalized,
-            "source_page": page,
-            "source_text": source_text,
-            "rule": AI_RULE,
-            "rule_version": RULE_VERSION,
-        }
-    )
+    fact = {
+        "category": category,
+        "value": raw,
+        "normalized_value": normalized,
+        "source_page": page,
+        "source_text": source_text,
+        "rule": AI_RULE,
+        "rule_version": RULE_VERSION,
+    }
+    if category == "event":
+        fact["modality"] = modality or "unknown"
+    facts.append(fact)
+
+
+def _stored_modality(modality: Any) -> str:
+    return normalize_modality(modality)
+
+
+def _reconcile_event_modality(facts: list[dict[str, Any]], name: str, modality: str) -> str:
+    key = _fact_key(name)
+    incoming = modality or "unknown"
+    verification = "supported_by_source"
+    for fact in facts:
+        if fact.get("category") != "event" or _fact_key(fact.get("normalized_value")) != key:
+            continue
+        current = str(fact.get("modality") or "").strip().casefold()
+        fact.setdefault("nlp_modality", current or "unknown")
+        if incoming != "actual" and (current in {"", "actual"} or incoming != "unknown"):
+            fact["modality"] = incoming
+        fact["llm_modality"] = incoming
+        if fact.get("nlp_modality") and incoming and fact.get("nlp_modality") != incoming:
+            fact["verification"] = "contradicted"
+            verification = "contradicted"
+        else:
+            fact["verification"] = "supported_by_source"
+    return verification
 
 
 def _add_officer_relation(
@@ -835,18 +966,27 @@ def _add_relation(
 
 
 def _locate(pages: list[str], quote: Any, page_hint: Any = None) -> tuple[int, str] | None:
+    located = locate_quote(pages, quote, page_hint)
+    if located.get("location_status") == "located" and located.get("page"):
+        page = int(located["page"])
+        return page, _context_excerpt(pages[page - 1], str(quote))
     needle = _fold(quote)
     if not needle:
         return None
+    if located.get("location_status") == "ambiguous" and page_hint in {None, ""}:
+        return None
     order = list(range(len(pages)))
     if isinstance(page_hint, int) and 1 <= page_hint <= len(pages):
-        order = [page_hint - 1] + [index for index in order if index != page_hint - 1]
+        order = [page_hint - 1]
     elif isinstance(page_hint, str) and page_hint.isdigit():
         return _locate(pages, quote, int(page_hint))
+    matches = []
     for index in order:
         page = pages[index]
         if needle in _fold(page) or str(quote) in page:
-            return index + 1, _context_excerpt(page, str(quote))
+            matches.append(index)
+    if len(matches) == 1:
+        return matches[0] + 1, _context_excerpt(pages[matches[0]], str(quote))
     return None
 
 
@@ -899,7 +1039,8 @@ def _as_dicts(value: Any) -> list[dict[str, Any]]:
 
 
 def _is_non_actual(modality: Any) -> bool:
-    return str(modality or "").strip().casefold() in _NON_ACTUAL_MODALITIES
+    value = normalize_modality(modality)
+    return value != "actual"
 
 
 def _is_ephemeral_role(role: str) -> bool:

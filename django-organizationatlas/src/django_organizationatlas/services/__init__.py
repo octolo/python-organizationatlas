@@ -9,6 +9,7 @@ from .proposals import (
     reject_proposal,
     review_examples,
     prompt_review_examples,
+    feedback_summary,
 )
 from .ownership import beneficial_owners, ownership_interests
 from .reference import (
@@ -33,6 +34,7 @@ __all__ = [
     "reject_proposal",
     "review_examples",
     "prompt_review_examples",
+    "feedback_summary",
     "export_reference_to_path",
     "fixtures_root",
     "import_reference_from_path",

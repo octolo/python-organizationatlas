@@ -8,17 +8,19 @@ import time
 from typing import Any
 
 from .administration import parse_administration
+from .assertions import attach_assertions
 from .canonical import (
     build_representation,
     pages_from_representation,
     representation_is_reusable,
+    stamp_representation,
 )
 from .ner import find_entities
 from .rules import RULE_VERSION, RULES
 from .text import DocumentReadError, read_document_details
 
 ENGINE_NAME = "organizationatlas.extraction"
-ENGINE_VERSION = "11"
+ENGINE_VERSION = "15"
 EXTRACTION_MODES = ("nlp_only", "llm_only", "hybrid")
 _MEETING_EVENTS = {
     "assemblée générale",
@@ -49,6 +51,23 @@ _CONDITIONAL = re.compile(
 )
 _CONVOCATION = re.compile(r"\bconvocations?\b", flags=re.IGNORECASE)
 _HELD_ON_NOTICE = re.compile(r"\bsur convocations?\b", flags=re.IGNORECASE)
+_DRAFT = re.compile(r"\b(projets?|à venir|a venir)\b", flags=re.IGNORECASE)
+_UNSUBSTANTIATED = re.compile(
+    r"\b(étudiée?s?|etudiee?s?|envisagée?s?|envisagee?s?|ordre du jour)\b",
+    flags=re.IGNORECASE,
+)
+_REALIZED = re.compile(
+    r"(a été augment|a ete augment|capital\s*\(\s*augmentation\s*\)|modification survenue|"
+    r"réalis[ée]e?s?|realis[ée]e?s?|\bconstate\b|s['’]est (?:tenue|réunis?|reunis?)|"
+    r"se sont réunis|a eu lieu|est porté|est porte)",
+    flags=re.IGNORECASE,
+)
+_PREDECESSOR = re.compile(r"\b(prédécesseur|predecesseur|ancienne?|ex-)\b", flags=re.IGNORECASE)
+_ROLE_LINK = re.compile(r",|\||comme|qualité|qualite|nomm", flags=re.IGNORECASE)
+_ATTESTED = re.compile(
+    r"(modification survenue|\bnomination du\b|décide(?:nt)? de nommer|est nommé|sont nommés)",
+    flags=re.IGNORECASE,
+)
 _VOTE_ADOPTED = re.compile(
     r"\b(adoptée?s?|approuvée?s?|à l['’]unanimité|a l['’]unanimite)\b",
     flags=re.IGNORECASE,
@@ -60,6 +79,51 @@ _EPHEMERAL_ROLES = {
     "invité",
     "invite",
     "scrutateur",
+    "représentant permanent",
+    "representant permanent",
+}
+_ORDINAL = (
+    r"première|premiere|1(?:re|ère|ere)?|deuxième|deuxieme|2(?:e|ème|eme)?|"
+    r"troisième|troisieme|3(?:e|ème|eme)?|quatrième|quatrieme|4(?:e|ème|eme)?"
+)
+_RESOLUTION_HEADER = re.compile(rf"\b(?P<ord>{_ORDINAL})\s+résolutions?\s*:", flags=re.IGNORECASE)
+_RESOLUTION_VOTE = re.compile(
+    rf"\b(?:la\s+)?(?P<ord>{_ORDINAL})\s+résolutions?\s+est\s+"
+    rf"(?P<vote>rejetée|rejetee|adoptée|adoptee|approuvée|approuvee)",
+    flags=re.IGNORECASE,
+)
+_LEAVING_OFFICER = re.compile(
+    r"(?:M\.|Mme|Mlle)?\s*(?P<name>[A-ZÉÈÀÂÎÔÛ][\w'’\-]+(?:\s+[A-ZÉÈÀÂÎÔÛ][\w'’\-]+)+)"
+    r"\s+quitte ses fonctions de\s+(?P<role>[^\.,]+?)"
+    r"(?=\s+le\s+|\s+à compter|\s*$|[.,])",
+    flags=re.IGNORECASE,
+)
+_APPOINTED = re.compile(r"\b(nommé|nommee|nommée|nommés|nommees|nommées)\b", flags=re.IGNORECASE)
+_ORDINAL_KEYS = {
+    "premiere": "1",
+    "première": "1",
+    "1": "1",
+    "1re": "1",
+    "1ere": "1",
+    "1ère": "1",
+    "deuxieme": "2",
+    "deuxième": "2",
+    "2": "2",
+    "2e": "2",
+    "2eme": "2",
+    "2ème": "2",
+    "troisieme": "3",
+    "troisième": "3",
+    "3": "3",
+    "3e": "3",
+    "3eme": "3",
+    "3ème": "3",
+    "quatrieme": "4",
+    "quatrième": "4",
+    "4": "4",
+    "4e": "4",
+    "4eme": "4",
+    "4ème": "4",
 }
 _TABLE_ROW = re.compile(
     r"^(?P<name>(?:M\.|Mme|Mlle)?\s*[A-ZÉÈÀÂÎÔÛ][\w'’\-]+(?:\s+[A-ZÉÈÀÂÎÔÛ][\w'’\-]+)+)"
@@ -118,6 +182,7 @@ def extract_text(text: str, *, page: int | None = None, mode: str = "nlp_only") 
         reader="text",
         page_methods=["native"],
     )
+    stamp_representation(result)
     result["coverage"] = _coverage(result)
     return attach_metrics(result, mode=resolved, read_ms=0, nlp_ms=nlp_ms, started=started)
 
@@ -145,6 +210,7 @@ def extract_document(
         result["file_hash"] = digest
         result["filename"] = filename
         result["representation"] = representation
+        stamp_representation(result)
         result["coverage"] = _coverage(result)
         return attach_metrics(result, mode=resolved, read_ms=read_ms, nlp_ms=nlp_ms, started=started)
     read_started = time.perf_counter()
@@ -158,6 +224,7 @@ def extract_document(
             file_hash=digest,
             filename=filename,
         )
+        stamp_representation(result)
         result["coverage"] = _coverage(result)
         return attach_metrics(
             result,
@@ -180,6 +247,7 @@ def extract_document(
         file_hash=digest,
         filename=filename,
     )
+    stamp_representation(result)
     result["coverage"] = _coverage(result)
     return attach_metrics(result, mode=resolved, read_ms=read_ms, nlp_ms=nlp_ms, started=started)
 
@@ -235,8 +303,11 @@ def _extract_for_mode(
     mode: str = "nlp_only",
 ) -> dict[str, Any]:
     if mode == "llm_only":
-        return _result([], status=status, reader=reader)
-    return _extract_pages(pages, status=status, page_offset=page_offset, reader=reader)
+        return attach_assertions(_result([], status=status, reader=reader), pages)
+    return attach_assertions(
+        _extract_pages(pages, status=status, page_offset=page_offset, reader=reader),
+        pages,
+    )
 
 
 def _elapsed_ms(started: float) -> float:
@@ -263,8 +334,16 @@ def _extract_pages(
         officers.extend(_table_officers(page_text, page))
         officers.extend(_relation_officers(page_relations, page))
         officers.extend(_signature_officers(page_text, page))
+        officers.extend(_leaving_officers(page_text, page))
+    _apply_resolution_votes(pages, facts, page_offset=page_offset)
     _apply_following_vote(pages, facts, page_offset=page_offset)
-    officers = _unique_officers([officer for officer in officers if not _is_ephemeral_role(officer.get("role"))])
+    officers = [
+        officer
+        for officer in officers
+        if not _is_ephemeral_role(officer.get("role")) and not _officer_from_rejected_event(officer, facts)
+    ]
+    officers = _unique_officers(officers)
+    _stamp_officer_dates(officers, facts)
     facts, relations, officers = _align_person_variants(facts, relations, officers)
     officers = _unique_officers(officers)
     return _result(facts, status=status, relations=relations, officers=officers, reader=reader)
@@ -293,7 +372,7 @@ def _page_facts(text: str, page: int, reader: str = "") -> list[dict[str, Any]]:
                 "rule_version": rule.version,
             }
             if rule.category == "event":
-                fact["modality"] = event_modality(source_text, str(normalized))
+                fact["modality"] = event_modality(source_text, str(normalized), page_text=text)
             if reader:
                 fact["reader"] = reader
             facts.append(fact)
@@ -318,9 +397,10 @@ def _page_facts(text: str, page: int, reader: str = "") -> list[dict[str, Any]]:
     return _without_bodacc_banner(text, _without_fragment_names(facts))
 
 
-def event_modality(sentence: str, event_name: str) -> str:
+def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
     """Return the factual modality of an event mention in its sentence."""
     text = sentence or ""
+    page = page_text or text
     if _REJECTED.search(text) or _event_not_carried(text, event_name):
         return "rejected"
     if _CONDITIONAL.search(text) and event_name not in _MEETING_EVENTS:
@@ -333,7 +413,19 @@ def event_modality(sentence: str, event_name: str) -> str:
         if re.search(r"\bprojets?\b", text, flags=re.IGNORECASE):
             return "proposed"
         return "authorized"
-    return "actual"
+    if _DRAFT.search(text):
+        return "proposed"
+    if _UNSUBSTANTIATED.search(text) and event_name not in _MEETING_EVENTS:
+        return "unknown"
+    if event_name in _MEETING_EVENTS or _REALIZED.search(text) or _ATTESTED.search(text):
+        return "actual"
+    if event_name == "nomination" and (
+        _ATTESTED.search(page) or re.search(r"modification survenue", page, flags=re.IGNORECASE)
+    ):
+        return "actual"
+    if re.search(r"modification survenue", page, flags=re.IGNORECASE) and _REALIZED.search(page):
+        return "actual"
+    return "unknown"
 
 
 def _event_not_carried(sentence: str, event_name: str) -> bool:
@@ -589,7 +681,7 @@ def _officer_row(name: str, role: str, page: int, source_text: str) -> dict[str,
     return {
         "name": cleaned_name,
         "role": cleaned_role,
-        "mandate": "current",
+        "mandate": _officer_mandate(source_text),
         "person_kind": "natural",
         "first_name": first_name,
         "last_name": last_name,
@@ -598,6 +690,57 @@ def _officer_row(name: str, role: str, page: int, source_text: str) -> dict[str,
         "source_page": page,
         "source_text": source_text,
     }
+
+
+def _officer_mandate(source_text: str) -> str:
+    text = source_text or ""
+    if _LEAVING_OFFICER.search(text) or re.search(r"\bpartante?\b", text, flags=re.IGNORECASE):
+        return "leaving"
+    if _APPOINTED.search(text):
+        return "appointed"
+    return "current"
+
+
+def _leaving_officers(text: str, page: int) -> list[dict[str, Any]]:
+    officers = []
+    for match in _LEAVING_OFFICER.finditer(text or ""):
+        source_text = _excerpt(text, match.group(0).strip()) or match.group(0).strip()
+        officer = _officer_row(match.group("name"), match.group("role"), page, source_text)
+        if officer:
+            officer["mandate"] = "leaving"
+            officers.append(officer)
+    return officers
+
+
+def _stamp_officer_dates(officers: list[dict[str, Any]], facts: list[dict[str, Any]]) -> None:
+    dates = [fact for fact in facts if fact.get("category") == "date"]
+    for officer in officers:
+        source = str(officer.get("source_text") or "")
+        matched = {
+            str(fact.get("normalized_value") or "")
+            for fact in dates
+            if fact.get("normalized_value")
+            and fact.get("source_page") == officer.get("source_page")
+            and (
+                str(fact.get("value") or "") in source
+                or str(fact.get("source_text") or "") == source
+                or source in str(fact.get("source_text") or "")
+            )
+        }
+        if len(matched) == 1:
+            officer["date"] = matched.pop()
+
+
+def _officer_from_rejected_event(officer: dict[str, Any], facts: list[dict[str, Any]]) -> bool:
+    name = str(officer.get("name") or "")
+    source = str(officer.get("source_text") or "")
+    for fact in facts:
+        if fact.get("category") != "event" or fact.get("modality") != "rejected":
+            continue
+        text = str(fact.get("source_text") or "")
+        if name and name in text and (source in text or "nomination" in text.casefold()):
+            return True
+    return False
 
 
 def _looks_like_person_name(name: str) -> bool:
@@ -656,6 +799,48 @@ def _table_officers(text: str, page: int) -> list[dict[str, Any]]:
     return officers
 
 
+def _apply_resolution_votes(pages: list[str], facts: list[dict[str, Any]], *, page_offset: int | None) -> None:
+    bindings: dict[str, list[dict[str, Any]]] = {}
+    for index, page_text in enumerate(pages):
+        page = (page_offset or 1) + index
+        for sentence in _sentences(page_text):
+            header = _RESOLUTION_HEADER.search(sentence)
+            if not header:
+                continue
+            key = _ordinal_key(header.group("ord"))
+            events = [
+                fact
+                for fact in facts
+                if fact.get("category") == "event"
+                and fact.get("source_page") == page
+                and (
+                    sentence in str(fact.get("source_text") or "")
+                    or str(fact.get("source_text") or "") in sentence
+                )
+            ]
+            if key and len(events) == 1:
+                bindings.setdefault(key, []).append(events[0])
+    for page_text in pages:
+        for sentence in _sentences(page_text):
+            vote = _RESOLUTION_VOTE.search(sentence)
+            if not vote:
+                continue
+            key = _ordinal_key(vote.group("ord"))
+            bound = bindings.get(key) or []
+            if len(bound) != 1:
+                continue
+            fact = bound[0]
+            modality = "rejected" if vote.group("vote").casefold().startswith("rejet") else "decided"
+            fact["modality"] = modality
+            fact["source_text"] = " ".join(
+                part for part in (fact.get("source_text") or "", sentence.strip()) if part
+            )[:2000]
+
+
+def _ordinal_key(value: str) -> str:
+    return _ORDINAL_KEYS.get(str(value or "").strip().casefold(), "")
+
+
 def _apply_following_vote(pages: list[str], facts: list[dict[str, Any]], *, page_offset: int | None) -> None:
     for index, page_text in enumerate(pages):
         vote = _vote_modality(page_text)
@@ -663,11 +848,16 @@ def _apply_following_vote(pages: list[str], facts: list[dict[str, Any]], *, page
             continue
         previous_page = (page_offset or 1) + index - 1
         previous_text = pages[index - 1]
-        for fact in facts:
-            if fact.get("category") != "event" or fact.get("source_page") != previous_page:
-                continue
-            if fact.get("modality") not in {None, "", "actual"}:
-                continue
+        candidates = [
+            fact
+            for fact in facts
+            if fact.get("category") == "event"
+            and fact.get("source_page") == previous_page
+            and fact.get("modality") in {None, "", "actual", "unknown"}
+        ]
+        if len({str(fact.get("normalized_value") or "") for fact in candidates}) != 1:
+            continue
+        for fact in candidates:
             fact["modality"] = vote
             fact["source_text"] = " ".join(
                 part for part in (fact.get("source_text") or previous_text, page_text.strip()) if part
@@ -675,9 +865,13 @@ def _apply_following_vote(pages: list[str], facts: list[dict[str, Any]], *, page
 
 
 def _vote_modality(text: str) -> str:
-    if _VOTE_REJECTED.search(text or ""):
+    rejected = bool(_VOTE_REJECTED.search(text or ""))
+    adopted = bool(_VOTE_ADOPTED.search(text or ""))
+    if rejected and adopted:
+        return ""
+    if rejected:
         return "rejected"
-    if _VOTE_ADOPTED.search(text or ""):
+    if adopted:
         return "decided"
     return ""
 
@@ -708,7 +902,7 @@ def _pair(
     targets = [fact for fact in facts if fact["category"] == right]
     if not sources or not targets:
         return []
-    status = "resolved" if len(sources) == 1 and len(targets) == 1 else "unresolved"
+    unique = len(sources) == 1 and len(targets) == 1
     return [
         {
             "source": source["normalized_value"],
@@ -716,12 +910,32 @@ def _pair(
             "relation_type": relation_type,
             "source_page": page,
             "source_text": sentence.strip(),
-            "status": status,
-            "modality": source.get("modality") or "actual",
+            "status": (
+                "resolved"
+                if unique and (relation_type != "holds_role" or _holds_role_supported(sentence, source, target))
+                else "unresolved"
+            ),
+            "modality": source.get("modality") or ("unknown" if relation_type == "holds_role" else "actual"),
         }
         for source in sources
         for target in targets
     ]
+
+
+def _holds_role_supported(sentence: str, source: dict[str, Any], target: dict[str, Any]) -> bool:
+    text = sentence or ""
+    if _PREDECESSOR.search(text) or _REJECTED.search(text) or _DRAFT.search(text):
+        return False
+    name = str(source.get("normalized_value") or source.get("value") or "")
+    role = str(target.get("normalized_value") or target.get("value") or "")
+    folded = text.casefold()
+    name_at = folded.find(name.casefold())
+    role_at = folded.find(role.casefold())
+    if name_at < 0 or role_at < 0:
+        return False
+    start, end = sorted((name_at, role_at))
+    window = text[start : end + max(len(name), len(role))]
+    return bool(_ROLE_LINK.search(window) or _ROLE_LINK.search(text))
 
 
 def _sentences(text: str) -> list[str]:
@@ -770,7 +984,10 @@ def _sentence_around(text: str, start: int, end: int) -> str:
     left = start
     while left > 0:
         previous = text[left - 1]
-        if previous in "\n":
+        if previous == "\n":
+            if _continues_after_break(text, left):
+                left -= 1
+                continue
             break
         if previous in ".!?" and not _ABBREVIATION.search(text[max(0, left - 5) : left]):
             break
@@ -778,7 +995,10 @@ def _sentence_around(text: str, start: int, end: int) -> str:
     right = end
     while right < len(text):
         current = text[right]
-        if current in "\n":
+        if current == "\n":
+            if _continues_after_break(text, right + 1):
+                right += 1
+                continue
             break
         right += 1
         if current in ".!?":
@@ -787,12 +1007,25 @@ def _sentence_around(text: str, start: int, end: int) -> str:
     return excerpt or text[start:end]
 
 
+def _continues_after_break(text: str, index: int) -> bool:
+    following = text[index:].lstrip(" \n")
+    before = text[:index].rstrip(" \n")
+    return bool(following) and following[:1].islower() and before[-1:] not in ".!?"
+
+
 def _unique(values: list[Any]) -> list[Any]:
     seen = []
     for value in values:
         if value not in seen:
             seen.append(value)
     return seen
+
+
+def _block_supports_fact(text: str, fact: dict[str, Any]) -> bool:
+    source = str(fact.get("source_text") or "")
+    if not source:
+        return False
+    return source in text or text in source
 
 
 def _coverage(result: dict[str, Any]) -> dict[str, Any]:
@@ -805,16 +1038,35 @@ def _coverage(result: dict[str, Any]) -> dict[str, Any]:
         text = str((block or {}).get("text") or "")
         if not text:
             continue
-        if any(
-            str(fact.get("source_text") or "") in text or text in str(fact.get("source_text") or "") for fact in facts
-        ):
+        if any(_block_supports_fact(text, fact) for fact in facts):
             used_blocks += 1
+    pages_report = []
+    for page in pages:
+        if not isinstance(page, dict):
+            continue
+        page_text = str(page.get("text") or "")
+        quality = str(page.get("quality") or "")
+        if not page_text.strip():
+            status = "empty"
+        elif quality == "review":
+            status = "review"
+        else:
+            status = "analyzed"
+        pages_report.append(
+            {
+                "page": page.get("number"),
+                "quality": quality,
+                "reading_method": page.get("reading_method") or "",
+                "status": status,
+            }
+        )
     return {
         "pages": len(pages),
         "blocks": len(blocks),
         "blocks_with_facts": used_blocks,
         "blocks_without_facts": max(len(blocks) - used_blocks, 0),
         "pages_to_review": sum(1 for page in pages if isinstance(page, dict) and page.get("quality") == "review"),
+        "pages_report": pages_report,
         "facts": len(facts),
         "relations": len(result.get("relations") or []),
         "events_not_actual": sum(
@@ -858,6 +1110,8 @@ def _result(
         "facts": facts,
         "relations": relations or [],
         "officers": officer_rows,
+        "claims": [],
+        "evidence": [],
     }
     if file_hash:
         result["file_hash"] = file_hash

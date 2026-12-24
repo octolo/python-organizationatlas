@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 from typing import Any
 
@@ -42,6 +43,7 @@ def build_representation(
             order += 1
     representation = {
         "schema_version": SCHEMA_VERSION,
+        "representation_id": _representation_id(file_hash, pages),
         "status": status,
         "reader": reader,
         "language": "fr",
@@ -54,6 +56,24 @@ def build_representation(
     if filename:
         representation["filename"] = filename
     return representation
+
+
+def stamp_representation(result: dict[str, Any]) -> dict[str, Any]:
+    """Copy the representation identifier onto stored evidence."""
+    representation = result.get("representation") if isinstance(result.get("representation"), dict) else {}
+    representation_id = str(representation.get("representation_id") or "")
+    if not representation_id and representation:
+        representation_id = _representation_id(
+            str(representation.get("file_hash") or result.get("file_hash") or ""),
+            pages_from_representation(representation),
+        )
+        representation["representation_id"] = representation_id
+    if not representation_id:
+        return result
+    for item in result.get("evidence") or []:
+        if isinstance(item, dict):
+            item["representation_id"] = representation_id
+    return result
 
 
 def representation_is_reusable(representation: Any, file_hash: str) -> bool:
@@ -112,20 +132,38 @@ def _page_blocks(text: str, page: int, start_order: int) -> list[dict[str, Any]]
         chunks = [text.strip()]
     blocks = []
     order = start_order
+    heading_id = None
     for chunk in chunks:
-        kind = "heading" if _is_heading(chunk) else "paragraph"
-        blocks.append(
-            {
-                "id": f"b{order}",
-                "kind": kind,
-                "text": chunk,
-                "page_refs": [page],
-                "parent_id": None,
-                "order": order,
-            }
-        )
+        kind = "table" if _is_table(chunk) else "heading" if _is_heading(chunk) else "paragraph"
+        block = {
+            "id": f"b{order}",
+            "kind": kind,
+            "text": chunk,
+            "page_refs": [page],
+            "parent_id": None if kind == "heading" else heading_id,
+            "order": order,
+        }
+        if kind == "table":
+            block["cells"] = _table_cells(chunk)
+        if kind == "heading":
+            heading_id = block["id"]
+        blocks.append(block)
         order += 1
     return blocks
+
+
+def _is_table(text: str) -> bool:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    return len(lines) >= 2 and all("|" in line for line in lines)
+
+
+def _table_cells(text: str) -> list[list[str]]:
+    return [[cell.strip() for cell in line.split("|")] for line in text.splitlines() if line.strip()]
+
+
+def _representation_id(file_hash: str, pages: list[str]) -> str:
+    material = file_hash or hashlib.sha256("\n".join(pages).encode()).hexdigest()
+    return f"{material[:16]}-{SCHEMA_VERSION}"
 
 
 def _is_heading(text: str) -> bool:

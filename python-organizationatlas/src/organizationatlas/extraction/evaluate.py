@@ -15,6 +15,34 @@ _NAME_SUFFIXES = (
 )
 
 
+def compare_modes(
+    text: str,
+    expected: dict[str, Any],
+    modes: tuple[str, ...] = ("nlp_only", "llm_only"),
+) -> dict[str, Any]:
+    """Score the same text in each extraction mode."""
+    from .engine import extract_text
+
+    return {mode: score_extraction(extract_text(text, mode=mode), expected) for mode in modes}
+
+
+def compare_results(live: dict[str, Any], candidate: dict[str, Any]) -> dict[str, list[str]]:
+    """Return names and events added or removed by a candidate extraction."""
+    return {
+        "names_added": _delta(live.get("names"), candidate.get("names"), added=True),
+        "names_removed": _delta(live.get("names"), candidate.get("names"), added=False),
+        "events_added": _delta(live.get("events"), candidate.get("events"), added=True),
+        "events_removed": _delta(live.get("events"), candidate.get("events"), added=False),
+    }
+
+
+def _delta(live: Any, candidate: Any, *, added: bool) -> list[str]:
+    left = {_fold(item) for item in live or [] if _fold(item)}
+    right = {_fold(item) for item in candidate or [] if _fold(item)}
+    values = right - left if added else left - right
+    return sorted(values)
+
+
 def score_extraction(result: dict[str, Any], expected: dict[str, Any]) -> dict[str, Any]:
     """Return precision, recall and F1 for names, events and modalities.
 

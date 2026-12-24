@@ -347,7 +347,7 @@ def test_summarize_pages_returns_ai_summary(monkeypatch):
 
 def _long_pages() -> list[str]:
     return [
-        "A" * 25000 + "\nJean Dupont est présent.",
+        "A" * 25000 + "\nM. Jean Dupont est présent.",
         "Claire Bernard est nommée présidente de la société.",
     ]
 
@@ -483,5 +483,7 @@ def test_later_chunk_failure_keeps_deterministic_extraction(monkeypatch):
 
     assert enhanced["facts"] == result["facts"]
     assert enhanced["ai"]["status"] == "error"
+    assert enhanced["names"] == result["names"]
+    assert "Jean Dupont" in result["names"]
     assert "Jean Dupont" in enhanced["names"]
     assert calls["count"] >= 3

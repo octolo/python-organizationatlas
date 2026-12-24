@@ -180,7 +180,7 @@ def _read_pdf(content: bytes) -> tuple[list[str], str, str, list[str]]:
     weak_pages = [index for index, page in enumerate(native_pages) if not _page_has_useful_text(page)]
     if not weak_pages:
         return native_pages, "extracted", "pypdf.layout", methods
-    ocr_pages = _ocr_pdf_pages(content)
+    ocr_pages = _ocr_pdf_pages(content, pages=[index + 1 for index in weak_pages])
     pages = list(native_pages)
     if ocr_pages:
         for index in weak_pages:
@@ -211,7 +211,13 @@ def _has_useful_text(pages: list[str]) -> bool:
 
 def _page_has_useful_text(page: str) -> bool:
     text = _INPI_BANNER.sub(" ", page or "")
-    return bool("".join(text.split()))
+    if text.count("\ufffd") >= 3:
+        return False
+    letters = sum(1 for char in text if char.isalpha())
+    visible = sum(1 for char in text if not char.isspace())
+    if letters < 8:
+        return False
+    return not visible or letters / visible >= 0.4
 
 
 def _extract_pdf_pages(content: bytes) -> list[str]:
@@ -282,7 +288,7 @@ def _reflow_lines(lines: list[str]) -> str:
     return "\n".join(merged).strip()
 
 
-def _ocr_pdf_pages(content: bytes) -> list[str] | None:
+def _ocr_pdf_pages(content: bytes, pages: list[int] | None = None) -> list[str] | None:
     """Return OCR page texts, or None when OCR is unavailable or fails."""
     if shutil.which("tesseract") is None:
         return None
@@ -296,21 +302,22 @@ def _ocr_pdf_pages(content: bytes) -> list[str] | None:
         for deskew in (True, False):
             target = Path(folder) / f"ocr-{int(deskew)}.pdf"
             try:
-                ocrmypdf.ocr(
-                    source,
-                    target,
-                    language=["fra"],
-                    force_ocr=True,
-                    deskew=deskew,
-                    rotate_pages=True,
-                    progress_bar=False,
-                    output_type="pdf",
-                )
-                pages = _extract_pdf_pages(target.read_bytes())
+                options = {
+                    "language": ["fra"],
+                    "force_ocr": True,
+                    "deskew": deskew,
+                    "rotate_pages": True,
+                    "progress_bar": False,
+                    "output_type": "pdf",
+                }
+                if pages:
+                    options["pages"] = ",".join(str(page) for page in pages)
+                ocrmypdf.ocr(source, target, **options)
+                extracted = _extract_pdf_pages(target.read_bytes())
             except Exception:
                 continue
-            if any(page.strip() for page in pages):
-                return pages
+            if any(page.strip() for page in extracted):
+                return extracted
     return None
 
 

@@ -36,7 +36,7 @@ ORGANIZATIONATLAS_EXTRACTION_MODE = "hybrid"  # nlp_only, llm_only or hybrid
 
 Handle context keeps the intent, business context, chunk index and truncation flag. The document text itself is not copied into the trace. Long documents are split into page-sized parts for the optional AI extract and summary.
 
-Reviewers can open the original file at the source page, choose an identity, change a compatible destination, reject a proposal with a reason, and apply a group in dependency order. A person mentioned several times produces one person proposal, then the related mandates. Facts without a business destination stay as unclassified proposals. `extract_documents --limit` and `--offset` backfill documents in batches. Set `ORGANIZATIONATLAS_EXTRACTION_SHADOW = True` to extract without creating proposals. Default reference fixtures load after migrate.
+Reviewers can open the original file at the source page, choose an identity, change a compatible destination, reject a proposal with a reason, and apply a group in dependency order. A person mentioned several times produces one person proposal, then the related mandates. Facts without a business destination stay as unclassified proposals. `extract_documents --limit` and `--offset` backfill documents in batches. Set `ORGANIZATIONATLAS_EXTRACTION_SHADOW = True` to extract a nested candidate result without creating proposals or replacing the live extraction. Default reference fixtures load after migrate.
 
 ## Requirements
 

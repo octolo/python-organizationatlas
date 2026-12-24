@@ -93,7 +93,7 @@ def test_mixed_pdf_keeps_native_text_and_ocrs_empty_pages(monkeypatch):
     monkeypatch.setattr(
         reader,
         "_ocr_pdf_pages",
-        lambda content: ["OCR should not replace native text on page one.", "Jean Dupont, président."],
+        lambda content, pages=None: ["OCR should not replace native text on page one.", "Jean Dupont, président."],
     )
 
     pages, status, read_as, methods = reader.read_document_details(b"%PDF-1.4 mixed", "mixed.pdf")
@@ -108,7 +108,7 @@ def test_mixed_pdf_keeps_native_text_and_ocrs_empty_pages(monkeypatch):
 def test_native_pdf_does_not_call_ocr(monkeypatch):
     called = {"ocr": False}
 
-    def fail_ocr(content):
+    def fail_ocr(content, pages=None):
         called["ocr"] = True
         return ["ocr"]
 

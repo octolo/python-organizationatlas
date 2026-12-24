@@ -295,7 +295,7 @@ def test_president_decision_names_the_person_and_role_without_civility():
 def test_optional_tools_are_not_required_for_base_extraction(monkeypatch):
     monkeypatch.setattr("organizationatlas.extraction.ner._nlp", lambda: None)
     monkeypatch.setattr("organizationatlas.extraction.rules._dateparser_dates", lambda text, spans: [])
-    monkeypatch.setattr("organizationatlas.extraction.text._ocr_pdf_pages", lambda content: None)
+    monkeypatch.setattr("organizationatlas.extraction.text._ocr_pdf_pages", lambda content, pages=None: None)
 
     result = extract_text("M. Jean Dupont, président, a signé le 15 septembre 2025.")
     assert "Jean Dupont" in result["names"]

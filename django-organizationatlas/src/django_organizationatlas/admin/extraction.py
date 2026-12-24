@@ -232,20 +232,18 @@ class OrganizationAtlasExtractionProposalAdmin(with_history(AdminBoostModel)):
     def apply_selected_proposals(self, request, queryset):
         from ..services.proposals import ProposalReviewError, accept_proposals
 
+        selected = list(queryset)
         applied = 0
         blocked = 0
         try:
-            applied = len(accept_proposals(queryset))
+            applied = len(accept_proposals(selected))
         except ProposalReviewError:
-            for proposal in queryset:
-                try:
-                    from ..services.proposals import accept_proposal
-
-                    accept_proposal(proposal, force=True)
-                except ProposalReviewError:
-                    blocked += 1
-                else:
-                    applied += 1
+            applied = sum(
+                1
+                for proposal in selected
+                if OrganizationAtlasExtractionProposal.objects.filter(pk=proposal.pk, applied=True).exists()
+            )
+            blocked = len(selected) - applied
         self.message_user(request, _("Applied %(count)s proposal(s).") % {"count": applied})
         if blocked:
             self.message_user(

@@ -39,6 +39,16 @@ test = [
   "pytest-cov>=5",
   "pypdf>=5",
 ]
+test-full = [
+  "mypy>=1.10",
+  "pytest>=8",
+  "pytest-cov>=5",
+  "pypdf>=5",
+  "dateparser>=1.2",
+  "spacy>=3.7",
+  "ocrmypdf>=16",
+  "img2pdf>=0.5",
+]
 
 [project.scripts]
 organizationatlas = "organizationatlas.cli:main"

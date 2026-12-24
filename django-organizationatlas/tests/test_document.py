@@ -159,13 +159,22 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     assert document.search_data["status"] == "extracted"
     officer = document.extraction_proposals.get(action="add_officer")
     event = document.extraction_proposals.get(action="add_event")
-    officer.payload = {"name": "stale"}
-    officer.save(update_fields=["payload"])
+    kept = document.extraction_proposals.filter(action="keep_fact").first()
+    assert officer.applied is True
+    assert event.applied is True
+    assert kept is not None
+    kept.payload = {"value": "stale"}
+    kept.save(update_fields=["payload"])
     erased = client.post(extract_url, {"action": "erase"})
     assert erased.status_code == 302
     officer = document.extraction_proposals.get(action="add_officer")
     event = document.extraction_proposals.get(action="add_event")
+    kept = document.extraction_proposals.filter(action="keep_fact").first()
+    assert officer.applied is True
+    assert event.applied is True
     assert officer.payload["name"] == "Jean Dupont"
+    assert kept is not None
+    assert kept.payload.get("value") != "stale"
     event_apply_url = reverse(
         "admin:django_organizationatlas_organizationatlasextractionproposal_apply",
         args=[event.pk],
@@ -189,7 +198,7 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     )
     confirm = client.get(apply_url)
     assert confirm.status_code == 200
-    assert "Apply this proposal?" in confirm.content.decode()
+    assert "Reapply this proposal?" in confirm.content.decode()
     applied = client.post(apply_url, {"action": "confirm"})
     assert applied.status_code == 302
     officer.refresh_from_db()

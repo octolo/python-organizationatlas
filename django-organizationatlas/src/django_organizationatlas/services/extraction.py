@@ -7,6 +7,7 @@ from django.contrib.contenttypes.models import ContentType
 from organizationatlas.extraction import (
     ENGINE_VERSION,
     DocumentReadError,
+    compare_results,
     enhance_extraction,
     extract_document,
     extract_text,
@@ -35,7 +36,9 @@ _EVENT_TEXT_KEYS = (
 )
 
 
-def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool = False) -> dict:
+def extract_stored_document(
+    document: OrganizationAtlasDocument, *, force: bool = False, reread: bool = False
+) -> dict:
     """Read one stored document and save the extracted facts on ``search_data``."""
     if not document.file:
         document.search_data = {
@@ -57,10 +60,17 @@ def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool 
     filename = document.file.name or ""
     digest = hashlib.sha256(content).hexdigest()
     ai_enabled, ai_provider, mode = _extraction_settings()
-    if not force and _extraction_is_current(current, digest, ai_enabled=ai_enabled, mode=mode):
+    if _shadow_mode():
+        if not force and _shadow_is_current(current, digest, mode=mode):
+            return current
+    elif not force and _extraction_is_current(
+        current, digest, ai_enabled=ai_enabled, mode=mode, provider=ai_provider
+    ):
         return current
 
-    stored_representation = current.get("representation") if isinstance(current.get("representation"), dict) else None
+    stored_representation = None if reread else (
+        current.get("representation") if isinstance(current.get("representation"), dict) else None
+    )
     result = extract_document(content, filename, representation=stored_representation, mode=mode)
     pages = pages_from_representation(result.get("representation")) or _document_pages(content, filename)
     business_context = _document_ai_context(document)
@@ -85,7 +95,7 @@ def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool 
             mode=mode,
         )
     update_fields = ["search_data", "updated_at"]
-    if not document.resume.strip():
+    if not _shadow_mode() and not document.resume.strip():
         resume = ""
         if ai_enabled and mode != "nlp_only":
             resume = summarize_pages(
@@ -102,10 +112,11 @@ def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool 
             update_fields.append("resume")
     if ai_trace is not None:
         result = ai_trace.attach(result)
+    result = _stamp_mode(result)
+    if _shadow_mode():
+        return _store_shadow(document, current, result)
     document.search_data = result
     document.save(update_fields=update_fields)
-    if _shadow_mode():
-        return result
     from .proposals import propose_from_extraction
 
     propose_from_extraction(document, result)
@@ -114,19 +125,19 @@ def extract_stored_document(document: OrganizationAtlasDocument, *, force: bool 
 
 
 def reset_document_extraction(document: OrganizationAtlasDocument) -> None:
-    """Drop stored extraction results and proposals for one document."""
-    _proposals_for(document).delete()
+    """Drop stored extraction results and pending proposals for one document."""
+    _delete_pending_proposals(document)
     document.search_data = {}
     document.save(update_fields=["search_data", "updated_at"])
 
 
-def extract_documents(documents, *, force: bool = False, erase: bool = False) -> int:
+def extract_documents(documents, *, force: bool = False, erase: bool = False, reread: bool = False) -> int:
     """Extract documents one at a time."""
     count = 0
     for document in documents:
         if erase:
             reset_document_extraction(document)
-        extract_stored_document(document, force=force)
+        extract_stored_document(document, force=force, reread=reread or erase)
         count += 1
     return count
 
@@ -137,7 +148,12 @@ def extract_stored_event(event: OrganizationAtlasEvent, *, force: bool = False) 
     digest = hashlib.sha256(text.encode()).hexdigest()
     current = event.search_data if isinstance(event.search_data, dict) else {}
     ai_enabled, ai_provider, mode = _extraction_settings()
-    if not force and _extraction_is_current(current, digest, ai_enabled=ai_enabled, mode=mode):
+    if _shadow_mode():
+        if not force and _shadow_is_current(current, digest, mode=mode):
+            return current
+    elif not force and _extraction_is_current(
+        current, digest, ai_enabled=ai_enabled, mode=mode, provider=ai_provider
+    ):
         return current
     result = extract_text(text, mode=mode)
     administrations = _administration_texts(event.metadata if isinstance(event.metadata, dict) else {})
@@ -171,10 +187,11 @@ def extract_stored_event(event: OrganizationAtlasEvent, *, force: bool = False) 
         )
         result["file_hash"] = digest
         result = ai_trace.attach(result)
+    result = _stamp_mode(result)
+    if _shadow_mode():
+        return _store_shadow(event, current, result)
     event.search_data = result
     event.save(update_fields=["search_data", "updated_at"])
-    if _shadow_mode():
-        return result
     from .proposals import propose_from_event
 
     propose_from_event(event, result)
@@ -183,8 +200,8 @@ def extract_stored_event(event: OrganizationAtlasEvent, *, force: bool = False) 
 
 
 def reset_event_extraction(event: OrganizationAtlasEvent) -> None:
-    """Drop stored extraction results and proposals for one event."""
-    _proposals_for(event).delete()
+    """Drop stored extraction results and pending proposals for one event."""
+    _delete_pending_proposals(event)
     event.search_data = {}
     event.save(update_fields=["search_data", "updated_at"])
 
@@ -214,6 +231,13 @@ def _proposals_for(obj):
         content_type=ContentType.objects.get_for_model(obj),
         object_id=obj.pk,
     )
+
+
+def _delete_pending_proposals(obj) -> None:
+    for proposal in _proposals_for(obj):
+        if proposal.applied or (proposal.payload or {}).get("review_status") == "rejected":
+            continue
+        proposal.delete()
 
 
 def _metadata_texts(value) -> list[str]:
@@ -314,6 +338,41 @@ def _shadow_mode() -> bool:
     return bool(getattr(settings, "ORGANIZATIONATLAS_EXTRACTION_SHADOW", False))
 
 
+def _stamp_mode(result: dict) -> dict:
+    requested = _requested_mode()
+    stamped = dict(result)
+    stamped["requested_mode"] = requested
+    if requested != stamped.get("mode"):
+        metrics = dict(stamped.get("metrics") or {})
+        metrics["fallback"] = stamped.get("mode") or "nlp_only"
+        stamped["metrics"] = metrics
+    return stamped
+
+
+def _store_shadow(source, current: dict, result: dict) -> dict:
+    payload = dict(current) if isinstance(current, dict) else {}
+    shadow = dict(result)
+    shadow["shadow"] = True
+    payload["shadow"] = shadow
+    live = {key: value for key, value in payload.items() if key not in {"shadow", "shadow_comparison"}}
+    if live.get("engine_version") or live.get("facts") or live.get("names"):
+        payload["shadow_comparison"] = compare_results(live, result)
+    else:
+        payload.pop("shadow_comparison", None)
+    source.search_data = payload
+    source.save(update_fields=["search_data", "updated_at"])
+    return payload
+
+
+def _shadow_is_current(current: dict, digest: str, *, mode: str) -> bool:
+    shadow = current.get("shadow") if isinstance(current.get("shadow"), dict) else {}
+    return (
+        shadow.get("file_hash") == digest
+        and shadow.get("engine_version") == ENGINE_VERSION
+        and (shadow.get("mode") or "nlp_only") == mode
+    )
+
+
 def store_proposal_coverage(source, result: dict) -> None:
     """Store proposal review metrics on the extracted source."""
     proposals = list(source.extraction_proposals.all())
@@ -371,22 +430,30 @@ def _ai_settings() -> tuple[bool, str]:
     return enabled, provider
 
 
+def _requested_mode() -> str:
+    from django.conf import settings
+
+    enabled = bool(getattr(settings, "ORGANIZATIONATLAS_AI_ENABLED", False))
+    requested = str(getattr(settings, "ORGANIZATIONATLAS_EXTRACTION_MODE", "") or "")
+    if requested:
+        return normalize_extraction_mode(requested)
+    return "hybrid" if enabled else "nlp_only"
+
+
 def _extraction_settings() -> tuple[bool, str, str]:
     from django.conf import settings
 
     enabled = bool(getattr(settings, "ORGANIZATIONATLAS_AI_ENABLED", False))
     provider = str(getattr(settings, "ORGANIZATIONATLAS_AI_PROVIDER", "") or "")
-    requested = str(getattr(settings, "ORGANIZATIONATLAS_EXTRACTION_MODE", "") or "")
-    if requested:
-        mode = normalize_extraction_mode(requested)
-    else:
-        mode = "hybrid" if enabled else "nlp_only"
+    mode = _requested_mode()
     if mode in {"llm_only", "hybrid"} and not enabled:
         mode = "nlp_only"
     return enabled, provider, mode
 
 
-def _extraction_is_current(current: dict, digest: str, *, ai_enabled: bool, mode: str) -> bool:
+def _extraction_is_current(
+    current: dict, digest: str, *, ai_enabled: bool, mode: str, provider: str = ""
+) -> bool:
     if current.get("file_hash") != digest or current.get("engine_version") != ENGINE_VERSION:
         return False
     stored_mode = current.get("mode") or (
@@ -395,7 +462,11 @@ def _extraction_is_current(current: dict, digest: str, *, ai_enabled: bool, mode
     if stored_mode != mode:
         return False
     if ai_enabled and mode != "nlp_only":
-        return (current.get("ai") or {}).get("status") == "applied"
+        stored_ai = current.get("ai") or {}
+        if stored_ai.get("status") != "applied":
+            return False
+        stored_provider = str(stored_ai.get("provider") or "")
+        return not provider or not stored_provider or stored_provider == provider
     return True
 
 

@@ -91,6 +91,49 @@ jobs:
         working-directory: ${{ matrix.working_directory }}
         run: ${{ matrix.test_command }}
 
+  organizationatlas-full:
+    name: organizationatlas full tests py3.12
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install OCR system packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tesseract-ocr tesseract-ocr-fra ghostscript
+
+      - name: Install full extraction extras
+        working-directory: python-organizationatlas
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[test-full]"
+          python -m spacy download fr_core_news_lg
+
+      - name: Confirm the French large model is loaded
+        working-directory: python-organizationatlas
+        run: |
+          python - <<'PY'
+          from organizationatlas.extraction.ner import _nlp
+
+          nlp = _nlp()
+          if nlp is None or nlp.meta.get("name") != "core_news_lg":
+              loaded = None if nlp is None else nlp.meta.get("name")
+              raise SystemExit(f"Expected fr_core_news_lg, loaded {loaded!r}.")
+          print("loaded", nlp.meta.get("lang"), nlp.meta.get("name"))
+          PY
+
+      - name: Run tests
+        working-directory: python-organizationatlas
+        run: python -m pytest -ra
+
   organizationatlas-install:
     name: organizationatlas non-editable import
     runs-on: ubuntu-latest
@@ -167,7 +210,7 @@ jobs:
 
   build:
     name: Build ${{ matrix.package_name }}
-    needs: [tests, organizationatlas-install, security]
+    needs: [tests, organizationatlas-full, organizationatlas-install, security]
     runs-on: ubuntu-latest
     permissions:
       contents: read

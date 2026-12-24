@@ -23,6 +23,10 @@ _CIVILITY = re.compile(
     r"^(?:m|mr|mme|mlle|monsieur|madame|mademoiselle)\.?\s+",
     flags=re.IGNORECASE,
 )
+_HOLDING = re.compile(
+    r"\b(détient|detient|détiennent|detiennent|possède|possede|possèdent|possedent|détention|detention)\b",
+    flags=re.IGNORECASE,
+)
 
 
 def propose_from_extraction(document, result: dict) -> int:
@@ -33,7 +37,7 @@ def propose_from_extraction(document, result: dict) -> int:
         organization=document.organization,
         source=document.source,
         country_code=document.country_code,
-        event_date=document.date.isoformat() if document.date else "",
+        event_date="",
         include_events=True,
     )
 
@@ -80,9 +84,20 @@ def accept_proposal(proposal: OrganizationAtlasExtractionProposal, *, force: boo
 
 
 def accept_proposals(proposals) -> list:
-    """Apply proposals in dependency order."""
+    """Apply proposals in dependency order, rolling back a failed dependent group."""
     ordered = _ordered_proposals(list(proposals))
-    return [accept_proposal(proposal) for proposal in ordered]
+    applied = []
+    for group in _proposal_groups(ordered):
+        with transaction.atomic():
+            locked = {
+                proposal.pk: proposal
+                for proposal in OrganizationAtlasExtractionProposal.objects.select_for_update().filter(
+                    pk__in=[item.pk for item in group]
+                )
+            }
+            for proposal in group:
+                applied.append(accept_proposal(locked[proposal.pk]))
+    return applied
 
 
 def reject_proposal(
@@ -113,6 +128,7 @@ def change_destination(
         raise ProposalReviewError("An applied proposal cannot change destination.")
     if action not in compatible_destinations(proposal.action):
         raise ProposalReviewError("This destination is not compatible with the proposal.")
+    _ensure_destination_supported(proposal, action)
     payload = _stamp_review(proposal)
     payload["previous_action"] = proposal.action
     payload["capability"] = action
@@ -152,6 +168,31 @@ def review_examples(queryset=None) -> list[dict]:
             }
         )
     return rows
+
+
+def feedback_summary(queryset=None) -> dict:
+    """Return review decision counts for later evaluation."""
+    proposals = list(queryset if queryset is not None else OrganizationAtlasExtractionProposal.objects.all())
+    reasons: dict[str, int] = {}
+    rejected = corrected = chosen = 0
+    for proposal in proposals:
+        payload = proposal.payload or {}
+        if payload.get("review_status") == "rejected":
+            rejected += 1
+            reason = str(payload.get("reject_reason") or "").strip()
+            if reason:
+                reasons[reason] = reasons.get(reason, 0) + 1
+        if payload.get("previous_action"):
+            corrected += 1
+        if payload.get("chosen_person_id"):
+            chosen += 1
+    return {
+        "proposals": len(proposals),
+        "rejected": rejected,
+        "corrected": corrected,
+        "identity_chosen": chosen,
+        "reject_reasons": reasons,
+    }
 
 
 def prompt_review_examples(*, organization, exclude=None, limit: int = _PROMPT_EXAMPLE_LIMIT) -> list[dict]:
@@ -205,6 +246,7 @@ def choose_person(proposal: OrganizationAtlasExtractionProposal, person_id: int)
     proposal.payload = payload
     proposal.target = person
     proposal.save(update_fields=["payload", "target_content_type", "target_object_id", "updated_at"])
+    _propagate_identity(proposal, person)
     refresh_proposal_coverage(proposal.extracted_from)
     return proposal
 
@@ -278,7 +320,7 @@ def _proposal_rows(result: dict, *, event_date: str, include_events: bool, docum
     rows.extend(officers)
     rows.extend(stakeholders)
     rows.extend(_unclassified_proposals(result, rows))
-    return rows
+    return [_with_identity_key(row) for row in rows]
 
 
 def _event_proposals(document, result: dict) -> list[dict]:
@@ -305,7 +347,7 @@ def _event_proposals(document, result: dict) -> list[dict]:
         relation = dates.get(event) or {}
         if relation and not _event_is_actual(relation):
             relation = {}
-        event_date = relation.get("target") or (document.date.isoformat() if document.date else "")
+        event_date = relation.get("target") or ""
         rows.append(
             {
                 "action": "add_event",
@@ -318,6 +360,9 @@ def _event_proposals(document, result: dict) -> list[dict]:
                     "title": (relation.get("source_text") or event)[:255],
                     "date": event_date,
                     "description": fact.get("source_text") or "",
+                    "modality": "actual",
+                    "category": "event",
+                    "value": event,
                 },
             }
         )
@@ -325,7 +370,7 @@ def _event_proposals(document, result: dict) -> list[dict]:
 
 
 def _event_is_actual(item: dict) -> bool:
-    return str(item.get("modality") or "actual") in {"actual", "decided"}
+    return str(item.get("modality") or "") == "actual"
 
 
 def _person_proposals(officers: list[dict], stakeholders: list[dict]) -> list[dict]:
@@ -343,6 +388,15 @@ def _person_proposals(officers: list[dict], stakeholders: list[dict]) -> list[di
             "denomination": source_payload.get("denomination") or "",
             "officer_or_owner": kind,
             "role": source_payload.get("role") or "",
+            "identity_key": _normalized_person_name(
+                {
+                    "name": name,
+                    "person_kind": source_payload.get("person_kind") or "natural",
+                    "first_name": source_payload.get("first_name") or "",
+                    "last_name": source_payload.get("last_name") or "",
+                    "denomination": source_payload.get("denomination") or "",
+                }
+            ),
         }
         key = (_normalized_person_name(person_payload), kind)
         if not name or not key[0] or key in seen:
@@ -367,12 +421,18 @@ def _unclassified_proposals(result: dict, rows: list[dict]) -> list[dict]:
     seen = set()
     for fact in result.get("facts") or []:
         category = str(fact.get("category") or "")
-        if category in {"person", "organization", "event", "role", "percentage"}:
+        modality = str(fact.get("modality") or "")
+        if category == "event":
+            if modality == "actual":
+                continue
+        elif category in {"organization", "role", "percentage"}:
+            continue
+        elif category == "person" and _person_already_proposed(fact, rows):
             continue
         source_text = str(fact.get("source_text") or "")
         value = str(fact.get("normalized_value") or fact.get("value") or "")
         key = f"{category}:{value}:{fact.get('source_page')}"
-        if not value or key in seen or source_text in used:
+        if not value or key in seen or (category != "event" and source_text in used):
             continue
         seen.add(key)
         proposals.append(
@@ -389,6 +449,44 @@ def _unclassified_proposals(result: dict, rows: list[dict]) -> list[dict]:
                 },
             }
         )
+    known_predicates = {
+        "holds_role",
+        "served_as",
+        "appointed_as",
+        "occurred_on",
+        "dated",
+        "holds_stake",
+        "mentioned",
+        "mentions",
+    }
+    for claim in result.get("claims") or []:
+        predicate = str(claim.get("predicate") or "")
+        if not predicate or predicate in known_predicates:
+            continue
+        subject = str(claim.get("subject") or "")
+        obj = str(claim.get("object") or "")
+        key = f"claim:{predicate}:{subject}:{obj}:{claim.get('source_page')}"
+        if key in seen:
+            continue
+        seen.add(key)
+        proposals.append(
+            {
+                "action": "keep_fact",
+                "title": f"{predicate}: {subject} {obj}".strip()[:255],
+                "fingerprint": f"keep_fact:{key}",
+                "source_page": claim.get("source_page"),
+                "source_text": str(claim.get("source_text") or ""),
+                "payload": {
+                    "category": "claim",
+                    "predicate": predicate,
+                    "subject": subject,
+                    "object": obj,
+                    "value": obj or subject,
+                    "modality": claim.get("modality") or "",
+                    "verification": claim.get("verification") or "",
+                },
+            }
+        )
     return proposals
 
 
@@ -399,6 +497,8 @@ def _is_ephemeral_role(role: str) -> bool:
         "invité",
         "invite",
         "scrutateur",
+        "représentant permanent",
+        "representant permanent",
     }
 
 
@@ -409,6 +509,8 @@ def _officer_proposals(result: dict, event_date: str) -> list[dict]:
     rows = []
     for relation in result.get("relations") or []:
         if relation.get("relation_type") != "holds_role" or relation.get("status") != "resolved":
+            continue
+        if str(relation.get("modality") or "") in {"rejected", "proposed", "authorized", "conditional"}:
             continue
         name = str(relation.get("source") or "").strip()
         role = str(relation.get("target") or "").strip()
@@ -433,6 +535,7 @@ def _structured_officer_proposal(officer: dict, event_date: str) -> dict:
     if _is_ephemeral_role(role):
         return {}
     mandate = str(officer.get("mandate") or "current")
+    officer_date = str(officer.get("date") or event_date or "")
     action = {"leaving": "close_officer", "modified": "update_officer"}.get(mandate, "add_officer")
     payload = {
         "name": name,
@@ -445,17 +548,17 @@ def _structured_officer_proposal(officer: dict, event_date: str) -> dict:
         "mandate": mandate,
     }
     if mandate == "leaving":
-        payload["valid_to"] = event_date
+        payload["valid_to"] = officer_date
         title = f"{role} partant — {name}"
     elif mandate == "appointed":
-        payload["valid_from"] = event_date
+        payload["valid_from"] = officer_date
         title = f"{role} — {name}"
     else:
         title = f"{role} — {name}"
     return {
         "action": action,
         "title": title[:255],
-        "fingerprint": f"{action}:{name}:{role}:{mandate}:{event_date}",
+        "fingerprint": f"{action}:{name}:{role}:{mandate}:{officer_date}",
         "source_page": officer.get("source_page"),
         "source_text": officer.get("source_text") or "",
         "payload": payload,
@@ -469,10 +572,13 @@ def _stakeholder_proposals(result: dict) -> list[dict]:
         if fact.get("category") != "percentage":
             continue
         excerpt = str(fact.get("source_text") or "")
-        matched = [item for item in names if str(item.get("normalized_value") or "") in excerpt]
-        if len(matched) != 1:
+        if not _HOLDING.search(excerpt):
             continue
-        name = str(matched[0].get("normalized_value") or "").strip()
+        matched = [item for item in names if str(item.get("normalized_value") or "") in excerpt]
+        holder = _holding_subject(excerpt, matched)
+        if holder is None:
+            continue
+        name = str(holder.get("normalized_value") or "").strip()
         percentage = str(fact.get("normalized_value") or "")
         rows.append(
             {
@@ -484,11 +590,58 @@ def _stakeholder_proposals(result: dict) -> list[dict]:
                 "payload": {
                     "name": name,
                     "percentage": percentage,
-                    "person_kind": "legal" if matched[0].get("category") == "organization" else "natural",
+                    "person_kind": "legal" if holder.get("category") == "organization" else "natural",
                 },
             }
         )
     return rows
+
+
+def _holding_subject(excerpt: str, matched: list[dict]) -> dict | None:
+    verb = _HOLDING.search(excerpt or "")
+    if verb is None:
+        return None
+    before = excerpt[: verb.start()]
+    holders = [item for item in matched if str(item.get("normalized_value") or "") in before]
+    unique_holders = _unique_named_facts(holders)
+    if len(unique_holders) == 1:
+        return unique_holders[0]
+    unique_matched = _unique_named_facts(matched)
+    if len(unique_matched) == 1:
+        return unique_matched[0]
+    return None
+
+
+def _unique_named_facts(items: list[dict]) -> list[dict]:
+    unique = []
+    seen = set()
+    for item in items:
+        name = _normalize_name(item.get("normalized_value") or "")
+        if not name or name in seen:
+            continue
+        seen.add(name)
+        unique.append(item)
+    return unique
+
+
+def _ensure_destination_supported(proposal: OrganizationAtlasExtractionProposal, action: str) -> None:
+    payload = proposal.payload or {}
+    source_text = proposal.source_text or ""
+    if action == "add_event":
+        modality = str(payload.get("modality") or "")
+        if proposal.action == "add_event" or modality == "actual":
+            return
+        raise ProposalReviewError("This fact is not an attested realized event.")
+    if action == "add_stakeholder":
+        if proposal.action == "add_stakeholder" or _HOLDING.search(source_text):
+            return
+        raise ProposalReviewError("This fact is not an attested holding.")
+    if action == "add_officer":
+        if proposal.action in {"add_officer", "close_officer", "update_officer"}:
+            return
+        if payload.get("name") and payload.get("role"):
+            return
+        raise ProposalReviewError("This fact is not an attested mandate.")
 
 
 def _ensure_applicable(proposal: OrganizationAtlasExtractionProposal) -> None:
@@ -504,6 +657,11 @@ def _ensure_applicable(proposal: OrganizationAtlasExtractionProposal) -> None:
         resolved = proposal.action in {"add_officer", "close_officer", "update_officer", "add_stakeholder"}
         if not resolved or _applied_person(proposal) is None:
             raise ProposalReviewError("An ambiguous identity needs a chosen person before it can be applied.")
+    if _matched_person_changed(proposal):
+        payload["review_status"] = "conflict"
+        proposal.payload = payload
+        proposal.save(update_fields=["payload", "updated_at"])
+        raise ProposalReviewError("The matched business record changed after the proposal was generated.")
     for dependency in _dependency_proposals(proposal):
         dep_status = (dependency.payload or {}).get("review_status")
         if dep_status in {"rejected", "blocked"}:
@@ -523,35 +681,65 @@ def _with_review(proposal: dict, organization, group_id: str) -> dict:
 
 
 def _identity_review(organization, payload: dict, action: str) -> dict:
-    if action == "add_person":
-        kind = str(payload.get("officer_or_owner") or "officer")
-    else:
-        kind = "owner" if action == "add_stakeholder" else "officer"
-    matches = _people_named(organization, payload, kind)
-    role = str(payload.get("role") or "").strip()
-    role_matches = [person for person in matches if not role or person.role.casefold() == role.casefold()]
+    matches = _people_named(organization, payload)
+    supported = [person for person in matches if _identity_supported(person, payload)]
     candidates = [
         {
             "id": person.pk,
             "name": person.full_name,
             "role": person.role,
             "kind": person.officer_or_owner,
+            "birth_date": person.birth_date.isoformat() if person.birth_date else "",
         }
         for person in matches
     ]
-    if len(matches) > 1 and len(role_matches) != 1:
-        return {"identity": "ambiguous", "candidates": candidates}
-    if len(role_matches) == 1 or len(matches) == 1:
-        chosen = role_matches[0] if len(role_matches) == 1 else matches[0]
-        return {"identity": "matched", "candidates": candidates, "matched_person_id": chosen.pk}
+    if len(supported) == 1 and not _birth_date_conflict(supported[0], payload):
+        return {"identity": "matched", "candidates": candidates, "matched_person_id": supported[0].pk}
+    if matches:
+        return {"identity": "ambiguous", "candidates": candidates, "match_reason": "lexical_name"}
     return {"identity": "new", "candidates": []}
 
 
-def _people_named(organization, payload: dict, kind: str) -> list[OrganizationAtlasPerson]:
+def _identity_supported(person: OrganizationAtlasPerson, payload: dict) -> bool:
+    if _birth_date_conflict(person, payload):
+        return False
+    payload_birth = str(payload.get("birth_date") or "")
+    if payload_birth and person.birth_date and person.birth_date.isoformat() == payload_birth:
+        return True
+    role = str(payload.get("role") or "").strip()
+    return bool(role) and person.role.casefold() == role.casefold()
+
+
+def _matched_person_changed(proposal: OrganizationAtlasExtractionProposal) -> bool:
+    if proposal.action not in {"add_officer", "close_officer", "update_officer"}:
+        return False
+    payload = proposal.payload or {}
+    if payload.get("chosen_person_id") or payload.get("identity") != "matched":
+        return False
+    matched_id = payload.get("matched_person_id")
+    if not matched_id:
+        return False
+    person = OrganizationAtlasPerson.objects.filter(pk=matched_id, organization=proposal.organization).first()
+    if person is None:
+        return True
+    role = str(payload.get("role") or "").strip()
+    return bool(role) and bool(person.role) and person.role.casefold() != role.casefold()
+
+
+def _birth_date_conflict(person: OrganizationAtlasPerson, payload: dict) -> bool:
+    payload_birth = str(payload.get("birth_date") or "")
+    if not payload_birth or person.birth_date is None:
+        return False
+    return person.birth_date.isoformat() != payload_birth
+
+
+def _people_named(organization, payload: dict, kind: str | None = None) -> list[OrganizationAtlasPerson]:
     wanted = _normalized_person_name(payload)
     if not wanted:
         return []
-    people = OrganizationAtlasPerson.objects.filter(organization=organization, officer_or_owner=kind)
+    people = OrganizationAtlasPerson.objects.filter(organization=organization)
+    if kind:
+        people = people.filter(officer_or_owner=kind)
     return [person for person in people if _normalized_existing_name(person) == wanted]
 
 
@@ -583,6 +771,8 @@ def _apply(proposal: OrganizationAtlasExtractionProposal):
     if proposal.action == "keep_fact":
         return None
     if proposal.action == "add_event":
+        if str((proposal.payload or {}).get("modality") or "actual") != "actual":
+            raise ProposalReviewError("This fact is not an attested realized event.")
         return _apply_event(proposal)
     if proposal.action == "add_officer":
         return _apply_officer(proposal, close=False)
@@ -636,9 +826,11 @@ def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool
             existing = applied
     valid_from = _as_date(payload.get("valid_from"))
     valid_to = _as_date(payload.get("valid_to"))
+    if close and not valid_to:
+        raise ProposalReviewError("Closing a mandate needs a known end date.")
     if existing and close:
         if existing.valid_to is None:
-            existing.valid_to = valid_to or existing.valid_from
+            existing.valid_to = valid_to
             existing.save(update_fields=["valid_to", "updated_at"])
         return existing
     if existing:
@@ -747,8 +939,9 @@ def _apply_person(proposal: OrganizationAtlasExtractionProposal, kind: str) -> O
         if matched is not None:
             return matched
     matches = _people_named(proposal.organization, payload, kind)
-    if len(matches) == 1:
-        return matches[0]
+    supported = [person for person in matches if _identity_supported(person, payload)]
+    if len(supported) == 1:
+        return supported[0]
     name = str(payload.get("name") or "").strip()
     person_kind = str(payload.get("person_kind") or "natural")
     first_name, last_name, denomination = _split_name(name, person_kind)
@@ -862,9 +1055,8 @@ def _target_fields(proposal: dict, organization, document) -> dict:
         return {}
     if action == "add_person":
         model = OrganizationAtlasPerson
-        kind = str(payload.get("officer_or_owner") or "officer")
-        matches = _people_named(organization, payload, kind)
-        target = matches[0] if len(matches) == 1 else None
+        matched_id = payload.get("matched_person_id")
+        target = OrganizationAtlasPerson.objects.filter(pk=matched_id, organization=organization).first() if matched_id else None
     elif action == "add_event":
         model = OrganizationAtlasEvent
         target = _matching_event_values(organization, document, payload)
@@ -897,16 +1089,28 @@ def _matching_event(proposal: OrganizationAtlasExtractionProposal, document):
 
 
 def _matching_event_values(organization, document, payload: dict):
+    event_date = _as_date(payload.get("date"))
     matches = OrganizationAtlasEvent.objects.filter(
         organization=organization,
         event_type=str(payload.get("event_type") or "")[:100],
-        date=_as_date(payload.get("date")),
+        date=event_date,
     )
     if document is not None:
         same_document = matches.filter(document=document).first()
         if same_document is not None:
             return same_document
-    return matches.first()
+        if event_date is None:
+            return None
+    elif event_date is None:
+        return None
+    title = str(payload.get("title") or "").strip()
+    description = str(payload.get("description") or "").strip()
+    for candidate in matches:
+        if title and candidate.title == title:
+            return candidate
+        if description and candidate.description == description:
+            return candidate
+    return None
 
 
 def _attach_event_source(
@@ -982,7 +1186,6 @@ def _source_proposals(extracted_from):
 
 def _link_group(extracted_from) -> None:
     proposals = list(_source_proposals(extracted_from))
-    event_fingerprints = [proposal.fingerprint for proposal in proposals if proposal.action == "add_event"]
     person_fingerprints = {proposal.fingerprint: proposal for proposal in proposals if proposal.action == "add_person"}
     for proposal in proposals:
         if proposal.applied:
@@ -1016,7 +1219,7 @@ def _link_group(extracted_from) -> None:
                 }
             },
         )
-        payload["depends_on"] = _depends_on(proposal, event_fingerprints, person_fingerprints)
+        payload["depends_on"] = _depends_on(proposal, person_fingerprints)
         if proposal.action == "add_stakeholder":
             conflict = _stakeholder_conflict(proposal)
             if conflict:
@@ -1042,15 +1245,14 @@ def _stakeholder_conflict(proposal: OrganizationAtlasExtractionProposal) -> dict
     }
 
 
-def _depends_on(proposal, event_fingerprints, person_fingerprints) -> list[str]:
+def _depends_on(proposal, person_fingerprints) -> list[str]:
     if proposal.action in {"add_event", "add_person", "keep_fact"}:
         return []
-    depends = list(event_fingerprints)
     kind = "owner" if proposal.action == "add_stakeholder" else "officer"
     fingerprint = f"add_person:{_normalized_person_name(proposal.payload or {})}:{kind}"
     if fingerprint in person_fingerprints:
-        depends.append(fingerprint)
-    return depends
+        return [fingerprint]
+    return []
 
 
 def _dependency_proposals(proposal: OrganizationAtlasExtractionProposal):
@@ -1078,6 +1280,36 @@ def _block_dependents(proposal: OrganizationAtlasExtractionProposal) -> None:
         dependent.save(update_fields=["payload", "updated_at"])
 
 
+def _proposal_groups(
+    proposals: list[OrganizationAtlasExtractionProposal],
+) -> list[list[OrganizationAtlasExtractionProposal]]:
+    parent = {proposal.fingerprint: proposal.fingerprint for proposal in proposals}
+
+    def find(fingerprint: str) -> str:
+        while parent[fingerprint] != fingerprint:
+            parent[fingerprint] = parent[parent[fingerprint]]
+            fingerprint = parent[fingerprint]
+        return fingerprint
+
+    known = {proposal.fingerprint: proposal for proposal in proposals}
+    for proposal in proposals:
+        for dependency in (proposal.payload or {}).get("depends_on") or []:
+            if dependency in known:
+                left = find(proposal.fingerprint)
+                right = find(dependency)
+                if left != right:
+                    parent[right] = left
+    grouped: dict[str, list[OrganizationAtlasExtractionProposal]] = {}
+    order = []
+    for proposal in proposals:
+        root = find(proposal.fingerprint)
+        if root not in grouped:
+            grouped[root] = []
+            order.append(root)
+        grouped[root].append(proposal)
+    return [grouped[root] for root in order]
+
+
 def _ordered_proposals(
     proposals: list[OrganizationAtlasExtractionProposal],
 ) -> list[OrganizationAtlasExtractionProposal]:
@@ -1101,3 +1333,61 @@ def _percentage(value) -> Decimal | None:
         return Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         return None
+
+
+_IDENTITY_ACTIONS = {
+    "add_person",
+    "add_officer",
+    "close_officer",
+    "update_officer",
+    "add_stakeholder",
+}
+
+
+def _with_identity_key(row: dict) -> dict:
+    payload = dict(row.get("payload") or {})
+    if row.get("action") in _IDENTITY_ACTIONS:
+        payload.setdefault("identity_key", _normalized_person_name(payload))
+    return {**row, "payload": payload}
+
+
+def _person_already_proposed(fact: dict, rows: list[dict]) -> bool:
+    wanted = _normalize_name(str(fact.get("normalized_value") or fact.get("value") or ""))
+    if not wanted:
+        return False
+    for row in rows:
+        if row.get("action") not in _IDENTITY_ACTIONS:
+            continue
+        payload = row.get("payload") or {}
+        if _normalized_person_name(payload) == wanted or _normalize_name(payload.get("name") or "") == wanted:
+            return True
+    return False
+
+
+def _propagate_identity(proposal: OrganizationAtlasExtractionProposal, person: OrganizationAtlasPerson) -> None:
+    if proposal.extracted_from is None:
+        return
+    identity_key = str((proposal.payload or {}).get("identity_key") or _normalized_person_name(proposal.payload or {}))
+    if not identity_key:
+        return
+    for related in _source_proposals(proposal.extracted_from):
+        if related.pk == proposal.pk or related.applied or related.action not in _IDENTITY_ACTIONS:
+            continue
+        payload = dict(related.payload or {})
+        related_key = str(payload.get("identity_key") or _normalized_person_name(payload))
+        if related_key != identity_key:
+            continue
+        allowed = {int(item["id"]) for item in payload.get("candidates") or [] if item.get("id")}
+        if allowed and person.pk not in allowed:
+            continue
+        payload["chosen_person_id"] = person.pk
+        payload["identity"] = "matched"
+        payload["matched_person_id"] = person.pk
+        if payload.get("review_status") == "blocked":
+            payload["review_status"] = "pending"
+        related.payload = payload
+        update_fields = ["payload", "updated_at"]
+        if related.action != "add_stakeholder":
+            related.target = person
+            update_fields.extend(["target_content_type", "target_object_id"])
+        related.save(update_fields=update_fields)

@@ -4,7 +4,7 @@ from .administration import parse_administration
 from .ai import enhance_extraction, summarize_pages
 from .canonical import pages_from_representation, representation_markdown
 from .engine import ENGINE_NAME, ENGINE_VERSION, extract_document, extract_text, normalize_extraction_mode
-from .evaluate import score_extraction
+from .evaluate import compare_modes, compare_results, score_extraction
 from .text import MAX_DOCUMENT_BYTES, DocumentReadError, read_document, read_document_pages
 
 __all__ = [
@@ -21,6 +21,8 @@ __all__ = [
     "read_document",
     "read_document_pages",
     "representation_markdown",
+    "compare_modes",
+    "compare_results",
     "score_extraction",
     "summarize_pages",
 ]

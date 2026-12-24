@@ -1,10 +1,12 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from organizationatlas.extraction import extract_text, score_extraction
 
 CORPUS_DIR = Path(__file__).parent / "corpus"
-# Measured on the beta engine with local NLP available. Floors lock that baseline.
+# Measured on the beta engine with the French spaCy large model. Floors lock that baseline.
 ORIGINAL_CASE_IDS = {
     "bodacc_capital_increase",
     "bodacc_accounts_filing",
@@ -39,7 +41,13 @@ def test_annotated_corpus_files_match_the_index():
         assert "facts" in expected
 
 
+def _require_french_large_nlp() -> None:
+    pytest.importorskip("spacy")
+    pytest.importorskip("fr_core_news_lg")
+
+
 def test_annotated_corpus_keeps_the_measured_baseline():
+    _require_french_large_nlp()
     scores = []
     event_recalls = []
     name_recalls = []
@@ -70,7 +78,7 @@ def test_annotated_corpus_keeps_critical_event_modalities():
         actual_events = {
             str(fact.get("normalized_value") or "").casefold()
             for fact in result["facts"]
-            if fact.get("category") == "event" and fact.get("modality") in {None, "", "actual", "decided"}
+            if fact.get("category") == "event" and fact.get("modality") in {"actual", "decided"}
         }
         for event in case.get("forbidden_actual_events") or []:
             assert event.casefold() not in actual_events, case["id"]

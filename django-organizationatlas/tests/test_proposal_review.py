@@ -162,11 +162,8 @@ def test_officer_waits_for_the_event_proposal(tmp_path, settings):
     event = document.extraction_proposals.get(action="add_event")
     person_proposal = document.extraction_proposals.get(action="add_person")
 
-    assert event.fingerprint in officer.payload["depends_on"]
+    assert event.fingerprint not in officer.payload["depends_on"]
     assert person_proposal.fingerprint in officer.payload["depends_on"]
-    with pytest.raises(ProposalReviewError):
-        accept_proposal(officer)
-    accept_proposal(event)
     with pytest.raises(ProposalReviewError):
         accept_proposal(officer)
     accept_proposal(person_proposal)
@@ -186,6 +183,10 @@ def test_rejected_event_blocks_dependent_officer(tmp_path, settings):
     event = document.extraction_proposals.get(action="add_event")
 
     reject_proposal(event, reason="not this meeting")
+    officer.refresh_from_db()
+    assert officer.payload["review_status"] != "blocked"
+    person_proposal = document.extraction_proposals.get(action="add_person")
+    reject_proposal(person_proposal, reason="wrong identity")
     officer.refresh_from_db()
     assert officer.payload["review_status"] == "blocked"
     with pytest.raises(ProposalReviewError):
@@ -264,7 +265,7 @@ def test_shadow_extraction_does_not_create_proposals(tmp_path, settings):
     extract_stored_document(document)
     assert document.extraction_proposals.count() == 0
     document.refresh_from_db()
-    assert "Jean Dupont" in document.search_data["names"]
+    assert "Jean Dupont" in document.search_data["shadow"]["names"]
 
 
 @pytest.mark.django_db

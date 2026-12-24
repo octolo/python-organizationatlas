@@ -42,7 +42,7 @@ Three comparable modes are available: `nlp_only` (default), `llm_only` and
 model without NLP candidates. Each result records `mode` and runtime
 `metrics` such as duration, page count and token usage when AI ran.
 
-`score_extraction()` compares names, events and modalities with an annotated
+`compare_modes()` scores the same text in `nlp_only` and `llm_only`. `score_extraction()` compares names, events and modalities with an annotated
 reference set and returns precision, recall and F1. Participant tables, a vote
 on the following page, and weak OCR pages are handled in the deterministic
 engine.
@@ -50,3 +50,12 @@ engine.
 A small anonymized corpus of real filing excerpts lives in `tests/corpus/`.
 It is annotated independently of the engine and is used to measure quality
 beyond the synthetic examples.
+
+The default test extra does not install NLP or OCR. Corpus F1 and name-recall
+floors run only when `fr_core_news_lg` is installed. Install the complete
+profile with:
+
+```bash
+pip install "python-organizationatlas[test-full]"
+python -m spacy download fr_core_news_lg
+```

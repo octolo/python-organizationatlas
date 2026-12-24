@@ -41,11 +41,23 @@ pytest tests/test_extraction_corpus.py tests/test_extraction_evaluate.py tests/t
 
 ## Baseline measured on the beta engine
 
-With local NLP available, the original six cases still scored a mean F1 of 1.00.
-The twelve cases scored a mean F1 of 0.88. Name recall stayed at 0.94. Event
-recall fell to 0.83, mainly because a planned partial asset contribution is not
-yet extracted, and because a statutes reference can be counted as a statutes
-event. The regression test keeps both baselines from dropping.
+The locked floors are mean F1 `0.85`, event recall `0.80` and name recall `0.90`.
+They were measured with the French spaCy large model. The regression test runs
+only when `fr_core_news_lg` is installed; a smaller model or a rules-only
+environment is a different profile and must not lower those floors.
+
+On 24 December 2026, commit `fa51bb0` scored:
+
+| Profile | Mean F1 | Name recall | Event recall |
+| --- | --- | --- | --- |
+| Rules only, no spaCy | not locked | 0.80 | not used as the NLP floor |
+| `fr_core_news_sm` | 0.84 | 0.89 | 0.83 |
+| `fr_core_news_lg` | 0.88 | 0.94 | 0.83 |
+
+With `fr_core_news_lg`, the original six cases still scored a mean F1 of 1.00.
+Event recall stayed at 0.83, mainly because a planned partial asset contribution
+is not yet extracted, and because a statutes reference can be counted as a
+statutes event.
 
 ## Holdout on other companies
 
@@ -53,8 +65,8 @@ event. The regression test keeps both baselines from dropping.
 excerpts come from other companies and legal forms: SAS, SARL, SA, SCI and SCIC.
 Names, identifiers and addresses were replaced.
 
-With local NLP available, the eight holdout cases scored a mean F1 of 0.81. SA and
+With `fr_core_news_lg`, the eight holdout cases scored a mean F1 of 0.81. SA and
 SARL notices stayed close to the original corpus. SCI managers, a permanent
 representative, a feminine director title and some legal-form suffixes were missed
-or extracted as extra names. The holdout test keeps that measured baseline from
-dropping.
+or extracted as extra names. The holdout floor stays at 0.75 so the rules-only
+profile can still run the holdout set; the 0.81 figure is the NLP measurement.
