@@ -43,21 +43,21 @@ def test_two_meetings_of_the_same_type_on_the_same_day_stay_distinct(tmp_path, s
     first = _document(
         tmp_path,
         settings,
-        "Assemblée générale extraordinaire le 15 juin 2026. Nomination de Jean Dupont.",
+        "L'assemblée générale extraordinaire s'est tenue le 15 juin 2026. Nomination de Jean Dupont.",
         organization,
         "age.txt",
     )
     second = _document(
         tmp_path,
         settings,
-        "Assemblée générale ordinaire le 15 juin 2026. Approbation des comptes.",
+        "L'assemblée générale ordinaire s'est tenue le 15 juin 2026. Approbation des comptes.",
         organization,
         "ago.txt",
     )
     extract_stored_document(first)
     extract_stored_document(second)
-    first_event = accept_proposal(first.extraction_proposals.get(fingerprint="add_event:assemblée générale:2026-06-15"))
-    second_event = accept_proposal(second.extraction_proposals.get(fingerprint="add_event:assemblée générale:2026-06-15"))
+    first_event = accept_proposal(first.extraction_proposals.get(action="add_event", title="assemblée générale"))
+    second_event = accept_proposal(second.extraction_proposals.get(action="add_event", title="assemblée générale"))
 
     assert first_event.pk != second_event.pk
     assert OrganizationAtlasEvent.objects.filter(organization=organization, event_type="assemblée générale").count() == 2

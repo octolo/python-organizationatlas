@@ -7,7 +7,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-RULE_VERSION = "5"
+RULE_VERSION = "6"
 
 _ORG_FORMS = ("SAS", "SA", "SARL", "SCI", "SNC", "SEL", "SCA")
 _ORG_NOISE = {
@@ -92,17 +92,29 @@ _HELD_ON_NOTICE = re.compile(r"sur\s+convocations?", flags=re.IGNORECASE)
 _ROLES = (
     "président du conseil d'administration",
     "président du conseil d’administration",
+    "présidente du conseil d'administration",
+    "présidente du conseil d’administration",
     "directeur général",
     "directeur general",
+    "directrice générale",
+    "directrice generale",
     "président",
     "president",
+    "présidente",
+    "presidente",
     "gérant",
     "gerant",
+    "gérante",
+    "gerante",
     "administrateur",
+    "administratrice",
     "commissaire aux comptes",
     "représentant permanent",
     "representant permanent",
     "liquidateur",
+    "liquidatrice",
+    "secrétaire de séance",
+    "secretaire de seance",
 )
 
 

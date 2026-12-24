@@ -10,7 +10,11 @@ class Command(BaseCommand):
     def add_arguments(self, parser):
         parser.add_argument("--document-id", type=int, help="Extract one document.")
         parser.add_argument("--code", help="Extract documents of one organization code.")
-        parser.add_argument("--force", action="store_true", help="Extract again even if the file has not changed.")
+        parser.add_argument(
+            "--force",
+            action="store_true",
+            help="Re-run analysis even if the file has not changed. Keeps the canonical representation unless the file is reread, and keeps applied or rejected proposals.",
+        )
         parser.add_argument("--limit", type=int, help="Extract at most this many documents.")
         parser.add_argument("--offset", type=int, default=0, help="Skip this many documents before extracting.")
 

@@ -6,7 +6,7 @@ EXPECTED = {
     "names": ["Jean Dupont"],
     "events": ["assemblée générale"],
     "facts": [
-        {"category": "event", "normalized_value": "assemblée générale", "modality": "actual"},
+        {"category": "event", "normalized_value": "assemblée générale", "modality": "unknown"},
     ],
 }
 

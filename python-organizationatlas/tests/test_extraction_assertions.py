@@ -5,12 +5,15 @@ from organizationatlas.extraction import ai as extraction_ai
 def test_nlp_result_exposes_versioned_claims_and_evidence():
     result = extract_text("M. Jean Dupont, directeur général. Assemblée générale le 12/05/2026.")
 
-    assert result["assertion_schema_version"] == "1.0"
+    assert result["assertion_schema_version"] == "2.0"
+    assert result["run_id"]
+    assert result["entities"]
     assert result["claims"]
     assert result["evidence"]
     holds = [claim for claim in result["claims"] if claim.get("predicate") == "holds_role"]
     assert holds
     assert holds[0]["evidence_id"]
+    assert holds[0]["evidence_refs"]
     evidence = next(item for item in result["evidence"] if item["id"] == holds[0]["evidence_id"])
     assert evidence["exact_quote"]
     assert evidence["location_status"] in {"located", "ambiguous"}
@@ -56,7 +59,7 @@ def test_unknown_llm_predicate_is_kept_as_an_unclassified_claim(monkeypatch):
     claim = next(item for item in enhanced["claims"] if item.get("predicate") == "pledged_to")
     assert claim["subject"] == "ABC SAS"
     assert claim["object"] == "Banque Nord"
-    assert claim["verification"] == "supported_by_source"
+    assert claim["verification"] == "unverified"
     assert any(item.get("kind") == "instrument" for item in enhanced["claims"] if item.get("predicate") == "mentions")
 
 

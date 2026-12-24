@@ -26,6 +26,18 @@ reading and extraction can be scored together.
 | `unanimous_partial_contribution` | Minutes | Planned contribution and appointment of a contribution auditor |
 | `statuts_updated` | Statutes | Updated articles of association |
 
+## Gold assertions
+
+`gold/` is a synthetic assertion-level set used by the benchmark. Each case
+records actors, predicates, modality, polarity, evidence, dates, holding basis
+and the business actions that must stay forbidden. Native PDF and OCR-like
+texts are included. The live LLM benchmark stays off until it is explicitly
+enabled with a cost budget.
+
+```bash
+python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold
+```
+
 ## Scoring
 
 `score_extraction()` compares names, events and modalities. Officers are scored

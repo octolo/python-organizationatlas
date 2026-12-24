@@ -47,6 +47,13 @@ reference set and returns precision, recall and F1. Participant tables, a vote
 on the following page, and weak OCR pages are handled in the deterministic
 engine.
 
+The gold benchmark stays off unless `--run` is set. A live LLM comparison also
+needs `--live` and `--max-cost`, plus a configured aiproviders key:
+
+```bash
+python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold --live --max-cost 1 --provider openai
+```
+
 A small anonymized corpus of real filing excerpts lives in `tests/corpus/`.
 It is annotated independently of the engine and is used to measure quality
 beyond the synthetic examples.

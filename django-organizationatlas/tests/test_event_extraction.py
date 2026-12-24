@@ -11,7 +11,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasPerson,
 )
 from django_organizationatlas.services.extraction import extract_stored_event
-from django_organizationatlas.services.proposals import accept_proposal, accept_proposals
+from django_organizationatlas.services.proposals import accept_proposal, accept_proposals, choose_person
 
 
 ADMINISTRATION = (
@@ -62,7 +62,9 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
     opening = event.extraction_proposals.get(action="add_officer", payload__role="Président")
     assert closing.payload["name"] == "Lionel Brahami"
     assert closing.payload["valid_to"] == "2013-03-21"
-    assert closing.target == president
+    assert closing.payload["identity"] == "ambiguous"
+    assert president.pk in {item["id"] for item in closing.payload.get("candidates") or []}
+    assert closing.target is None
     assert opening.payload["name"] == "Nicolas Berbigier"
     assert opening.payload["valid_from"] == "2013-03-21"
     assert opening.target_content_type.model == "organizationatlasperson"
@@ -74,6 +76,9 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
     assert modified.payload["last_name"] == "Baraban"
     assert event.extraction_proposals.filter(action="add_event").count() == 0
 
+    for person_proposal in event.extraction_proposals.filter(action="add_person"):
+        if (person_proposal.payload or {}).get("identity") == "ambiguous":
+            choose_person(person_proposal, president.pk)
     accept_proposals(event.extraction_proposals.filter(action="add_person"))
     closed = accept_proposal(closing)
     opened = accept_proposal(opening)

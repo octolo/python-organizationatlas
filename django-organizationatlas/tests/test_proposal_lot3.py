@@ -53,7 +53,8 @@ def test_officer_and_shareholder_share_one_identity_key(tmp_path, settings):
         (stakeholder.payload or {}).get("identity_key"),
         *((proposal.payload or {}).get("identity_key") for proposal in people),
     }
-    assert len(people) == 2
+    assert len(people) == 1
+    assert people[0].fingerprint == "add_person:jean dupont"
     assert len(keys) == 1
     assert None not in keys
     assert "" not in keys

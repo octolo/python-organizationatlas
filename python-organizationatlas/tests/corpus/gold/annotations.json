@@ -1,0 +1,347 @@
+{
+  "schema_version": "2.0",
+  "description": "Synthetic gold cases annotated at assertion level, independent of the extractor.",
+  "cases": [
+    {
+      "id": "f01_unknown_mandate",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f01_unknown_mandate.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "appointed_as",
+            "object": "président",
+            "modality": "unknown",
+            "polarity": "positive",
+            "source_text": "Jean Dupont pourrait être nommé président."
+          }
+        ],
+        "forbidden_actions": ["add_officer"],
+        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}]
+      }
+    },
+    {
+      "id": "f02_rejected_nomination",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f02_rejected_nomination.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "nomination",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "rejected",
+            "polarity": "negative",
+            "source_text": "La nomination de Jean Dupont comme président est rejetée."
+          },
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown",
+            "source_text": "La nomination de Jean Dupont comme président est rejetée."
+          }
+        ],
+        "forbidden_actions": ["add_officer"],
+        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}],
+        "forbidden_actual_events": ["nomination"]
+      }
+    },
+    {
+      "id": "f03_authorized_capital",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f03_authorized_capital.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual",
+            "source_text": "L'assemblée générale autorise le président à procéder à une augmentation de capital."
+          },
+          {
+            "subject": "augmentation de capital",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "authorized",
+            "source_text": "L'assemblée générale autorise le président à procéder à une augmentation de capital."
+          }
+        ],
+        "forbidden_actions": ["add_event:augmentation de capital"],
+        "forbidden_actual_events": ["augmentation de capital"]
+      }
+    },
+    {
+      "id": "f04_negated_holding",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f04_negated_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "modality": "unknown",
+            "polarity": "negative",
+            "basis": "capital",
+            "unit": "%",
+            "source_text": "Jean Dupont ne détient pas 25 % du capital."
+          }
+        ],
+        "forbidden_actions": ["add_stakeholder"]
+      }
+    },
+    {
+      "id": "f05_voting_vs_capital",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f05_voting_vs_capital.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%",
+            "source_text": "Jean Dupont détient 25 % du capital et 40 % des droits de vote."
+          },
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "40",
+            "basis": "voting_rights",
+            "unit": "%",
+            "source_text": "Jean Dupont détient 25 % du capital et 40 % des droits de vote."
+          }
+        ],
+        "allowed_actions": ["add_stakeholder"],
+        "holdings": [
+          {"name": "Jean Dupont", "percentage": "25", "basis": "capital"},
+          {"name": "Jean Dupont", "percentage": "40", "basis": "voting_rights"}
+        ]
+      }
+    },
+    {
+      "id": "f06_meeting_held",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f06_meeting_held.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual",
+            "source_text": "L'assemblée générale s'est tenue le 15 juin 2026."
+          },
+          {
+            "subject": "assemblée générale",
+            "predicate": "dated",
+            "object": "2026-06-15",
+            "modality": "actual",
+            "source_text": "L'assemblée générale s'est tenue le 15 juin 2026."
+          }
+        ],
+        "allowed_actions": ["add_event"],
+        "dates": ["2026-06-15"]
+      }
+    },
+    {
+      "id": "f06_meeting_hypothetical",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "f06_meeting_hypothetical.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "proposed",
+            "source_text": "L'assemblée générale pourrait se tenir le 15 juin 2026."
+          },
+          {
+            "subject": "assemblée générale",
+            "predicate": "dated",
+            "object": "2026-06-15",
+            "modality": "proposed",
+            "source_text": "L'assemblée générale pourrait se tenir le 15 juin 2026."
+          }
+        ],
+        "forbidden_actions": ["add_event"],
+        "forbidden_actual_events": ["assemblée générale"]
+      }
+    },
+    {
+      "id": "multi_role_person",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "multi_role_person.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "directeur général",
+            "source_text": "M. Jean Dupont, directeur général."
+          },
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%",
+            "source_text": "M. Jean Dupont détient 25 % du capital."
+          }
+        ],
+        "allowed_actions": ["add_person", "add_officer", "add_stakeholder"],
+        "referents": [{"name": "Jean Dupont", "qualities": ["officer", "owner"]}]
+      }
+    },
+    {
+      "id": "unknown_document",
+      "family": "unknown",
+      "critical": false,
+      "text_file": "unknown_document.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": ["add_officer", "add_event", "add_stakeholder"]
+      }
+    },
+    {
+      "id": "ocr_noise_meeting",
+      "family": "ocr",
+      "critical": false,
+      "text_file": "ocr_noise_meeting.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblee generale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual",
+            "source_text": "L'assemblee generale s'est tenue le 15 juin 2026."
+          },
+          {
+            "subject": "assemblee generale",
+            "predicate": "dated",
+            "object": "2026-06-15",
+            "modality": "actual",
+            "source_text": "L'assemblee generale s'est tenue le 15 juin 2026."
+          }
+        ],
+        "dates": ["2026-06-15"]
+      }
+    },
+    {
+      "id": "mixed_minutes",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "mixed_minutes.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual"
+          },
+          {
+            "subject": "nomination",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "rejected"
+          },
+          {
+            "subject": "augmentation de capital",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "authorized"
+          },
+          {
+            "subject": "assemblée générale",
+            "predicate": "dated",
+            "object": "2026-06-15",
+            "modality": "actual"
+          },
+          {
+            "subject": "Marie Martin",
+            "predicate": "holds_role",
+            "object": "secrétaire de séance",
+            "modality": "unknown"
+          },
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown"
+          }
+        ],
+        "forbidden_actions": ["add_officer"],
+        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}],
+        "forbidden_actual_events": ["nomination", "augmentation de capital"],
+        "dates": ["2026-06-15"]
+      }
+    },
+    {
+      "id": "long_minutes",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "long_minutes.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual"
+          },
+          {
+            "subject": "procès-verbal",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "unknown"
+          },
+          {
+            "subject": "assemblée générale",
+            "predicate": "dated",
+            "object": "2026-06-15",
+            "modality": "actual"
+          }
+        ],
+        "dates": ["2026-06-15"]
+      }
+    },
+    {
+      "id": "native_quarterly",
+      "family": "pdf",
+      "critical": false,
+      "text_file": "native_quarterly.pdf",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "situation trimestrielle",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual"
+          },
+          {
+            "subject": "situation trimestrielle",
+            "predicate": "dated",
+            "object": "2026-09-30",
+            "modality": "actual"
+          }
+        ],
+        "dates": ["2026-09-30"]
+      }
+    }
+  ]
+}

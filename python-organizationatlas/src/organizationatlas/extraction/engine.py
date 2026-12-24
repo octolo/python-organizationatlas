@@ -8,7 +8,7 @@ import time
 from typing import Any
 
 from .administration import parse_administration
-from .assertions import attach_assertions
+from .assertions import attach_assertions, finalize_assertions
 from .canonical import (
     build_representation,
     pages_from_representation,
@@ -20,7 +20,7 @@ from .rules import RULE_VERSION, RULES
 from .text import DocumentReadError, read_document_details
 
 ENGINE_NAME = "organizationatlas.extraction"
-ENGINE_VERSION = "15"
+ENGINE_VERSION = "21"
 EXTRACTION_MODES = ("nlp_only", "llm_only", "hybrid")
 _MEETING_EVENTS = {
     "assemblée générale",
@@ -36,6 +36,13 @@ _MEETING_EVENTS = {
     "souscription",
     "souscripteurs",
 }
+_MEETING_OCCURRENCE_EVENTS = {
+    "assemblée générale",
+    "assemblee generale",
+    "procès-verbal",
+    "proces-verbal",
+}
+_DOCUMENT_EVENTS = _MEETING_EVENTS - _MEETING_OCCURRENCE_EVENTS - {"convocation"}
 _AUTHORIZED = re.compile(
     r"\b(autorise|autorisent|autorisation|autorisée?s?|projet d(?:e|')|projets d(?:e|'))\b",
     flags=re.IGNORECASE,
@@ -63,9 +70,22 @@ _REALIZED = re.compile(
     flags=re.IGNORECASE,
 )
 _PREDECESSOR = re.compile(r"\b(prédécesseur|predecesseur|ancienne?|ex-)\b", flags=re.IGNORECASE)
-_ROLE_LINK = re.compile(r",|\||comme|qualité|qualite|nomm", flags=re.IGNORECASE)
+_ROLE_LINK = re.compile(r",|\||comme|qualité|qualite|nomm|désign|design", flags=re.IGNORECASE)
 _ATTESTED = re.compile(
     r"(modification survenue|\bnomination du\b|décide(?:nt)? de nommer|est nommé|sont nommés)",
+    flags=re.IGNORECASE,
+)
+_HYPOTHETICAL = re.compile(
+    r"\b(pourrait|pourraient)\b",
+    flags=re.IGNORECASE,
+)
+_NOT_HELD = re.compile(
+    r"n['’]a pas eu lieu|ne s['’]est pas tenue|n['’]ont pas eu lieu|n['’]a pas été tenue|"
+    r"n['’]a pas ete tenue",
+    flags=re.IGNORECASE,
+)
+_MEETING_ACT = re.compile(
+    r"\b(autorise|autorisent|décide|decide|décident|decident|nomme|nomment|approuve|approuvent)\b",
     flags=re.IGNORECASE,
 )
 _VOTE_ADOPTED = re.compile(
@@ -135,7 +155,8 @@ _SIGNATURE_OFFICER = re.compile(
     r"(?:(?i:certifi[ée]e?s?\s+conforme\s+par\s+(?:le\s+|la\s+)?))?"
     r"(?:(?i:le|la)\s+)?"
     r"(?P<role>(?i:président(?:e)?|president(?:e)?|gérant(?:e)?|gerant(?:e)?|"
-    r"directeur général|directeur general))"
+    r"directeur général|directeur general|directrice générale|directrice generale|"
+    r"administrateur|administratrice))"
     r"\s*[:.]?\s*\n+\s*"
     r"(?P<name>[A-ZÉÈÀÂÎÔÛ][\w'’-]+(?:\s+[A-ZÉÈÀÂÎÔÛ][\w'’-]+)+)"
     r"[ \t]*(?:\n|$)",
@@ -148,8 +169,13 @@ _ROLE_NAME_NOISE = {
     "gérant",
     "gerant",
     "directeur",
+    "directrice",
     "général",
     "general",
+    "administrateur",
+    "administratrice",
+    "gérante",
+    "gerante",
     "feuille",
     "présence",
     "presence",
@@ -184,6 +210,7 @@ def extract_text(text: str, *, page: int | None = None, mode: str = "nlp_only") 
     )
     stamp_representation(result)
     result["coverage"] = _coverage(result)
+    finalize_assertions(result, pages)
     return attach_metrics(result, mode=resolved, read_ms=0, nlp_ms=nlp_ms, started=started)
 
 
@@ -212,6 +239,7 @@ def extract_document(
         result["representation"] = representation
         stamp_representation(result)
         result["coverage"] = _coverage(result)
+        finalize_assertions(result, pages)
         return attach_metrics(result, mode=resolved, read_ms=read_ms, nlp_ms=nlp_ms, started=started)
     read_started = time.perf_counter()
     try:
@@ -226,6 +254,7 @@ def extract_document(
         )
         stamp_representation(result)
         result["coverage"] = _coverage(result)
+        finalize_assertions(result, [])
         return attach_metrics(
             result,
             mode=resolved,
@@ -249,6 +278,7 @@ def extract_document(
     )
     stamp_representation(result)
     result["coverage"] = _coverage(result)
+    finalize_assertions(result, pages)
     return attach_metrics(result, mode=resolved, read_ms=read_ms, nlp_ms=nlp_ms, started=started)
 
 
@@ -401,23 +431,30 @@ def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
     """Return the factual modality of an event mention in its sentence."""
     text = sentence or ""
     page = page_text or text
-    if _REJECTED.search(text) or _event_not_carried(text, event_name):
+    meeting = event_name in _MEETING_OCCURRENCE_EVENTS
+    if _REJECTED.search(text) or _event_not_carried(text, event_name) or (meeting and _NOT_HELD.search(text)):
         return "rejected"
-    if _CONDITIONAL.search(text) and event_name not in _MEETING_EVENTS:
+    if _HYPOTHETICAL.search(text):
+        return "proposed"
+    if _CONDITIONAL.search(text):
         return "conditional"
     if _CONVOCATION.search(text) and not (
         event_name in _MEETING_EVENTS and event_name != "convocation" and _HELD_ON_NOTICE.search(text)
     ):
         return "proposed"
-    if _AUTHORIZED.search(text) and event_name not in _MEETING_EVENTS:
+    if _AUTHORIZED.search(text) and not (meeting and _MEETING_ACT.search(text)):
         if re.search(r"\bprojets?\b", text, flags=re.IGNORECASE):
             return "proposed"
         return "authorized"
     if _DRAFT.search(text):
         return "proposed"
-    if _UNSUBSTANTIATED.search(text) and event_name not in _MEETING_EVENTS:
+    if _UNSUBSTANTIATED.search(text) and not meeting:
         return "unknown"
-    if event_name in _MEETING_EVENTS or _REALIZED.search(text) or _ATTESTED.search(text):
+    if _REALIZED.search(text) or _ATTESTED.search(text):
+        return "actual"
+    if meeting and (_MEETING_ACT.search(text) or _HELD_ON_NOTICE.search(text)):
+        return "actual"
+    if event_name in _DOCUMENT_EVENTS:
         return "actual"
     if event_name == "nomination" and (
         _ATTESTED.search(page) or re.search(r"modification survenue", page, flags=re.IGNORECASE)
@@ -924,7 +961,12 @@ def _pair(
 
 def _holds_role_supported(sentence: str, source: dict[str, Any], target: dict[str, Any]) -> bool:
     text = sentence or ""
-    if _PREDECESSOR.search(text) or _REJECTED.search(text) or _DRAFT.search(text):
+    if (
+        _PREDECESSOR.search(text)
+        or _REJECTED.search(text)
+        or _DRAFT.search(text)
+        or _HYPOTHETICAL.search(text)
+    ):
         return False
     name = str(source.get("normalized_value") or source.get("value") or "")
     role = str(target.get("normalized_value") or target.get("value") or "")
@@ -1033,6 +1075,7 @@ def _coverage(result: dict[str, Any]) -> dict[str, Any]:
     pages = representation.get("pages") or []
     blocks = representation.get("blocks") or []
     facts = result.get("facts") or []
+    _mark_uncertain_page_claims(result, pages)
     used_blocks = 0
     for block in blocks:
         text = str((block or {}).get("text") or "")
@@ -1073,7 +1116,31 @@ def _coverage(result: dict[str, Any]) -> dict[str, Any]:
             1 for fact in facts if fact.get("category") == "event" and fact.get("modality") not in {None, "", "actual"}
         ),
         "unclassified_facts": sum(1 for fact in facts if fact.get("category") in {"place", "amount", "date"}),
+        "pages_empty": sum(1 for page in pages if isinstance(page, dict) and not str(page.get("text") or "").strip()),
+        "claims_ambiguous": sum(
+            1 for claim in result.get("claims") or [] if claim.get("location_status") == "ambiguous"
+        ),
+        "claims_unlocated": sum(
+            1 for claim in result.get("claims") or [] if claim.get("location_status") == "unlocated"
+        ),
+        "claims_unverified": sum(
+            1 for claim in result.get("claims") or [] if claim.get("verification") == "unverified"
+        ),
     }
+
+
+def _mark_uncertain_page_claims(result: dict[str, Any], pages: list[Any]) -> None:
+    review_pages = {
+        page.get("number")
+        for page in pages
+        if isinstance(page, dict) and page.get("quality") == "review"
+    }
+    if not review_pages:
+        return
+    for claim in result.get("claims") or []:
+        if claim.get("source_page") in review_pages and claim.get("verification") == "supported_by_source":
+            claim["verification"] = "unverified"
+            claim["uncertainty"] = "ocr_review"
 
 
 def _result(

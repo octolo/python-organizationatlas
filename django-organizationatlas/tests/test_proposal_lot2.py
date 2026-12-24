@@ -83,6 +83,14 @@ def test_contradicted_capital_increase_does_not_create_an_event_proposal(tmp_pat
                 row["verification"] = "contradicted"
             facts.append(row)
         merged["facts"] = facts
+        claims = []
+        for claim in result.get("claims") or []:
+            row = dict(claim)
+            if row.get("predicate") == "mentioned" and row.get("subject") == "augmentation de capital":
+                row["modality"] = "authorized"
+                row["verification"] = "contradicted"
+            claims.append(row)
+        merged["claims"] = claims
         merged["ai"] = {"status": "applied", "provider": "fake"}
         return merged
 
