@@ -20,7 +20,7 @@ from .rules import RULE_VERSION, RULES
 from .text import DocumentReadError, read_document_details
 
 ENGINE_NAME = "organizationatlas.extraction"
-ENGINE_VERSION = "21"
+ENGINE_VERSION = "22"
 EXTRACTION_MODES = ("nlp_only", "llm_only", "hybrid")
 _MEETING_EVENTS = {
     "assemblée générale",
@@ -85,7 +85,13 @@ _NOT_HELD = re.compile(
     flags=re.IGNORECASE,
 )
 _MEETING_ACT = re.compile(
-    r"\b(autorise|autorisent|décide|decide|décident|decident|nomme|nomment|approuve|approuvent)\b",
+    r"\b(autorise|autorisent|décide|decide|décident|decident|nomme|nomment|approuve|approuvent|"
+    r"adoptée?s?|adopte|statuant)\b",
+    flags=re.IGNORECASE,
+)
+_MINUTES_HEADER = re.compile(
+    r"(?:extrait\s+du\s+)?proc[eè]s[- ]verbal\b"
+    r"|assembl[ée]e\s+g[ée]n[ée]rale\s+des\s+associ",
     flags=re.IGNORECASE,
 )
 _VOTE_ADOPTED = re.compile(
@@ -452,7 +458,9 @@ def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
         return "unknown"
     if _REALIZED.search(text) or _ATTESTED.search(text):
         return "actual"
-    if meeting and (_MEETING_ACT.search(text) or _HELD_ON_NOTICE.search(text)):
+    if meeting and (
+        _MEETING_ACT.search(text) or _HELD_ON_NOTICE.search(text) or _MINUTES_HEADER.search(text)
+    ):
         return "actual"
     if event_name in _DOCUMENT_EVENTS:
         return "actual"

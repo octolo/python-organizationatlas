@@ -31,6 +31,7 @@ def test_hypothetical_mandate_stays_unsupported_for_promotion():
         if claim.get("predicate") in {"holds_role", "appointed_as"} and claim.get("subject") == "Jean Dupont"
     ]
     assert blocked
+    assert all(claim.get("predicate") == "appointed_as" for claim in blocked)
     assert all(claim.get("verification") != "supported_by_source" for claim in blocked)
     assert all(claim.get("modality") == "unknown" for claim in blocked)
     assert result["officers"] == []

@@ -204,16 +204,24 @@ def _adapt_relation_claims(
         )
         for officer in result.get("officers") or []
     }
+    from .factuality import source_blocks_mandate
+
     for relation in result.get("relations") or []:
         predicate = str(relation.get("relation_type") or "")
         subject = str(relation.get("source") or "")
         obj = str(relation.get("target") or "")
         source_text = str(relation.get("source_text") or "")
+        if (
+            predicate == "holds_role"
+            and source_blocks_mandate(source_text)
+            and "nomm" in source_text.casefold()
+        ):
+            predicate = "appointed_as"
         key = (predicate, subject.casefold(), obj.casefold(), source_text)
         mandate_key = (subject.casefold(), obj.casefold(), source_text)
         if not predicate or key in existing:
             continue
-        if predicate == "holds_role" and mandate_key in existing_mandates:
+        if predicate in {"holds_role", "appointed_as"} and mandate_key in existing_mandates:
             continue
         located = locate_quote(pages, source_text or subject, relation.get("source_page"))
         evidence_id = _add_evidence(evidence, located, source_text or subject, relation.get("source_page"))
@@ -238,7 +246,7 @@ def _adapt_relation_claims(
             qualifiers=qualifiers or None,
         )
         existing.add(key)
-        if predicate == "holds_role":
+        if predicate in {"holds_role", "appointed_as"}:
             existing_mandates.add(mandate_key)
 
 
