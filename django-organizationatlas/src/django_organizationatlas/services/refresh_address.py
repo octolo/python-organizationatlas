@@ -111,10 +111,14 @@ def _is_headquarters(obj) -> bool:
 
 
 def _store_establishment(organization, incoming, source, country):
-    rows = organization.to_organizationatlasaddress.organization_owned().select_for_update().filter(
-        source=source,
-        country_code=country,
-        valid_to__isnull=True,
+    rows = (
+        organization.to_organizationatlasaddress.organization_owned()
+        .select_for_update()
+        .filter(
+            source=source,
+            country_code=country,
+            valid_to__isnull=True,
+        )
     )
     incoming_items = _address_items(incoming)
     for row in rows:

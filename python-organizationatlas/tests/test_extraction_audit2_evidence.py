@@ -88,7 +88,9 @@ def test_feminine_appointment_is_extracted_with_its_effective_date():
         "Mme Marie Martin est désignée secrétaire de séance. "
         "Mme Marie Martin est nommée administratrice à compter du 1er juillet 2026."
     )
-    officers = {(item["name"], item["role"].casefold(), item.get("mandate"), item.get("date")) for item in result["officers"]}
+    officers = {
+        (item["name"], item["role"].casefold(), item.get("mandate"), item.get("date")) for item in result["officers"]
+    }
 
     assert ("Marie Martin", "administratrice", "appointed", "2026-07-01") in officers
     assert all(item["role"].casefold() != "secrétaire de séance" for item in result["officers"])

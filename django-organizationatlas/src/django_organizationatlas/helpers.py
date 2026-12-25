@@ -412,8 +412,12 @@ def _refresh_address(organization, obj) -> None:
         return
     incoming = _address_items(new_address)
     if not _is_headquarters(obj):
-        open_rows = organization.to_organizationatlasaddress.organization_owned().select_for_update().filter(
-            valid_to__isnull=True,
+        open_rows = (
+            organization.to_organizationatlasaddress.organization_owned()
+            .select_for_update()
+            .filter(
+                valid_to__isnull=True,
+            )
         )
         for row in open_rows:
             if _address_items(row.address) != incoming:
@@ -432,7 +436,9 @@ def _refresh_address(organization, obj) -> None:
         )
         return
     headquarters = list(
-        organization.to_organizationatlasaddress.organization_owned().select_for_update().filter(
+        organization.to_organizationatlasaddress.organization_owned()
+        .select_for_update()
+        .filter(
             is_headquarters=True,
             valid_to__isnull=True,
         )

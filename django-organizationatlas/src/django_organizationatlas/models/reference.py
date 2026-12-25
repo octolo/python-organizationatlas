@@ -332,12 +332,8 @@ class OrganizationAtlasReferenceRequirement(AuditMixin, models.Model):
     def clean(self):
         super().clean()
         if self.integration_id and self.integration.category.name != INTEGRATION_CATEGORY:
-            raise ValidationError(
-                {"integration": _("Reference must belong to the 'Integration' category.")}
-            )
+            raise ValidationError({"integration": _("Reference must belong to the 'Integration' category.")})
         if self.field_id and self.field.category.name != INTEGRATION_FIELD_CATEGORY:
-            raise ValidationError(
-                {"field": _("Reference must belong to the 'Integration field' category.")}
-            )
+            raise ValidationError({"field": _("Reference must belong to the 'Integration field' category.")})
         if self.integration_id and self.field_id and self.integration_id == self.field_id:
             raise ValidationError(_("A reference cannot require itself."))

@@ -79,9 +79,7 @@ _HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 
 def _can_load_test_organizations(request):
-    return bool(settings.DEBUG) and request.user.has_perm(
-        "django_organizationatlas.add_organizationatlasorganization"
-    )
+    return bool(settings.DEBUG) and request.user.has_perm("django_organizationatlas.add_organizationatlasorganization")
 
 
 class _AddDataReferenceListAdmin:
@@ -287,11 +285,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     def preferred_data_display(self, obj):
         if not obj or not obj.pk:
             return "-"
-        rows = {
-            key: row
-            for key, row in preferred_data(obj).items()
-            if key[1] not in VISUAL_IDENTITY_DATA_TYPES
-        }
+        rows = {key: row for key, row in preferred_data(obj).items() if key[1] not in VISUAL_IDENTITY_DATA_TYPES}
         if not rows:
             return "-"
         items = format_html_join(
@@ -380,9 +374,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     def _save_identity_candidates(self, request, obj):
         selected = set(request.POST.getlist("_selected_action"))
         candidates = [
-            candidate
-            for candidate in search_identity_candidates(obj)
-            if candidate["identity_id"] in selected
+            candidate for candidate in search_identity_candidates(obj) if candidate["identity_id"] in selected
         ]
         if not candidates:
             messages.error(request, _("Select at least one identity element."))
@@ -395,7 +387,9 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 % {"created": created, "skipped": skipped},
             )
         elif skipped:
-            messages.warning(request, _("No new identity element was saved. %(skipped)s skipped.") % {"skipped": skipped})
+            messages.warning(
+                request, _("No new identity element was saved. %(skipped)s skipped.") % {"skipped": skipped}
+            )
         else:
             messages.error(request, _("No identity element could be saved."))
         return redirect(self._organization_admin_url("change", obj.pk))
@@ -700,10 +694,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     @admin_boost_view("redirect", _("Person addresses"), dropdown=_ASSOCIATED_DATA)
     def list_person_addresses(self, request, obj):
         url = reverse("admin:django_organizationatlas_organizationatlasaddress_changelist")
-        return (
-            f"{url}?organization_id={obj.pk}"
-            "&content_type__model=organizationatlasperson"
-        )
+        return f"{url}?organization_id={obj.pk}&content_type__model=organizationatlasperson"
 
     @admin_boost_view("redirect", _("Stakeholders"), dropdown=_ASSOCIATED_DATA)
     def list_stakeholders(self, request, obj):
@@ -1158,6 +1149,114 @@ def _zone_action_saver(fields):
     return None
 
 
+def _zone_action_row(item, index, service):
+    row = OrganizationAtlasOrganization(
+        denomination=str(item.get("title") or item.get("reference") or service),
+    )
+    row.pk = index
+    row.action_officer = _zone_action_officer(item)
+    row.action_title = str(item.get("role") or item.get("title") or "")
+    row.action_date = item.get("date") or ""
+    if service in _PERSON_ZONE_SERVICES:
+        row.action_valid_from = item.get("valid_from") or item.get("date") or ""
+    else:
+        row.action_valid_from = item.get("valid_from") or ""
+    row.action_valid_to = item.get("valid_to") or ""
+    row.action_birth_date = item.get("birth_date") or ""
+    row.action_resume = item.get("resume") or item.get("description") or ""
+    row.action_backend = item.get("backend_name") or item.get("backend") or ""
+    row.action_url = item.get("file_url") or item.get("url") or ""
+    return row
+
+
+def _zone_title_link(item):
+    if item.action_url:
+        return format_html(
+            '<a href="{}">{}</a>',
+            item.action_url,
+            item.denomination,
+        )
+    return item.denomination
+
+
+def _zone_display_officer(item):
+    return item.action_officer
+
+
+def _zone_display_title(item):
+    return item.action_title
+
+
+def _zone_display_date(item):
+    return item.action_date
+
+
+def _zone_display_valid_from(item):
+    return item.action_valid_from
+
+
+def _zone_display_valid_to(item):
+    return item.action_valid_to
+
+
+def _zone_display_birth_date(item):
+    return item.action_birth_date
+
+
+def _zone_display_resume(item):
+    return item.action_resume
+
+
+def _zone_display_backend(item):
+    return item.action_backend
+
+
+_zone_title_link.__name__ = "title_link"
+_zone_display_officer.__name__ = "action_officer"
+_zone_display_title.__name__ = "action_title"
+_zone_display_date.__name__ = "action_date"
+_zone_display_valid_from.__name__ = "action_valid_from"
+_zone_display_valid_to.__name__ = "action_valid_to"
+_zone_display_birth_date.__name__ = "action_birth_date"
+_zone_display_resume.__name__ = "action_resume"
+_zone_display_backend.__name__ = "action_backend"
+
+_zone_display_officer.short_description = _("Officer")
+_zone_display_title.short_description = _("Title")
+_zone_display_date.short_description = _("Date")
+_zone_display_valid_from.short_description = _("Valid from")
+_zone_display_valid_to.short_description = _("Valid to")
+_zone_display_birth_date.short_description = _("Birth date")
+_zone_display_resume.short_description = _("Resume")
+_zone_display_backend.short_description = _("Source")
+
+
+def _zone_action_columns(service, action, rows):
+    fields = action.get("fields") or {}
+    if service in _PERSON_ZONE_SERVICES:
+        columns = [_zone_display_officer]
+        if service == "get_organization_officers":
+            columns.append(_zone_display_title)
+        columns.extend([_zone_display_valid_from, _zone_display_valid_to, _zone_display_birth_date])
+        if service == "get_ultimate_beneficial_owners":
+            columns.append(_zone_display_resume)
+        columns.append(_zone_display_backend)
+        return columns
+    _zone_title_link.short_description = action["label"]
+    return [
+        _zone_title_link,
+        *_available_date_columns(
+            rows,
+            _zone_display_date,
+            _zone_display_valid_from,
+            *([_zone_display_valid_to] if "valid_to" in fields or any(row.action_valid_to for row in rows) else []),
+            *([_zone_display_birth_date] if "birth_date" in fields else []),
+        ),
+        _zone_display_resume,
+        _zone_display_backend,
+    ]
+
+
 def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
     rows = []
     provider_errors: list[str] = []
@@ -1165,103 +1264,13 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
         call_zone_action(service, obj.code, obj.country_code, errors=provider_errors, **provider_kwargs),
         start=1,
     ):
-        row = OrganizationAtlasOrganization(
-            denomination=str(item.get("title") or item.get("reference") or service),
-        )
-        row.pk = index
-        row.action_officer = _zone_action_officer(item)
-        row.action_title = str(item.get("role") or item.get("title") or "")
-        row.action_date = item.get("date") or ""
-        if service in _PERSON_ZONE_SERVICES:
-            row.action_valid_from = item.get("valid_from") or item.get("date") or ""
-        else:
-            row.action_valid_from = item.get("valid_from") or ""
-        row.action_valid_to = item.get("valid_to") or ""
-        row.action_birth_date = item.get("birth_date") or ""
-        row.action_resume = item.get("resume") or item.get("description") or ""
-        row.action_backend = item.get("backend_name") or item.get("backend") or ""
-        row.action_url = item.get("file_url") or item.get("url") or ""
-        rows.append(row)
+        rows.append(_zone_action_row(item, index, service))
     for error in provider_errors:
         messages.warning(request, error)
-
-    def title_link(item):
-        if item.action_url:
-            return format_html(
-                '<a href="{}">{}</a>',
-                item.action_url,
-                item.denomination,
-            )
-        return item.denomination
-
-    title_link.short_description = action["label"]
-
-    def action_officer(item):
-        return item.action_officer
-
-    action_officer.short_description = _("Officer")
-
-    def action_title(item):
-        return item.action_title
-
-    action_title.short_description = _("Title")
-
-    def action_date(item):
-        return item.action_date
-
-    action_date.short_description = _("Date")
-
-    def action_valid_from(item):
-        return item.action_valid_from
-
-    action_valid_from.short_description = _("Valid from")
-
-    def action_valid_to(item):
-        return item.action_valid_to
-
-    action_valid_to.short_description = _("Valid to")
-
-    def action_birth_date(item):
-        return item.action_birth_date
-
-    action_birth_date.short_description = _("Birth date")
-
-    def action_resume(item):
-        return item.action_resume
-
-    action_resume.short_description = _("Resume")
-
-    def action_backend(item):
-        return item.action_backend
-
-    action_backend.short_description = _("Source")
-
-    fields = action.get("fields") or {}
-    if service in _PERSON_ZONE_SERVICES:
-        columns = [action_officer]
-        if service == "get_organization_officers":
-            columns.append(action_title)
-        columns.extend([action_valid_from, action_valid_to, action_birth_date])
-        if service == "get_ultimate_beneficial_owners":
-            columns.append(action_resume)
-        columns.append(action_backend)
-    else:
-        columns = [
-            title_link,
-            *_available_date_columns(
-                rows,
-                action_date,
-                action_valid_from,
-                *([action_valid_to] if "valid_to" in fields or any(row.action_valid_to for row in rows) else []),
-                *([action_birth_date] if "birth_date" in fields else []),
-            ),
-            action_resume,
-            action_backend,
-        ]
     return {
         "title": action["label"],
         "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
-        "list_display": columns,
+        "list_display": _zone_action_columns(service, action, rows),
         "list_filter": [_zone_action_backend_filter(obj.country_code)],
         "actions": [OrganizationAtlasOrganizationAdmin.save_all_zone_action_results] if can_save else [],
         "actions_on_top": True,

@@ -130,15 +130,7 @@ _SVG_CASE = {
 }
 
 
-def search_identity_candidates(organization, *, limit: int = IDENTITY_RESULT_LIMIT) -> list[dict]:
-    """Return logo, favicon and colors found on the organization website."""
-    cache_key = _cache_key(organization)
-    cached = cache.get(cache_key)
-    if isinstance(cached, list):
-        return cached[:limit]
-    website = (organization.website or "").strip()
-    domain = normalize_domain(website)
-    ranked = _rank_candidates(_website_candidates(website), [domain] if domain else [])
+def _collect_identity_images(ranked: list[dict]) -> tuple:
     logo = None
     favicon = None
     logo_bytes = None
@@ -162,8 +154,12 @@ def search_identity_candidates(organization, *, limit: int = IDENTITY_RESULT_LIM
             logo = candidate
         if logo is not None and favicon is not None:
             break
+    return logo, favicon, logo_bytes, favicon_bytes
+
+
+def _identity_search_rows(logo, favicon, logo_bytes, favicon_bytes) -> list[dict]:
     primary, secondary = _identity_colors(logo_bytes, favicon_bytes)
-    results = []
+    results: list[dict] = []
     if logo is not None:
         results.append(_identity_image_row("logo", logo, len(results) + 1))
     if favicon is not None:
@@ -172,6 +168,20 @@ def search_identity_candidates(organization, *, limit: int = IDENTITY_RESULT_LIM
         results.append(_identity_color_row("primary_color", primary, len(results) + 1))
     if secondary and secondary != primary:
         results.append(_identity_color_row("secondary_color", secondary, len(results) + 1))
+    return results
+
+
+def search_identity_candidates(organization, *, limit: int = IDENTITY_RESULT_LIMIT) -> list[dict]:
+    """Return logo, favicon and colors found on the organization website."""
+    cache_key = _cache_key(organization)
+    cached = cache.get(cache_key)
+    if isinstance(cached, list):
+        return cached[:limit]
+    website = (organization.website or "").strip()
+    domain = normalize_domain(website)
+    ranked = _rank_candidates(_website_candidates(website), [domain] if domain else [])
+    logo, favicon, logo_bytes, favicon_bytes = _collect_identity_images(ranked)
+    results = _identity_search_rows(logo, favicon, logo_bytes, favicon_bytes)
     cache.set(cache_key, results, _CACHE_TTL)
     return results[:limit]
 
@@ -229,19 +239,21 @@ def save_identity_candidates(organization, candidates: list[dict]) -> tuple[int,
 def extract_image_colors(content: bytes) -> tuple[str, str]:
     """Return the primary and secondary hex colors of an image."""
     try:
-        image = Image.open(BytesIO(content))
-        image.load()
+        with Image.open(BytesIO(content)) as opened:
+            opened.load()
+            image = opened.convert("RGBA")
     except (UnidentifiedImageError, OSError, ValueError):
         return "", ""
-    image = image.convert("RGBA")
     image.thumbnail((64, 64))
     opaque = Image.new("RGBA", image.size)
     opaque.paste(image, mask=image.getchannel("A"))
     quantized = opaque.convert("RGB").quantize(colors=8, method=Image.Quantize.MEDIANCUT)
-    palette = quantized.getpalette() or []
+    palette = [int(value) for value in (quantized.getpalette() or [])]
     counts = sorted(quantized.getcolors() or [], reverse=True)
     colors = []
     for _count, index in counts:
+        if not isinstance(index, int):
+            continue
         offset = index * 3
         if offset + 2 >= len(palette):
             continue
@@ -668,6 +680,38 @@ class _IdentityHTMLParser(HTMLParser):
         self._in_ld = False
         self._ld_parts: list[str] = []
 
+    def _handle_link_tag(self, tag, values: dict) -> None:
+        if tag != "link":
+            return
+        rel = values.get("rel", "").lower()
+        href = values.get("href", "")
+        if href and "icon" in rel:
+            kind = "logo" if "apple-touch-icon" in rel else "favicon"
+            priority = 60 if kind == "logo" else 0
+            self._add_image(urljoin(self.base_url, href), kind, priority)
+
+    def _handle_meta_tag(self, tag, values: dict) -> None:
+        if tag != "meta":
+            return
+        prop = (values.get("property") or values.get("name") or "").lower()
+        content = values.get("content", "")
+        if prop in {"og:image", "twitter:image"} and content:
+            self._add_image(urljoin(self.base_url, content), "logo", 20)
+
+    def _handle_img_tag(self, tag, values: dict, marker: str) -> None:
+        if tag != "img":
+            return
+        src = values.get("src", "")
+        if src and self._is_logo_image(values):
+            self._add_image(urljoin(self.base_url, src), "logo", self._logo_priority(marker))
+
+    def _start_svg_if_needed(self, tag, attrs, marker: str) -> bool:
+        if tag != "svg" or not self._in_logo_context():
+            return False
+        self._svg_parts = [self._serialize_start(tag, attrs)]
+        self._svg_priority = self._logo_priority(marker)
+        return True
+
     def handle_starttag(self, tag, attrs):
         values = {key.lower(): value or "" for key, value in attrs}
         marker = " ".join([values.get("class", ""), values.get("id", ""), tag]).lower()
@@ -676,25 +720,10 @@ class _IdentityHTMLParser(HTMLParser):
         if tag == "script" and "ld+json" in values.get("type", "").lower():
             self._in_ld = True
             self._ld_parts = []
-        if tag == "link":
-            rel = values.get("rel", "").lower()
-            href = values.get("href", "")
-            if href and "icon" in rel:
-                kind = "logo" if "apple-touch-icon" in rel else "favicon"
-                priority = 60 if kind == "logo" else 0
-                self._add_image(urljoin(self.base_url, href), kind, priority)
-        if tag == "meta":
-            prop = (values.get("property") or values.get("name") or "").lower()
-            content = values.get("content", "")
-            if prop in {"og:image", "twitter:image"} and content:
-                self._add_image(urljoin(self.base_url, content), "logo", 20)
-        if tag == "img":
-            src = values.get("src", "")
-            if src and self._is_logo_image(values):
-                self._add_image(urljoin(self.base_url, src), "logo", self._logo_priority(marker))
-        if tag == "svg" and self._in_logo_context():
-            self._svg_parts = [self._serialize_start(tag, attrs)]
-            self._svg_priority = self._logo_priority(marker)
+        self._handle_link_tag(tag, values)
+        self._handle_meta_tag(tag, values)
+        self._handle_img_tag(tag, values, marker)
+        if self._start_svg_if_needed(tag, attrs, marker):
             return
         if self._svg_parts is not None:
             self._svg_parts.append(self._serialize_start(tag, attrs))

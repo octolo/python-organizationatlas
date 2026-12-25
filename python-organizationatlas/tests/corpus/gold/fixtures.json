@@ -178,5 +178,431 @@
       "stakeholders": [],
       "claims": []
     }
+  },
+  "t01_guest_other_president": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "présidente",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont assiste à la réunion avec Marie Martin, présidente."
+        }
+      ]
+    }
+  },
+  "t02_meet_president": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont rencontre Paul Martin, président."
+        }
+      ]
+    }
+  },
+  "t03_thank_president": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont remercie le président."
+        }
+      ]
+    }
+  },
+  "t04_future_president": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont sera président."
+        }
+      ]
+    }
+  },
+  "t05_two_holdings": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 10 % du capital et Marie Martin détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "t06_share_count": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 actions du capital."
+        }
+      ]
+    }
+  },
+  "t07_shares_and_percent": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 actions, soit 10 % du capital."
+        }
+      ]
+    }
+  },
+  "t08_profit_share": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 % des bénéfices."
+        }
+      ]
+    }
+  },
+  "t10_mid_condition": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "La société confirme que si Jean Dupont détient 25 % du capital, il disposera d’un droit de veto."
+        }
+      ]
+    }
+  },
+  "t11_current_not_leaving": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "mandate": "leaving",
+          "page": 1,
+          "source_text": "Jean Dupont est président."
+        }
+      ]
+    }
+  },
+  "t12_nearby_name": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupontel est président."
+        }
+      ]
+    }
+  },
+  "t13_publication_date": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L’assemblée générale s’est tenue après la publication du 12 mai 2025."
+        }
+      ]
+    }
+  },
+  "t14_actual_holding": {
+    "extracted": {
+      "claims": [
+        {
+          "subject": "Jean Dupont",
+          "predicate": "holds_stake",
+          "object": "25",
+          "modality": "conditional",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "f01_unknown_mandate": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont pourrait être nommé président."
+        }
+      ]
+    }
+  },
+  "f02_rejected_nomination": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "La nomination de Jean Dupont comme président est rejetée."
+        }
+      ]
+    }
+  },
+  "f03_authorized_capital": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "augmentation de capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L'assemblée générale autorise le président à procéder à une augmentation de capital."
+        }
+      ]
+    }
+  },
+  "f04_negated_holding": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont ne détient pas 25 % du capital."
+        }
+      ]
+    }
+  },
+  "f05_voting_vs_capital": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "40",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 % du capital et 40 % des droits de vote."
+        }
+      ]
+    }
+  },
+  "f06_meeting_held": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "proposed",
+          "page": 1,
+          "source_text": "L'assemblée générale s'est tenue le 15 juin 2026."
+        }
+      ]
+    }
+  },
+  "f06_meeting_hypothetical": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L'assemblée générale pourrait se tenir le 15 juin 2026."
+        }
+      ]
+    }
+  },
+  "multi_role_person": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "directeur général",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "M. Jean Dupont, directeur général."
+        }
+      ],
+      "stakeholders": [
+        {
+          "name": "Marie Martin",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "M. Jean Dupont détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "unknown_document": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Note interne sans décision sociétaire."
+        }
+      ]
+    }
+  },
+  "ocr_noise_meeting": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L'assemblee generale s'est tenue le 15 juin 2026."
+        }
+      ]
+    }
+  },
+  "mixed_minutes": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "La nomination de Jean Dupont comme président est rejetée."
+        }
+      ],
+      "entities": [
+        {
+          "kind": "event",
+          "name": "nomination",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "La nomination de Jean Dupont comme président est rejetée."
+        }
+      ]
+    }
+  },
+  "long_minutes": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L'assemblée générale s'est tenue le 15 juin 2026."
+        }
+      ]
+    }
+  },
+  "native_quarterly": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "situation trimestrielle",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Situation trimestrielle au 30 septembre 2026."
+        }
+      ]
+    }
+  },
+  "s11_homonyms": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont, né en 1960, président."
+        },
+        {
+          "name": "Jean Dupont",
+          "role": "directeur général",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont, né en 1980, directeur général."
+        }
+      ]
+    }
+  },
+  "s13_normalized_duplicate": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont. Jean  Dupont."
+        }
+      ]
+    }
+  },
+  "positive_nomination": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Marie Martin",
+          "role": "présidente",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Claire Bernard est nommée présidente."
+        }
+      ]
+    }
+  },
+  "t09_project_and_current_holding": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont envisage de détenir une participation et détient actuellement 10 % du capital."
+        }
+      ]
+    }
   }
 }

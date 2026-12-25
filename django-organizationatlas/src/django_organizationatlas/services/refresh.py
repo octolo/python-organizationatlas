@@ -146,9 +146,11 @@ def _preferred_denomination(organization, priorities):
 
 def _open_headquarters_addresses(organization):
     return list(
-        organization.to_organizationatlasaddress.organization_owned().filter(
+        organization.to_organizationatlasaddress.organization_owned()
+        .filter(
             valid_to__isnull=True,
-        ).filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
+        )
+        .filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
     )
 
 

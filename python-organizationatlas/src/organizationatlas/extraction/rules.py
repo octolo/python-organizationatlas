@@ -184,23 +184,39 @@ def _dateparser_dates(text: str, spans: list[tuple[int, int]]) -> list[tuple[str
     found: list[tuple[str, Any]] = []
     cursor = 0
     for raw, parsed in matches:
-        raw = " ".join(str(raw).split())
-        if not raw or parsed is None:
+        located = _dateparser_match(text, raw, parsed, cursor, spans)
+        if located is None:
             continue
-        start = text.find(raw, cursor)
-        if start < 0:
-            start = text.lower().find(raw.lower(), cursor)
-        if start < 0:
-            continue
-        end = start + len(raw)
+        raw_text, normalized, end = located
         cursor = end
-        if any(start < span_end and end > span_start for span_start, span_end in spans):
-            continue
-        normalized = _iso_date(parsed.year, parsed.month, parsed.day)
         if normalized:
-            found.append((raw, normalized))
-            spans.append((start, end))
+            found.append((raw_text, normalized))
     return found
+
+
+def _dateparser_match(
+    text: str,
+    raw: Any,
+    parsed: Any,
+    cursor: int,
+    spans: list[tuple[int, int]],
+) -> tuple[str, str, int] | None:
+    raw_text = " ".join(str(raw).split())
+    if not raw_text or parsed is None:
+        return None
+    start = text.find(raw_text, cursor)
+    if start < 0:
+        start = text.lower().find(raw_text.lower(), cursor)
+    if start < 0:
+        return None
+    end = start + len(raw_text)
+    if any(start < span_end and end > span_start for span_start, span_end in spans):
+        return raw_text, "", end
+    normalized = _iso_date(parsed.year, parsed.month, parsed.day)
+    if not normalized:
+        return raw_text, "", end
+    spans.append((start, end))
+    return raw_text, normalized, end
 
 
 def _amount_number(raw: str) -> str:
@@ -429,16 +445,20 @@ def _find_organizations(text: str) -> list[tuple[str, Any]]:
     return found
 
 
-def _organization_value(name: str, form: str) -> str | None:
-    tokens = [token for token in re.split(r"[\s/-]+", name) if token]
+def _organization_tokens_ok(name: str, tokens: list[str]) -> bool:
     if not tokens or len(tokens) > 6 or len(name) > 50:
-        return None
+        return False
     lowered = {token.casefold().strip(".:") for token in tokens}
     if lowered & _ORG_NOISE:
-        return None
+        return False
     if any(len(token) > 24 for token in tokens):
-        return None
-    if not re.search(r"[A-Za-zÉÈÀÂÎÔÛéèàâîôû]", name):
+        return False
+    return bool(re.search(r"[A-Za-zÉÈÀÂÎÔÛéèàâîôû]", name))
+
+
+def _organization_value(name: str, form: str) -> str | None:
+    tokens = [token for token in re.split(r"[\s/-]+", name) if token]
+    if not _organization_tokens_ok(name, tokens):
         return None
     return f"{name} {form}"
 

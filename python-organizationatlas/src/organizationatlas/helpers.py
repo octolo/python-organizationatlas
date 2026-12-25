@@ -91,29 +91,45 @@ def call_zone_action(service: str, code: str, country_code: str, **kwargs: Any) 
         )
     rows: list[dict[str, Any]] = []
     for result in results or []:
-        if backend and result.get("name") != backend:
-            continue
-        if not isinstance(result, dict):
-            continue
-        if result.get("error"):
-            _remember_zone_action_error(result, service, errors)
-            continue
-        provider = result.get("provider")
-        if provider is None:
-            continue
-        normalized = provider.get_service_normalize(service)
-        if isinstance(normalized, dict):
-            if normalized.get("error"):
-                _remember_zone_action_error(
-                    {**result, "error": normalized["error"]},
-                    service,
-                    errors,
-                )
-                continue
-            rows.append(normalized)
-        elif isinstance(normalized, list):
-            rows.extend(item for item in normalized if isinstance(item, dict))
+        _collect_zone_rows(result, service, backend, errors, rows)
     return [_with_filename_dates(row) for row in rows]
+
+
+def _collect_zone_rows(
+    result: Any,
+    service: str,
+    backend: Any,
+    errors: Any,
+    rows: list[dict[str, Any]],
+) -> None:
+    if backend and result.get("name") != backend:
+        return
+    if not isinstance(result, dict):
+        return
+    if result.get("error"):
+        _remember_zone_action_error(result, service, errors)
+        return
+    provider = result.get("provider")
+    if provider is None:
+        return
+    _append_normalized_rows(provider.get_service_normalize(service), result, service, errors, rows)
+
+
+def _append_normalized_rows(
+    normalized: Any,
+    result: dict[str, Any],
+    service: str,
+    errors: Any,
+    rows: list[dict[str, Any]],
+) -> None:
+    if isinstance(normalized, dict):
+        if normalized.get("error"):
+            _remember_zone_action_error({**result, "error": normalized["error"]}, service, errors)
+            return
+        rows.append(normalized)
+        return
+    if isinstance(normalized, list):
+        rows.extend(item for item in normalized if isinstance(item, dict))
 
 
 def _call_loaded_providers(
@@ -204,29 +220,41 @@ def date_from_name(name: Any) -> str | None:
     text = _document_name(name)
     if not text:
         return None
-    found: list[tuple[int, int, date]] = []
-    for pattern in (_YMD, _DMY, _TEXT_DATE):
-        for match in pattern.finditer(text):
-            parsed = _matched_date(match)
-            if parsed is not None:
-                found.append((match.start(), 0, parsed))
-    for match in _COMPACT_YMD.finditer(text):
-        if match.end() < len(text) and text[match.end()].isdigit() and match.start() != 0:
-            continue
-        parsed = _matched_date(match)
-        if parsed is not None:
-            found.append((match.start(), 0, parsed))
-    for match in _COMPACT_DMY.finditer(text):
-        parsed = _matched_date(match)
-        if parsed is not None:
-            found.append((match.start(), 0, parsed))
+    found = _named_dates(text)
     if not found:
-        for match in _YEAR.finditer(text):
-            found.append((match.start(), 1, date(int(match.group("year")), 1, 1)))
+        found = _year_dates(text)
     if not found:
         return None
     found.sort()
     return found[0][2].isoformat()
+
+
+def _named_dates(text: str) -> list[tuple[int, int, date]]:
+    found: list[tuple[int, int, date]] = []
+    for pattern in (_YMD, _DMY, _TEXT_DATE):
+        _collect_pattern_dates(pattern, text, found)
+    for match in _COMPACT_YMD.finditer(text):
+        if match.end() < len(text) and text[match.end()].isdigit() and match.start() != 0:
+            continue
+        _append_parsed_date(match, found)
+    for match in _COMPACT_DMY.finditer(text):
+        _append_parsed_date(match, found)
+    return found
+
+
+def _collect_pattern_dates(pattern: re.Pattern[str], text: str, found: list[tuple[int, int, date]]) -> None:
+    for match in pattern.finditer(text):
+        _append_parsed_date(match, found)
+
+
+def _append_parsed_date(match: re.Match[str], found: list[tuple[int, int, date]]) -> None:
+    parsed = _matched_date(match)
+    if parsed is not None:
+        found.append((match.start(), 0, parsed))
+
+
+def _year_dates(text: str) -> list[tuple[int, int, date]]:
+    return [(match.start(), 1, date(int(match.group("year")), 1, 1)) for match in _YEAR.finditer(text)]
 
 
 def _document_name(name: Any) -> str:
@@ -244,9 +272,10 @@ def _matched_date(match: re.Match[str]) -> date | None:
     if month.isdigit():
         month_number = int(month)
     else:
-        month_number = _MONTHS.get(month.casefold())
-        if month_number is None:
+        named_month = _MONTHS.get(month.casefold())
+        if named_month is None:
             return None
+        month_number = named_month
     try:
         return date(int(match.group("year")), month_number, int(match.group("day")))
     except ValueError:

@@ -181,8 +181,7 @@ def test_f05_voting_rights_are_not_stored_as_capital_holdings(tmp_path, settings
     voting = [
         proposal
         for proposal in document.extraction_proposals.filter(action="keep_fact")
-        if (proposal.payload or {}).get("basis") == "voting_rights"
-        or (proposal.payload or {}).get("object") == "40"
+        if (proposal.payload or {}).get("basis") == "voting_rights" or (proposal.payload or {}).get("object") == "40"
     ]
     assert voting
 

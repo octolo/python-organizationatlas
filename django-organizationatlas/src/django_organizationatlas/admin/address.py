@@ -47,7 +47,14 @@ class OrganizationAtlasAddressAdmin(with_history(AdminBoostModel)):
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
-            ("organization", "content_type", "object_id", "address", "is_headquarters", *ORGANIZATIONATLAS_FIELDS_TEMPORAL),
+            (
+                "organization",
+                "content_type",
+                "object_id",
+                "address",
+                "is_headquarters",
+                *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
+            ),
         )
         self.add_to_fieldset(_("source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
 

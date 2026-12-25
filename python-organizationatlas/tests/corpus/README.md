@@ -31,10 +31,14 @@ reading and extraction can be scored together.
 `gold/` is a synthetic assertion-level set used by the benchmark. Each case
 records actors, predicates, modality, polarity, evidence, dates, holding basis
 and the business actions that must stay forbidden. Native PDF and OCR-like
-texts are included, together with the Audit 3 sources S01–S14 and simulated
-LLM error fixtures in `gold/fixtures.json`. The live LLM benchmark stays off
-until it is explicitly enabled with a cost budget. An optional token budget
-can also be set with `--max-tokens`.
+texts are included, together with the Audit 3 sources S01–S14, the Audit 4
+relation sources T01–T14, and simulated LLM error fixtures in
+`gold/fixtures.json`. Every gold case has a simulated LLM fixture. The live LLM
+benchmark stays off until it is explicitly enabled with a cost budget. Live
+matrix D calls the aiproviders semantic verifier, and unknown usage stops the
+run. An optional token budget can also be set with `--max-tokens`. Offline
+matrix configurations A–E use `--matrix` and fixtures; they never need a
+provider key. Offline E uses a simulated NLI classifier.
 
 `reserved/` holds paraphrases that were not used to tune rules or prompts.
 They only check that false promotions stay blocked and that a few true facts
@@ -42,6 +46,7 @@ remain extractable.
 
 ```bash
 python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold
+python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold --matrix A --matrix B --matrix C --matrix D --matrix E --fixture tests/corpus/gold/fixtures.json
 ```
 
 ## Scoring

@@ -113,6 +113,25 @@ def parse_administration(value: Any) -> list[dict[str, Any]]:
     return officers
 
 
+def _comma_officer_name(cleaned: str, representative: str) -> dict[str, str] | None:
+    if "," not in cleaned:
+        return None
+    last, first = [part.strip() for part in cleaned.split(",", 1)]
+    if last and first and not _LEGAL_HINT.search(cleaned):
+        return _natural(first, last, representative)
+    return None
+
+
+def _uppercase_last_name(cleaned: str, representative: str) -> dict[str, str] | None:
+    parts = cleaned.split()
+    if not (len(parts) >= 2 and parts[0].isupper() and not _looks_legal(cleaned) and not parts[-1].isupper()):
+        return None
+    split_at = 1
+    while split_at < len(parts) - 1 and parts[split_at].isupper():
+        split_at += 1
+    return _natural(" ".join(parts[split_at:]), " ".join(parts[:split_at]), representative)
+
+
 def split_officer_name(name: str) -> dict[str, str]:
     """Split a BODACC officer label into a natural person or a legal entity."""
     cleaned = _clean(name)
@@ -123,31 +142,27 @@ def split_officer_name(name: str) -> dict[str, str]:
         cleaned = _clean_name(cleaned[: represented.start()])
     else:
         cleaned = _clean_name(cleaned)
-    if "," in cleaned:
-        last, first = [part.strip() for part in cleaned.split(",", 1)]
-        if last and first and not _LEGAL_HINT.search(cleaned):
-            return _natural(first, last, representative)
+    comma_split = _comma_officer_name(cleaned, representative)
+    if comma_split is not None:
+        return comma_split
+    last_first = _uppercase_last_name(cleaned, representative)
+    if last_first is not None:
+        return last_first
     parts = cleaned.split()
-    if (
-        len(parts) >= 2
-        and parts[0].isupper()
-        and not _looks_legal(cleaned)
-        and not parts[-1].isupper()
-    ):
-        split_at = 1
-        while split_at < len(parts) - 1 and parts[split_at].isupper():
-            split_at += 1
-        return _natural(" ".join(parts[split_at:]), " ".join(parts[:split_at]), representative)
     if _looks_legal(cleaned) or len(parts) >= 2:
-        return {
-            "name": cleaned,
-            "person_kind": "legal",
-            "first_name": "",
-            "last_name": "",
-            "denomination": cleaned,
-            "representative": representative,
-        }
+        return _legal_officer(cleaned, representative)
     return _natural("", cleaned, representative)
+
+
+def _legal_officer(cleaned: str, representative: str) -> dict[str, str]:
+    return {
+        "name": cleaned,
+        "person_kind": "legal",
+        "first_name": "",
+        "last_name": "",
+        "denomination": cleaned,
+        "representative": representative,
+    }
 
 
 def _mandate(match: re.Match[str]) -> str:

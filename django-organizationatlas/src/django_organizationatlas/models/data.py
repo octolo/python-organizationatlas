@@ -277,10 +277,11 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 raise ValidationError({"file": _("A file is required.")})
             if self.value:
                 raise ValidationError({"value": _("Leave value empty for files.")})
-            if self.data_type.value_type == "image" and not _image_file_is_svg(self.file):
+            if self.data_type.value_type == "image":
                 committed = bool(getattr(self.file, "_committed", False))
                 try:
-                    forms.ImageField().clean(self.file)
+                    if not _image_file_is_svg(self.file):
+                        forms.ImageField().clean(self.file)
                 except ValidationError as exc:
                     raise ValidationError({"file": exc.messages}) from exc
                 finally:
@@ -516,31 +517,54 @@ def _file_digest(uploaded) -> str:
     return hashlib.sha256(content).hexdigest()
 
 
+def _open_uploaded(uploaded) -> bool:
+    if getattr(uploaded, "closed", False) and hasattr(uploaded, "open"):
+        uploaded.open("rb")
+        return True
+    return False
+
+
+def _release_uploaded(uploaded, opened_here: bool, position: int) -> None:
+    if hasattr(uploaded, "seek"):
+        try:
+            uploaded.seek(position)
+        except (AttributeError, OSError, ValueError):
+            pass
+    # Close only stored files opened for this read. Uploads still being saved must stay readable.
+    if opened_here and getattr(uploaded, "_committed", False) and hasattr(uploaded, "close"):
+        uploaded.close()
+
+
 def _uploaded_bytes(uploaded) -> bytes:
+    opened_here = False
+    position = 0
     try:
-        if getattr(uploaded, "closed", False) and hasattr(uploaded, "open"):
-            uploaded.open("rb")
+        opened_here = _open_uploaded(uploaded)
         position = uploaded.tell() if hasattr(uploaded, "tell") else 0
         content = uploaded.read() or b""
-        if hasattr(uploaded, "seek"):
-            uploaded.seek(position)
     except (AttributeError, OSError, ValueError):
         return b""
+    finally:
+        _release_uploaded(uploaded, opened_here, position)
     if isinstance(content, str):
         return content.encode("utf-8", errors="replace")
     return content
 
 
 def _image_file_is_svg(uploaded) -> bool:
+    position = 0
     try:
-        if getattr(uploaded, "closed", False) and hasattr(uploaded, "open"):
-            uploaded.open("rb")
+        _open_uploaded(uploaded)
         position = uploaded.tell() if hasattr(uploaded, "tell") else 0
         head = uploaded.read(256) or b""
-        if hasattr(uploaded, "seek"):
-            uploaded.seek(position)
     except (AttributeError, OSError, ValueError):
         return False
+    finally:
+        if hasattr(uploaded, "seek"):
+            try:
+                uploaded.seek(position)
+            except (AttributeError, OSError, ValueError):
+                pass
     if isinstance(head, str):
         head = head.encode("utf-8", errors="replace")
     return b"<svg" in head.lstrip()[:200].lower()

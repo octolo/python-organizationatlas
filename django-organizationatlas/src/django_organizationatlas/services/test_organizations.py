@@ -115,7 +115,9 @@ def _store_legal_code(organization, code):
     """Keep a SIREN organization on the legal-unit code when a SIRET was stored."""
     siren = str(code or "").strip()
     stored = str(organization.code or "").strip()
-    if not (siren.isdigit() and len(siren) == 9 and stored.isdigit() and len(stored) == 14 and stored.startswith(siren)):
+    if not (
+        siren.isdigit() and len(siren) == 9 and stored.isdigit() and len(stored) == 14 and stored.startswith(siren)
+    ):
         return organization
     conflict = (
         OrganizationAtlasOrganization.objects.filter(

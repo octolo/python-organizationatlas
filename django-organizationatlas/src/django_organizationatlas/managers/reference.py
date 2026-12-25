@@ -168,7 +168,11 @@ def _catalog_category_ids(data_type, country=None):
     if country:
         country = country.strip().upper()
         local = categories.filter(country_code=country)
-        categories = local if local.exists() else categories.filter(
-            country_code=GLOBAL_COUNTRY_CODE,
+        categories = (
+            local
+            if local.exists()
+            else categories.filter(
+                country_code=GLOBAL_COUNTRY_CODE,
+            )
         )
     return list(categories.values_list("pk", flat=True))

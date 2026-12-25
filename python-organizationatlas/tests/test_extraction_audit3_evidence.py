@@ -26,11 +26,7 @@ def test_s13_person_mention_evidence_is_ambiguous_after_extraction():
     result = extract_text(text)
     located = locate_quote([text], "Jean Dupont", 1)
     assert located["location_status"] == "ambiguous"
-    mentions = [
-        item
-        for item in result.get("evidence") or []
-        if (item.get("exact_quote") or "") == "Jean Dupont"
-    ]
+    mentions = [item for item in result.get("evidence") or [] if (item.get("exact_quote") or "") == "Jean Dupont"]
     if mentions:
         assert mentions[0]["location_status"] == "ambiguous"
         assert len(mentions[0].get("matches") or []) >= 2

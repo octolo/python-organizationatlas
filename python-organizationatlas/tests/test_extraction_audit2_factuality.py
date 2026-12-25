@@ -91,9 +91,7 @@ def test_f03_authorized_capital_increase_is_not_stored_as_actual(monkeypatch):
     }
     for mode in ("llm_only", "hybrid"):
         enhanced = _enhance(text, extracted, monkeypatch, mode=mode)
-        capital = next(
-            fact for fact in enhanced["facts"] if fact.get("normalized_value") == "augmentation de capital"
-        )
+        capital = next(fact for fact in enhanced["facts"] if fact.get("normalized_value") == "augmentation de capital")
         assert capital["modality"] != "actual"
         assert capital["modality"] in {"authorized", "unknown"}
 
@@ -158,10 +156,13 @@ def test_f06_meeting_mentions_are_not_actual_without_positive_evidence():
     assert event_modality("L'assemblée générale s'est tenue le 15 juin 2024.", "assemblée générale") == "actual"
     assert event_modality("ASSEMBLEE GENERALE DES ASSOCIES", "assemblee generale") == "actual"
     assert event_modality("EXTRAIT DU PROCES-VERBAL", "proces-verbal") == "actual"
-    assert event_modality(
-        "L'assemblée générale des associés a adopté la résolution suivante :",
-        "assemblée générale",
-    ) == "actual"
+    assert (
+        event_modality(
+            "L'assemblée générale des associés a adopté la résolution suivante :",
+            "assemblée générale",
+        )
+        == "actual"
+    )
 
     bare = extract_text("Assemblée générale.")
     meeting = next(fact for fact in bare["facts"] if fact.get("normalized_value") == "assemblée générale")

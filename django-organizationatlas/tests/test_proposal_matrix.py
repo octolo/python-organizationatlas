@@ -60,7 +60,9 @@ def test_two_meetings_of_the_same_type_on_the_same_day_stay_distinct(tmp_path, s
     second_event = accept_proposal(second.extraction_proposals.get(action="add_event", title="assemblée générale"))
 
     assert first_event.pk != second_event.pk
-    assert OrganizationAtlasEvent.objects.filter(organization=organization, event_type="assemblée générale").count() == 2
+    assert (
+        OrganizationAtlasEvent.objects.filter(organization=organization, event_type="assemblée générale").count() == 2
+    )
 
 
 @pytest.mark.django_db
@@ -179,8 +181,7 @@ def test_permanent_representative_is_kept_without_an_officer_proposal(tmp_path, 
 
     assert document.extraction_proposals.filter(action="add_officer").count() == 0
     kept_names = {
-        (proposal.payload or {}).get("value")
-        for proposal in document.extraction_proposals.filter(action="keep_fact")
+        (proposal.payload or {}).get("value") for proposal in document.extraction_proposals.filter(action="keep_fact")
     }
     assert "Jean Dupont" in kept_names or any(
         "Jean Dupont" in str((proposal.payload or {}).get("value") or "")

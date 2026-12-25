@@ -191,22 +191,28 @@ def _normalize_entity(label: str, raw: str, text: str, start: int) -> tuple[str,
     return None
 
 
+def _person_parts_invalid(parts: list[str], value: str) -> bool:
+    if len(parts) < 2 or len(value) > 80:
+        return True
+    if any(re.search(r"\d", part) for part in parts):
+        return True
+    return not all(re.match(r"[A-ZÉÈÀÂÎÔÛ]", part) for part in parts)
+
+
+def _person_parts_rejected(parts: list[str], value: str) -> bool:
+    if _person_parts_invalid(parts, value):
+        return True
+    if parts[0].casefold() in _NOISE:
+        return True
+    if any(part.casefold() in _PERSON_NOISE for part in parts):
+        return True
+    return all(part.casefold().strip("-") in _NUMBER_WORDS for part in parts)
+
+
 def _person_name(value: str, text: str, start: int) -> str | None:
     value = _TITLE.sub("", value).strip(" ,;:")
     parts = value.split()
-    if len(parts) < 2 or len(value) > 80:
-        return None
-    if any(re.search(r"\d", part) for part in parts):
-        return None
-    if not all(re.match(r"[A-ZÉÈÀÂÎÔÛ]", part) for part in parts):
-        return None
-    if parts[0].casefold() in _NOISE:
-        return None
-    if any(part.casefold() in _PERSON_NOISE for part in parts):
-        return None
-    if all(part.casefold().strip("-") in _NUMBER_WORDS for part in parts):
-        return None
-    if _looks_like_ocr_noise(value):
+    if _person_parts_rejected(parts, value) or _looks_like_ocr_noise(value):
         return None
     prefix = text[max(start - 24, 0) : start]
     if _STREET_PREFIX.search(prefix):
@@ -214,30 +220,47 @@ def _person_name(value: str, text: str, start: int) -> str | None:
     return " ".join(parts)
 
 
+def _organization_tokens(value: str) -> list[str]:
+    return [token.strip(".:") for token in value.split() if token.strip(".:")]
+
+
+def _organization_rejected(value: str) -> bool:
+    folded = value.casefold()
+    if len(value) < 3 or len(value) > 80:
+        return True
+    if folded in _SKIP_ORGS or folded in _ROLE_ORGS:
+        return True
+    if folded in {"business plan", "business plans"}:
+        return True
+    if _looks_like_ocr_noise(value):
+        return True
+    if all(token.casefold().strip("-") in _NUMBER_WORDS for token in value.split()):
+        return True
+    return bool(re.search(r"\d", value))
+
+
+def _short_org_token(tokens: list[str]) -> bool:
+    if len(tokens) == 1 and (len(tokens[0]) <= 4 or (tokens[0].isupper() and len(tokens[0]) <= 5)):
+        return True
+    return len(tokens) > 1 and all(len(token) <= 3 for token in tokens)
+
+
+def _organization_tokens_rejected(tokens: list[str]) -> bool:
+    if not tokens or len(tokens) > 8:
+        return True
+    if any(token.casefold() in _NOISE for token in tokens):
+        return True
+    if any(token.islower() and len(token) > 8 for token in tokens):
+        return True
+    return _short_org_token(tokens)
+
+
 def _organization_name(value: str) -> str | None:
     value = _ORG_PREFIX.sub("", value).strip()
-    if len(value) < 3 or len(value) > 80:
+    if _organization_rejected(value):
         return None
-    if value.casefold() in _SKIP_ORGS or value.casefold() in _ROLE_ORGS:
-        return None
-    if value.casefold() in {"business plan", "business plans"}:
-        return None
-    if _looks_like_ocr_noise(value):
-        return None
-    if all(token.casefold().strip("-") in _NUMBER_WORDS for token in value.split()):
-        return None
-    if re.search(r"\d", value):
-        return None
-    tokens = [token.strip(".:") for token in value.split() if token.strip(".:")]
-    if not tokens or len(tokens) > 8:
-        return None
-    if any(token.casefold() in _NOISE for token in tokens):
-        return None
-    if any(token.islower() and len(token) > 8 for token in tokens):
-        return None
-    if len(tokens) == 1 and (len(tokens[0]) <= 4 or (tokens[0].isupper() and len(tokens[0]) <= 5)):
-        return None
-    if len(tokens) > 1 and all(len(token) <= 3 for token in tokens):
+    tokens = _organization_tokens(value)
+    if _organization_tokens_rejected(tokens):
         return None
     if not re.search(r"[A-Za-zÉÈÀÂÎÔÛéèàâîôû]", value):
         return None
@@ -251,15 +274,27 @@ def _is_document_compound(name: str, text: str, end: int) -> bool:
     return bool(pattern.match(text[end : end + 16]))
 
 
-def _looks_like_ocr_noise(value: str) -> bool:
-    letters = [char for char in value if char.isalpha()]
+def _ocr_noise_letters(letters: list[str]) -> bool:
     if not letters:
-        return True
-    tokens = [token for token in re.split(r"\s+", value) if token]
-    if any(len(token) == 1 for token in tokens):
         return True
     odd = sum(1 for char in letters if char in "ÎËÊÄÖÜîëêäöü")
     return odd >= 2 or odd / len(letters) > 0.3
+
+
+def _looks_like_ocr_noise(value: str) -> bool:
+    letters = [char for char in value if char.isalpha()]
+    if _ocr_noise_letters(letters):
+        return True
+    tokens = [token for token in re.split(r"\s+", value) if token]
+    return any(len(token) == 1 for token in tokens)
+
+
+def _place_tokens_rejected(tokens: list[str]) -> bool:
+    if not tokens or any(token.casefold() in _NOISE for token in tokens):
+        return True
+    if len(tokens) == 1 and tokens[0].casefold() in {"etat", "état", "taxe", "art", "france"}:
+        return tokens[0].casefold() != "france"
+    return False
 
 
 def _place_name(value: str) -> str | None:
@@ -268,9 +303,6 @@ def _place_name(value: str) -> str | None:
     if re.search(r"\d|\+|/", value):
         return None
     tokens = [token.strip(".:") for token in value.split() if token.strip(".:")]
-    if not tokens or any(token.casefold() in _NOISE for token in tokens):
+    if _place_tokens_rejected(tokens):
         return None
-    if len(tokens) == 1 and tokens[0].casefold() in {"etat", "état", "taxe", "art", "france"}:
-        if tokens[0].casefold() != "france":
-            return None
     return value

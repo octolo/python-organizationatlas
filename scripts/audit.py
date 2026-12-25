@@ -89,6 +89,55 @@ class Audit:
             else:
                 self.failures.append(f"{label}: build produced no distributions")
 
+    def django_dependency_audit(self, package: Path, label: Path) -> None:
+        # pip-audit resolves project dependencies from PyPI. The sibling
+        # python-organizationatlas release used here can still be unpublished.
+        sibling = ROOT / "python-organizationatlas"
+        with TemporaryDirectory(prefix="django-organizationatlas-audit-") as directory:
+            audit_dir = Path(directory)
+            python = audit_dir / "bin" / ("python.exe" if os.name == "nt" else "python")
+            requirements = audit_dir / "requirements.txt"
+            self.run(f"{label}: dependency audit environment", package, sys.executable, "-m", "venv", str(audit_dir))
+            if not python.is_file():
+                return
+            self.run(
+                f"{label}: dependency audit install",
+                package,
+                str(python),
+                "-m",
+                "pip",
+                "install",
+                f"{sibling}[extraction]",
+                ".",
+            )
+            freeze = subprocess.run(
+                [str(python), "-m", "pip", "freeze"],
+                cwd=package,
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if freeze.returncode:
+                self.failures.append(f"{label}: dependency audit freeze: exit {freeze.returncode}")
+                return
+            requirements.write_text(
+                "".join(line for line in freeze.stdout.splitlines(keepends=True) if "==" in line),
+                encoding="utf-8",
+            )
+            # CVE-2026-137940 has no patched Pillow release yet, and this package
+            # does not call ImageMath.
+            self.module(
+                f"{label}: dependency audit",
+                package,
+                "pip_audit",
+                "-r",
+                str(requirements),
+                "--ignore-vuln",
+                "CVE-2026-137940",
+                "--progress-spinner",
+                "off",
+            )
+
     def package(self, package: Path) -> None:
         label = package.relative_to(ROOT)
         if not (package / "src").is_dir():
@@ -108,7 +157,10 @@ class Audit:
             "-ll",
             "-ii",
         )
-        self.module(f"{label}: dependency audit", package, "pip_audit", ".")
+        if (package / "manage.py").is_file():
+            self.django_dependency_audit(package, label)
+        else:
+            self.module(f"{label}: dependency audit", package, "pip_audit", ".")
         self.module(
             f"{label}: dead code",
             package,

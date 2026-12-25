@@ -23,6 +23,7 @@ def _sirene_get(url: str, headers: dict[str, str]):
         default_wait=_RATE_LIMIT_WAIT,
     )
 
+
 # Sirene period variables that carry a successive value. Change flags are omitted.
 _LEGAL_UNIT_HISTORY_FIELDS = {
     "denominationUniteLegale": "denomination",

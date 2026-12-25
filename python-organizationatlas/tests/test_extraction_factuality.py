@@ -20,9 +20,7 @@ def test_agenda_mention_of_capital_increase_is_not_actual():
 def test_draft_minutes_are_not_a_held_meeting():
     result = extract_text("Projet de procès-verbal d'une assemblée générale à venir.")
     modalities = {
-        fact["normalized_value"]: fact.get("modality")
-        for fact in result["facts"]
-        if fact.get("category") == "event"
+        fact["normalized_value"]: fact.get("modality") for fact in result["facts"] if fact.get("category") == "event"
     }
     assert modalities.get("procès-verbal") in {"proposed", "unknown"}
     assert modalities.get("assemblée générale") in {"proposed", "unknown"}
@@ -45,9 +43,7 @@ def test_following_page_vote_does_not_rewrite_unrelated_events():
         status="extracted",
     )
     modalities = {
-        fact["normalized_value"]: fact.get("modality")
-        for fact in result["facts"]
-        if fact.get("category") == "event"
+        fact["normalized_value"]: fact.get("modality") for fact in result["facts"] if fact.get("category") == "event"
     }
     assert modalities["nomination"] != "rejected" or modalities["assemblée générale"] != "rejected"
     assert modalities["augmentation de capital"] == "actual"
@@ -56,20 +52,15 @@ def test_following_page_vote_does_not_rewrite_unrelated_events():
 def test_two_resolutions_keep_distinct_vote_results():
     result = _extract_pages(
         [
-            "Première résolution : nomination de Jean Dupont.\n"
-            "Deuxième résolution : augmentation de capital.",
+            "Première résolution : nomination de Jean Dupont.\nDeuxième résolution : augmentation de capital.",
             "La première résolution est rejetée. La deuxième résolution est adoptée.",
         ],
         status="extracted",
     )
     modalities = {
-        fact["normalized_value"]: fact.get("modality")
-        for fact in result["facts"]
-        if fact.get("category") == "event"
+        fact["normalized_value"]: fact.get("modality") for fact in result["facts"] if fact.get("category") == "event"
     }
-    assert not (
-        modalities.get("nomination") == "rejected" and modalities.get("augmentation de capital") == "rejected"
-    )
+    assert not (modalities.get("nomination") == "rejected" and modalities.get("augmentation de capital") == "rejected")
 
 
 def test_predecessor_role_does_not_create_an_officer():

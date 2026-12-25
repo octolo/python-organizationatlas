@@ -43,7 +43,9 @@ def test_s15_reread_is_not_ignored_when_the_cache_is_current(tmp_path, settings,
     document = _document(tmp_path, settings, code="s15")
     extract_stored_document(document)
     calls = {"extract": 0, "representation": "unset"}
-    original = __import__("django_organizationatlas.services.extraction", fromlist=["extract_document"]).extract_document
+    original = __import__(
+        "django_organizationatlas.services.extraction", fromlist=["extract_document"]
+    ).extract_document
 
     def spy(content, filename="", representation=None, mode="nlp_only"):
         calls["extract"] += 1

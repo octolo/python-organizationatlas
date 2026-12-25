@@ -349,9 +349,7 @@ def import_requirement_rows(rows):
             requirement.full_clean()
             requirement.save()
         except ValidationError as error:
-            raise CommandError(
-                f"Invalid requirement {row['integration']}/{row['field']}: {error}"
-            ) from error
+            raise CommandError(f"Invalid requirement {row['integration']}/{row['field']}: {error}") from error
         if created:
             created_count += 1
         else:

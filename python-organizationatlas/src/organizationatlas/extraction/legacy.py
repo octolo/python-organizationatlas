@@ -454,24 +454,38 @@ def _xls_sheet_text(workbook: bytes, start: int, shared: list[str]) -> str:
             continue
         if kind == _BIFF_EOF:
             break
-        if kind == _BIFF_STRING and pending_formula is not None:
-            row, column = pending_formula
-            cells.setdefault(row, {})[column] = _xls_unicode_string(payload)
-            pending_formula = None
-            continue
-        if kind == _BIFF_MULRK:
-            for row, column, value in _xls_mulrk(payload):
-                if value:
-                    cells.setdefault(row, {})[column] = value
-            continue
-        parsed = _xls_cell(kind, payload, shared)
-        if parsed is None:
-            continue
-        row, column, value, formula = parsed
-        if formula:
-            pending_formula = (row, column)
-        if value:
-            cells.setdefault(row, {})[column] = value
+        pending_formula = _xls_apply_record(kind, payload, shared, cells, pending_formula)
+    return _xls_cells_text(cells)
+
+
+def _xls_apply_record(
+    kind: int,
+    payload: bytes,
+    shared: list[str],
+    cells: dict[int, dict[int, str]],
+    pending_formula: tuple[int, int] | None,
+) -> tuple[int, int] | None:
+    if kind == _BIFF_STRING and pending_formula is not None:
+        row, column = pending_formula
+        cells.setdefault(row, {})[column] = _xls_unicode_string(payload)
+        return None
+    if kind == _BIFF_MULRK:
+        for row, column, value in _xls_mulrk(payload):
+            if value:
+                cells.setdefault(row, {})[column] = value
+        return pending_formula
+    parsed = _xls_cell(kind, payload, shared)
+    if parsed is None:
+        return pending_formula
+    row, column, value, formula = parsed
+    if formula:
+        pending_formula = (row, column)
+    if value:
+        cells.setdefault(row, {})[column] = value
+    return pending_formula
+
+
+def _xls_cells_text(cells: dict[int, dict[int, str]]) -> str:
     lines = []
     for row in sorted(cells):
         values = cells[row]
@@ -482,42 +496,78 @@ def _xls_sheet_text(workbook: bytes, start: int, shared: list[str]) -> str:
     return "\n".join(lines)
 
 
+def _xls_labelsst(payload: bytes, shared: list[str]) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 10:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    index = struct.unpack_from("<I", payload, 6)[0]
+    value = shared[index] if 0 <= index < len(shared) else ""
+    return row, column, value, False
+
+
+def _xls_label(payload: bytes) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 8:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    return row, column, _xls_unicode_string(payload[6:]), False
+
+
+def _xls_number(payload: bytes) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 14:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    number = struct.unpack_from("<d", payload, 6)[0]
+    return row, column, _format_number(number), False
+
+
+def _xls_rk(payload: bytes) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 10:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    return row, column, _format_number(_rk_value(struct.unpack_from("<I", payload, 6)[0])), False
+
+
+def _xls_boolerr(payload: bytes) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 8:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    if payload[7] == 0:
+        return row, column, "TRUE" if payload[6] else "FALSE", False
+    return row, column, "", False
+
+
+def _xls_formula(payload: bytes) -> tuple[int, int, str, bool] | None:
+    if len(payload) < 14:
+        return None
+    row, column = struct.unpack_from("<HH", payload, 0)
+    cached = payload[6:14]
+    if cached[:2] == b"\xff\xff":
+        if cached[2] == 0:
+            return row, column, "", True
+        if cached[2] == 1:
+            return row, column, "TRUE" if cached[3] else "FALSE", False
+        return row, column, "", False
+    number = struct.unpack_from("<d", cached, 0)[0]
+    return row, column, _format_number(number), False
+
+
 def _xls_cell(
     kind: int,
     payload: bytes,
     shared: list[str],
 ) -> tuple[int, int, str, bool] | None:
-    if kind == _BIFF_LABELSST and len(payload) >= 10:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        index = struct.unpack_from("<I", payload, 6)[0]
-        value = shared[index] if 0 <= index < len(shared) else ""
-        return row, column, value, False
-    if kind == _BIFF_LABEL and len(payload) >= 8:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        return row, column, _xls_unicode_string(payload[6:]), False
-    if kind == _BIFF_NUMBER and len(payload) >= 14:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        number = struct.unpack_from("<d", payload, 6)[0]
-        return row, column, _format_number(number), False
-    if kind == _BIFF_RK and len(payload) >= 10:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        return row, column, _format_number(_rk_value(struct.unpack_from("<I", payload, 6)[0])), False
-    if kind == _BIFF_BOOLERR and len(payload) >= 8:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        if payload[7] == 0:
-            return row, column, "TRUE" if payload[6] else "FALSE", False
-        return row, column, "", False
-    if kind == _BIFF_FORMULA and len(payload) >= 14:
-        row, column = struct.unpack_from("<HH", payload, 0)
-        cached = payload[6:14]
-        if cached[:2] == b"\xff\xff":
-            if cached[2] == 0:
-                return row, column, "", True
-            if cached[2] == 1:
-                return row, column, "TRUE" if cached[3] else "FALSE", False
-            return row, column, "", False
-        number = struct.unpack_from("<d", cached, 0)[0]
-        return row, column, _format_number(number), False
+    if kind == _BIFF_LABELSST:
+        return _xls_labelsst(payload, shared)
+    if kind == _BIFF_LABEL:
+        return _xls_label(payload)
+    if kind == _BIFF_NUMBER:
+        return _xls_number(payload)
+    if kind == _BIFF_RK:
+        return _xls_rk(payload)
+    if kind == _BIFF_BOOLERR:
+        return _xls_boolerr(payload)
+    if kind == _BIFF_FORMULA:
+        return _xls_formula(payload)
     return None
 
 
@@ -591,22 +641,29 @@ def _rtf_text(content: bytes) -> str:
             token, index = _rtf_control(text, index)
             if skip_depth:
                 continue
-            if token in {"par", "line", "page"}:
-                parts.append("\n")
-            elif token == "tab":
-                parts.append("\t")
-            elif token.startswith("'") and len(token) == 3:
-                try:
-                    parts.append(bytes.fromhex(token[1:]).decode("cp1252", "replace"))
-                except ValueError:
-                    pass
-            elif token in {"\\", "{", "}"}:
-                parts.append(token)
+            _append_rtf_token(parts, token)
             continue
         if not skip_depth and char not in {"\r", "\n"}:
             parts.append(char)
         index += 1
     return "".join(parts)
+
+
+def _append_rtf_token(parts: list[str], token: str) -> None:
+    if token in {"par", "line", "page"}:
+        parts.append("\n")
+        return
+    if token == "tab":
+        parts.append("\t")
+        return
+    if token.startswith("'") and len(token) == 3:
+        try:
+            parts.append(bytes.fromhex(token[1:]).decode("cp1252", "replace"))
+        except ValueError:
+            pass
+        return
+    if token in {"\\", "{", "}"}:
+        parts.append(token)
 
 
 def _rtf_destination(text: str, index: int) -> str:

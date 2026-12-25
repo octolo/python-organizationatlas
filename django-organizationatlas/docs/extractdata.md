@@ -24,12 +24,17 @@ never write business records on their own.
    installed.
 4. Optionally enrich the result through aiproviders. Modes are `nlp_only`
    (default), `llm_only`, and `hybrid`.
-5. Finalize assertions: locate each citation, then verify subject, predicate,
-   object, modality, holding basis, and date against the source.
+5. Finalize assertions: locate each citation, then verify the whole relation
+   (subject, predicate, object, unit, basis, date role, modality) against the
+   source. Token mentions are used instead of substring matches.
 6. Plan Django proposals from verified assertions.
 7. A reviewer accepts, rejects, changes destination, or chooses an identity.
-8. Application rechecks the source. A stored `payload.verification` is not
-   enough to authorize a write.
+8. Application relocates the citation in the canonical representation or stored
+   file, then rechecks the payload. When start/end offsets were stored with the
+   proposal, they must match the relocated span. The proposal `source_text` is
+   display text, not the write authority. A stored `payload.verification` is
+   not enough. Missing proof, stale hashes, wrong offsets, a reread source, a
+   rejected dependency, or a failed group apply leave business rows unchanged.
 
 ## Extracted information
 
@@ -68,10 +73,20 @@ from those claims. They are not a write authority.
 
 Promotion is fail-closed:
 
-- Percentages are compared as complete Decimal tokens, with capital and voting
-  rights kept distinct.
-- A guest, invitee, or negated mandate is not an officer.
+- Percentages require a percent unit. Share counts, money and voting rights are
+  not capital percentages.
+- Holding basis stays capital, voting rights, profits, shares or unknown. A
+  model-declared basis cannot silently become capital.
+- A guest, invitee, unmet relation, future mandate, or negated mandate is not
+  an officer. Closing a mandate requires a demonstrated cessation.
+- A publication, signature or reference date is not reused as a meeting or
+  mandate date. A unique leftover date is not enough.
+- Conditional, planned, proposed, authorized or rejected modalities stay out of
+  current business writes. A stored conditional holding can be requalified only
+  when the source itself is actual, and the reason is recorded.
 - An authorization or rejected resolution is not a realized event.
+- Missing location or verification status is `needs_review`, including legacy
+  proposals.
 - A last-name-only mention is not a complete natural-person identity.
 - Homonyms with conflicting birth years stay separate. Homonyms without a
   birth year need a human choice.
@@ -92,6 +107,7 @@ pip install "python-organizationatlas[extraction]"
 pip install "python-organizationatlas[ocr]"
 pip install "python-organizationatlas[nlp]"
 pip install "python-organizationatlas[ai]"
+pip install "python-organizationatlas[nli]"
 ```
 
 Django settings:
@@ -101,6 +117,8 @@ ORGANIZATIONATLAS_AI_ENABLED = True
 ORGANIZATIONATLAS_AI_PROVIDER = "mistral"  # optional
 ORGANIZATIONATLAS_EXTRACTION_MODE = "hybrid"  # nlp_only, llm_only, or hybrid
 ORGANIZATIONATLAS_EXTRACTION_SHADOW = False
+ORGANIZATIONATLAS_NLI_ENABLED = False
+ORGANIZATIONATLAS_NLI_MODEL = "almanach/camembertav2-base-xnli"
 ```
 
 Rules:
@@ -113,6 +131,17 @@ Rules:
   deterministic result is kept.
 - Shadow mode stores a candidate result without creating proposals or
   replacing the live extraction.
+- Optional semantic verification stays off unless a verifier is installed.
+  It can veto a claim; it cannot promote a deterministically unsupported
+  relation, value, date or missing proof. The live pipeline remains usable
+  without a language model.
+- Optional local NLI stays off unless `ORGANIZATIONATLAS_NLI_ENABLED` is true
+  and the `nli` extra is installed. The default model is
+  `almanach/camembertav2-base-xnli` (French, MIT, about 111M parameters,
+  about 446 MB of weights, about 2 GB RAM on CPU). First use downloads the
+  weights. CPU latency is typically tens to a few hundred milliseconds per
+  assertion. XNLI training does not cover French legal minutes, so keep NLI
+  disabled until a gold evaluation shows a useful veto rate.
 - Reviewed rejections, destination changes, and identity choices can be sent
   back as compact examples, without the source excerpt.
 
@@ -138,14 +167,27 @@ versions, mode, provider, resolved model, and prompt fingerprint.
 - Applied or rejected proposals are kept.
 - `search_data.extraction_history` keeps JSON snapshots of representation,
   claims, and evidence. A reset keeps that history.
-- There is no dedicated evidence table yet. A later store would need a
-  compatible migration, backfill, and rollback path.
+- When the representation table exists, each extraction also stores one
+  immutable row per source and `representation_id`. Pages are stored once.
+  Evidence keeps spans, not a second copy of the OCR text. Apply relocates
+  the citation on that stored representation. Reset and reread keep older
+  rows so historical decisions can still be audited. If the table is not
+  migrated yet, apply falls back to the matching JSON snapshot.
+- Creating the representation table needs a compatible migration. Existing
+  JSON history stays readable. No automatic rewrite of old validated data
+  is required. A later cleanup of unused representations is an owner
+  decision.
 
 ## Quality
 
 The anonymized filing corpus lives in `python-organizationatlas/tests/corpus/`.
-The gold set scores assertions independently of the extractor. The live LLM
-benchmark stays off unless `--run`, `--live`, and `--max-cost` are set.
+The gold set scores assertions independently of the extractor and includes the
+Audit 4 relation cases. Reserved paraphrases stay outside rule and prompt
+tuning. Offline configurations A–E can be scored with simulated fixtures.
+The live LLM benchmark stays off unless `--run`, `--live`, and `--max-cost`
+are set. Live configuration D uses the aiproviders semantic verifier. Offline
+configuration E uses a simulated NLI classifier and does not download a model.
+Unknown cost or token usage stops the run.
 
 Measure separately:
 

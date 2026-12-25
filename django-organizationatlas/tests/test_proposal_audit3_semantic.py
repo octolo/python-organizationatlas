@@ -549,15 +549,12 @@ def test_s13_ambiguous_person_evidence_is_persisted(tmp_path, settings):
     extract_stored_document(document)
     document.refresh_from_db()
     pages = [
-        str(page.get("text") or "")
-        for page in ((document.search_data.get("representation") or {}).get("pages") or [])
+        str(page.get("text") or "") for page in ((document.search_data.get("representation") or {}).get("pages") or [])
     ]
     located = locate_quote(pages or [text], "Jean Dupont", 1)
     assert located["location_status"] == "ambiguous"
     mentions = [
-        item
-        for item in document.search_data.get("evidence") or []
-        if (item.get("exact_quote") or "") == "Jean Dupont"
+        item for item in document.search_data.get("evidence") or [] if (item.get("exact_quote") or "") == "Jean Dupont"
     ]
     if mentions:
         assert mentions[0]["location_status"] == "ambiguous"
@@ -602,13 +599,14 @@ def test_s14_invalid_llm_officer_is_not_promoted(tmp_path, settings, monkeypatch
     document = _document(tmp_path, settings, text, _organization("s14"), filename="s14.txt")
     extract_stored_document(document)
     document.refresh_from_db()
-    quarantine = (document.search_data.get("ai") or {}).get("quarantine") or document.search_data.get("quarantine") or []
+    quarantine = (
+        (document.search_data.get("ai") or {}).get("quarantine") or document.search_data.get("quarantine") or []
+    )
     assert quarantine
     invalid = [
         proposal
         for proposal in document.extraction_proposals.all()
-        if str((proposal.payload or {}).get("name") or "") in {"{}", "17"}
-        or (proposal.payload or {}).get("role") == 17
+        if str((proposal.payload or {}).get("name") or "") in {"{}", "17"} or (proposal.payload or {}).get("role") == 17
     ]
     assert not invalid
     before = OrganizationAtlasPerson.objects.filter(organization=document.organization).count()

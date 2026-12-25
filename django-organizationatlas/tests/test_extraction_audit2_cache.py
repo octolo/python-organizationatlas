@@ -226,7 +226,9 @@ def test_django_extract_uses_real_aiproviders_with_simulated_transport(tmp_path,
 def test_rule_or_schema_change_invalidates_the_extraction_cache(tmp_path, settings, monkeypatch):
     document = _document(tmp_path, settings, "M. Jean Dupont, directeur général.", code="cachrule")
     calls = {"extract": 0}
-    original = __import__("django_organizationatlas.services.extraction", fromlist=["extract_document"]).extract_document
+    original = __import__(
+        "django_organizationatlas.services.extraction", fromlist=["extract_document"]
+    ).extract_document
 
     def wrapped(*args, **kwargs):
         calls["extract"] += 1

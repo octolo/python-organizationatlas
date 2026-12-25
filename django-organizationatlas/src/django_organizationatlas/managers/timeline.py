@@ -159,7 +159,8 @@ class TimelineQuerySet:
         )
         data = self._apply_filters(data).values(*TIMELINE_FIELDS)
         addresses = (
-            OrganizationAtlasAddress.objects.organization_owned().filter(**org_filter)
+            OrganizationAtlasAddress.objects.organization_owned()
+            .filter(**org_filter)
             .exclude(Q(address__isnull=True) | Q(address={}))
             .annotate(address_text=Cast("address", TextField()))
             .filter(_text_search(self.search, "address_text", "source"))
@@ -267,74 +268,105 @@ class TimelineQuerySet:
         return hydrated
 
     def _row(self, row, data, addresses, events, documents, people):
-        item = self.model(
-            id=f"{row['kind']}:{row['source_id']}",
-            kind=row["kind"],
-            source_id=row["source_id"],
-            organization_id=row["organization_id"],
-            start_at=row["start_at"],
-            valid_from=row["valid_from"],
-            valid_to=row["valid_to"],
-            entry_type=row["entry_type"] or "",
-            source=row["source"] or "",
-            country_code=row["country_code"] or "",
-        )
-        item._state.adding = False
-        item._state.db = "default"
-        item.data_type = item.entry_type
-        item.data_type_url = ""
-        item.data_reference = ""
-        item.value = ""
-        item.file = None
-        if row["kind"] == "data":
-            source = data.get(row["source_id"])
-            if source is None:
-                return None
-            item.data_type = source.data_type
-            item.value = source.value
-            item.file = source.file or None
-            item.data_reference = source.data_reference
-            item._source_row = source
-        elif row["kind"] == "address":
-            source = addresses.get(row["source_id"])
-            if source is None:
-                return None
-            item.value = str(source.address or "")
-            if not item.value.strip():
-                return None
-        elif row["kind"] == "event":
-            source = events.get(row["source_id"])
-            if source is None:
-                return None
-            item.value = source.title
-            item.data_reference = source.description
-            if source.document_id and source.document.file:
-                item.file = source.document.file
-            item.data_type_url = reverse(
-                "admin:django_organizationatlas_organizationatlasevent_change",
-                args=[source.pk],
-            )
-        elif row["kind"] == "document":
-            source = documents.get(row["source_id"])
-            if source is None:
-                return None
-            item.value = source.title
-            item.file = source.file or None
-            item.data_type_url = reverse(
-                "admin:django_organizationatlas_organizationatlasdocument_change",
-                args=[source.pk],
-            )
-        elif row["kind"] in {"mandate_start", "mandate_end"}:
-            source = people.get(row["source_id"])
-            if source is None:
-                return None
-            item.data_type = _("Mandate start") if row["kind"] == "mandate_start" else _("Mandate end")
-            item.value = _mandate_label(source)
-            item.data_type_url = reverse(
-                "admin:django_organizationatlas_organizationatlasperson_change",
-                args=[source.pk],
-            )
+        item = _timeline_item(self.model, row)
+        kind = row["kind"]
+        if kind == "data":
+            return _hydrate_data_row(item, row, data)
+        if kind == "address":
+            return _hydrate_address_row(item, row, addresses)
+        if kind == "event":
+            return _hydrate_event_row(item, row, events)
+        if kind == "document":
+            return _hydrate_document_row(item, row, documents)
+        if kind in {"mandate_start", "mandate_end"}:
+            return _hydrate_mandate_row(item, row, people)
         return item
+
+
+def _timeline_item(model, row):
+    item = model(
+        id=f"{row['kind']}:{row['source_id']}",
+        kind=row["kind"],
+        source_id=row["source_id"],
+        organization_id=row["organization_id"],
+        start_at=row["start_at"],
+        valid_from=row["valid_from"],
+        valid_to=row["valid_to"],
+        entry_type=row["entry_type"] or "",
+        source=row["source"] or "",
+        country_code=row["country_code"] or "",
+    )
+    item._state.adding = False
+    item._state.db = "default"
+    item.data_type = item.entry_type
+    item.data_type_url = ""
+    item.data_reference = ""
+    item.value = ""
+    item.file = None
+    return item
+
+
+def _hydrate_data_row(item, row, data):
+    source = data.get(row["source_id"])
+    if source is None:
+        return None
+    item.data_type = source.data_type
+    item.value = source.value
+    item.file = source.file or None
+    item.data_reference = source.data_reference
+    item._source_row = source
+    return item
+
+
+def _hydrate_address_row(item, row, addresses):
+    source = addresses.get(row["source_id"])
+    if source is None:
+        return None
+    item.value = str(source.address or "")
+    if not item.value.strip():
+        return None
+    return item
+
+
+def _hydrate_event_row(item, row, events):
+    source = events.get(row["source_id"])
+    if source is None:
+        return None
+    item.value = source.title
+    item.data_reference = source.description
+    if source.document_id and source.document.file:
+        item.file = source.document.file
+    item.data_type_url = reverse(
+        "admin:django_organizationatlas_organizationatlasevent_change",
+        args=[source.pk],
+    )
+    return item
+
+
+def _hydrate_document_row(item, row, documents):
+    source = documents.get(row["source_id"])
+    if source is None:
+        return None
+    item.value = source.title
+    item.file = source.file or None
+    item.data_type_url = reverse(
+        "admin:django_organizationatlas_organizationatlasdocument_change",
+        args=[source.pk],
+    )
+    return item
+
+
+def _hydrate_mandate_row(item, row, people):
+    source = people.get(row["source_id"])
+    if source is None:
+        return None
+    item.data_type = _("Mandate start") if row["kind"] == "mandate_start" else _("Mandate end")
+    item.value = _mandate_label(source)
+    item.data_type_url = reverse(
+        "admin:django_organizationatlas_organizationatlasperson_change",
+        args=[source.pk],
+    )
+    return item
 
 
 def _mandate_label(person) -> str:

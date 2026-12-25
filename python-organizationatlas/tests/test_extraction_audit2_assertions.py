@@ -20,7 +20,10 @@ def test_unlocated_quote_is_not_marked_supported_by_source():
     finalize_assertions(result, ["M. Jean Dupont est nommé président."])
 
     assert result["claims"][0]["verification"] == "unverified"
-    assert locate_quote(["M. Jean Dupont est nommé président."], "citation absente du document")["location_status"] == "unlocated"
+    assert (
+        locate_quote(["M. Jean Dupont est nommé président."], "citation absente du document")["location_status"]
+        == "unlocated"
+    )
 
 
 def test_hypothetical_mandate_stays_unsupported_for_promotion():

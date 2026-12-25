@@ -76,41 +76,43 @@ def read_document(content: bytes, filename: str = "") -> tuple[list[str], str, s
     return pages, status, reader
 
 
+def _read_known_kind(content: bytes, suffix: str, kind: str | None) -> tuple[list[str], str, str, list[str]] | None:
+    readers = {
+        "pdf": lambda: _read_pdf(content),
+        "docx": lambda: _read_docx(content),
+        "xlsx": lambda: _read_xlsx(content),
+        "doc": lambda: read_doc(content),
+        "xls": lambda: read_xls(content),
+        "rtf": lambda: read_rtf(content),
+        "image": lambda: _read_image(content, suffix),
+        "html": lambda: _read_html(content),
+    }
+    reader = readers.get(kind or "")
+    return reader() if reader else None
+
+
+def _read_plain_text(content: bytes) -> tuple[list[str], str, str, list[str]]:
+    text = _normalize_page_text(_decode_text(content))
+    if text.strip():
+        return [text], "extracted", "text", ["native"]
+    return [], "empty", "text", []
+
+
 def read_document_details(content: bytes, filename: str = "") -> tuple[list[str], str, str, list[str]]:
     """Return page texts, status, reader name, and per-page reading methods."""
     if len(content) > MAX_DOCUMENT_BYTES:
         raise DocumentReadError("Document exceeds the size limit.")
     suffix = Path(filename).suffix.lower()
     kind = _detect_kind(content, suffix)
-    if kind == "pdf":
-        return _read_pdf(content)
-    if kind == "docx":
-        return _read_docx(content)
-    if kind == "xlsx":
-        return _read_xlsx(content)
-    if kind == "doc":
-        return read_doc(content)
-    if kind == "xls":
-        return read_xls(content)
-    if kind == "rtf":
-        return read_rtf(content)
-    if kind == "image":
-        return _read_image(content, suffix)
-    if kind == "html":
-        return _read_html(content)
+    known = _read_known_kind(content, suffix, kind)
+    if known is not None:
+        return known
     if kind == "text" or suffix in _TEXT_SUFFIXES or (not suffix and kind is None):
-        text = _normalize_page_text(_decode_text(content))
-        if text.strip():
-            return [text], "extracted", "text", ["native"]
-        return [], "empty", "text", []
+        return _read_plain_text(content)
     raise DocumentReadError(f"Unsupported document type: {suffix or 'unknown'}.")
 
 
-def _detect_kind(content: bytes, suffix: str) -> str | None:
-    if content.startswith(b"%PDF") or suffix == ".pdf":
-        return "pdf"
-    if _is_image(content) or suffix in _IMAGE_SUFFIXES:
-        return "image"
+def _detect_office_kind(content: bytes, suffix: str) -> str | None:
     office = _office_kind(content)
     if office:
         return office
@@ -119,13 +121,11 @@ def _detect_kind(content: bytes, suffix: str) -> str | None:
     if suffix in _EXCEL_SUFFIXES:
         return "xlsx"
     if is_ole(content):
-        kind = ole_kind(content)
-        if kind:
-            return kind
-    if is_rtf(content) or suffix in _RTF_SUFFIXES:
-        return "rtf"
-    if suffix in _HTML_SUFFIXES or _looks_like_html(content):
-        return "html"
+        return ole_kind(content)
+    return None
+
+
+def _detect_legacy_kind(suffix: str) -> str | None:
     if suffix in _LEGACY_WORD_SUFFIXES:
         return "doc"
     if suffix in _LEGACY_EXCEL_SUFFIXES:
@@ -133,6 +133,21 @@ def _detect_kind(content: bytes, suffix: str) -> str | None:
     if suffix in _TEXT_SUFFIXES:
         return "text"
     return None
+
+
+def _detect_kind(content: bytes, suffix: str) -> str | None:
+    if content.startswith(b"%PDF") or suffix == ".pdf":
+        return "pdf"
+    if _is_image(content) or suffix in _IMAGE_SUFFIXES:
+        return "image"
+    office = _detect_office_kind(content, suffix)
+    if office:
+        return office
+    if is_rtf(content) or suffix in _RTF_SUFFIXES:
+        return "rtf"
+    if suffix in _HTML_SUFFIXES or _looks_like_html(content):
+        return "html"
+    return _detect_legacy_kind(suffix)
 
 
 def _looks_like_html(content: bytes) -> bool:
@@ -338,7 +353,7 @@ class _HTMLText(HTMLParser):
         self._skip = 0
         self._cell = 0
 
-    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+    def handle_starttag(self, tag: str, _attrs: list[tuple[str, str | None]]) -> None:
         name = tag.lower()
         if name in _HTML_SKIP:
             self._skip += 1
@@ -471,25 +486,36 @@ def _xlsx_shared_strings(archive: zipfile.ZipFile, names: set[str]) -> list[str]
     return values
 
 
-def _xlsx_sheet_paths(archive: zipfile.ZipFile, names: set[str]) -> list[str]:
+def _xlsx_rels(archive: zipfile.ZipFile, names: set[str]) -> dict[str, str]:
     rels: dict[str, str] = {}
-    if "xl/_rels/workbook.xml.rels" in names:
-        root = _parse_xml(archive.read("xl/_rels/workbook.xml.rels"))
-        for rel in root:
-            target = str(rel.attrib.get("Target") or "")
-            rel_id = str(rel.attrib.get("Id") or "")
-            if rel_id and target:
-                rels[rel_id] = _xlsx_target(target)
+    if "xl/_rels/workbook.xml.rels" not in names:
+        return rels
+    root = _parse_xml(archive.read("xl/_rels/workbook.xml.rels"))
+    for rel in root:
+        target = str(rel.attrib.get("Target") or "")
+        rel_id = str(rel.attrib.get("Id") or "")
+        if rel_id and target:
+            rels[rel_id] = _xlsx_target(target)
+    return rels
+
+
+def _xlsx_workbook_paths(archive: zipfile.ZipFile, names: set[str], rels: dict[str, str]) -> list[str]:
+    if "xl/workbook.xml" not in names:
+        return []
+    root = _parse_xml(archive.read("xl/workbook.xml"))
     paths = []
-    if "xl/workbook.xml" in names:
-        root = _parse_xml(archive.read("xl/workbook.xml"))
-        for sheet in root.iter():
-            if _local(sheet.tag) != "sheet":
-                continue
-            rel_id = sheet.attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
-            path = rels.get(str(rel_id or ""))
-            if path and path in names:
-                paths.append(path)
+    for sheet in root.iter():
+        if _local(sheet.tag) != "sheet":
+            continue
+        sheet_rel_id = sheet.attrib.get("{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id")
+        path = rels.get(str(sheet_rel_id or ""))
+        if path and path in names:
+            paths.append(path)
+    return paths
+
+
+def _xlsx_sheet_paths(archive: zipfile.ZipFile, names: set[str]) -> list[str]:
+    paths = _xlsx_workbook_paths(archive, names, _xlsx_rels(archive, names))
     if paths:
         return paths
     return sorted(name for name in names if name.startswith("xl/worksheets/sheet") and name.endswith(".xml"))
@@ -526,16 +552,20 @@ def _xlsx_sheet_text(xml: bytes, shared: list[str]) -> str:
     return "\n".join(line for line in lines if line.strip())
 
 
+def _xlsx_shared_value(raw: str, shared: list[str]) -> str:
+    try:
+        return shared[int(raw)].strip()
+    except (ValueError, IndexError):
+        return ""
+
+
 def _xlsx_cell_value(cell: ElementTree.Element, shared: list[str]) -> str:
     kind = str(cell.attrib.get("t") or "")
     if kind == "inlineStr":
         return "".join(node.text or "" for node in cell.iter() if _local(node.tag) == "t").strip()
     raw = next((node.text or "" for node in cell if _local(node.tag) == "v"), "")
     if kind == "s":
-        try:
-            return shared[int(raw)].strip()
-        except (ValueError, IndexError):
-            return ""
+        return _xlsx_shared_value(raw, shared)
     return raw.strip()
 
 

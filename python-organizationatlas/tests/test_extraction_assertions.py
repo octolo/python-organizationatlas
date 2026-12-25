@@ -5,7 +5,7 @@ from organizationatlas.extraction import ai as extraction_ai
 def test_nlp_result_exposes_versioned_claims_and_evidence():
     result = extract_text("M. Jean Dupont, directeur général. Assemblée générale le 12/05/2026.")
 
-    assert result["assertion_schema_version"] == "2.1"
+    assert result["assertion_schema_version"] == "2.2"
     assert result["run_id"]
     assert result["entities"]
     assert result["claims"]

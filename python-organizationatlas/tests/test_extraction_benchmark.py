@@ -30,7 +30,9 @@ def test_gold_corpus_files_match_the_index():
 
 
 def test_empty_extraction_is_not_scored_as_correct_when_gold_expects_assertions():
-    scored = score_gold({"claims": [], "facts": [], "dates": []}, {"assertions": [{"subject": "nomination", "predicate": "mentioned"}]})
+    scored = score_gold(
+        {"claims": [], "facts": [], "dates": []}, {"assertions": [{"subject": "nomination", "predicate": "mentioned"}]}
+    )
     assert scored["empty_extraction"] is True
     assert scored["assertions"]["f1"] == 0
     empty_gold = score_gold({"claims": [], "facts": [], "dates": []}, {"assertions": []})
@@ -82,7 +84,11 @@ def test_live_benchmark_requires_a_configured_provider():
     try:
         run_benchmark(GOLD_DIR, modes=("hybrid",), live=True, max_cost=1.0, max_cases=1)
     except Exception as exc:
-        assert "provider" in str(exc).casefold() or "aiproviders" in str(exc).casefold() or "configured" in str(exc).casefold()
+        assert (
+            "provider" in str(exc).casefold()
+            or "aiproviders" in str(exc).casefold()
+            or "configured" in str(exc).casefold()
+        )
     else:
         raise AssertionError("Live benchmark ran without a configured provider.")
 
@@ -134,10 +140,7 @@ def test_reserved_cases_keep_false_promotions_blocked():
     payload = json.loads((RESERVED_DIR / "annotations.json").read_text(encoding="utf-8"))
     for case in payload["cases"]:
         result = extract_text(case["text"])
-        officers = {
-            (str(item.get("name") or ""), str(item.get("role") or ""))
-            for item in result.get("officers") or []
-        }
+        officers = {(str(item.get("name") or ""), str(item.get("role") or "")) for item in result.get("officers") or []}
         for forbidden in case.get("forbidden_officers") or []:
             assert (forbidden["name"], forbidden["role"]) not in officers, case["id"]
         actual_events = {
@@ -173,3 +176,165 @@ def test_reserved_cases_keep_false_promotions_blocked():
                 fact.get("normalized_value") == required["name"] and fact.get("modality") == required["modality"]
                 for fact in result.get("facts") or []
             ), case["id"]
+        officers = {(str(item.get("name") or ""), str(item.get("role") or "")) for item in result.get("officers") or []}
+        for required in case.get("required_officers") or []:
+            supported = any(
+                claim.get("predicate") in {"holds_role", "appointed_as"}
+                and claim.get("subject") == required["name"]
+                and str(claim.get("object") or "").casefold() == required["role"].casefold()
+                and claim.get("verification") == "supported_by_source"
+                for claim in result.get("claims") or []
+            )
+            if officers or supported:
+                assert (required["name"], required["role"]) in officers or supported, case["id"]
+
+
+def test_gold_fixtures_cover_every_annotated_case():
+    fixture = json.loads((GOLD_DIR / "fixtures.json").read_text(encoding="utf-8"))
+    missing = [case["id"] for case in _cases() if case["id"] not in fixture]
+    assert missing == []
+
+
+def test_offline_matrix_e_runs_with_simulated_nli():
+    fixture = json.loads((GOLD_DIR / "fixtures.json").read_text(encoding="utf-8"))
+    report = run_benchmark(
+        GOLD_DIR,
+        fixture=fixture,
+        matrix=("E",),
+        max_cases=50,
+        semantic_fixture={"holds_role": {"label": "neutral"}},
+    )
+    assert report["live"] is False
+    assert set(report["matrix"]) == {"E"}
+    assert report["critical_failures"] == []
+    skipped = [
+        case["id"]
+        for case in report["matrix"]["E"]["cases"]
+        if any(mode.get("reason") == "live_disabled" for mode in (case.get("modes") or {}).values())
+    ]
+    assert skipped == []
+    assert report["matrix"]["E"]["skipped_live"] == 0
+
+
+def test_offline_matrix_a_to_d_runs_without_live_calls():
+    fixture = json.loads((GOLD_DIR / "fixtures.json").read_text(encoding="utf-8"))
+    report = run_benchmark(
+        GOLD_DIR,
+        fixture=fixture,
+        matrix=("A", "B", "C", "D"),
+        max_cases=50,
+        semantic_fixture={"holds_role": {"label": "neutral"}},
+    )
+    assert report["live"] is False
+    assert set(report["matrix"]) == {"A", "B", "C", "D"}
+    assert report["critical_failures"] == []
+    for key in ("B", "C", "D"):
+        skipped = [
+            case["id"]
+            for case in report["matrix"][key]["cases"]
+            if any(mode.get("reason") == "live_disabled" for mode in (case.get("modes") or {}).values())
+        ]
+        assert skipped == []
+        assert report["matrix"][key]["skipped_live"] == 0
+    reserved = run_benchmark(RESERVED_DIR, modes=("nlp_only",), matrix=("A",), max_cases=20)
+    assert reserved["matrix"]["A"]["live"] is False
+
+
+def test_live_benchmark_stops_when_cost_is_unknown(monkeypatch):
+    from organizationatlas.extraction import benchmark as benchmark_mod
+
+    monkeypatch.setattr(benchmark_mod, "_ensure_live_provider", lambda provider: None)
+
+    def fake_extract(*args, **kwargs):
+        return extract_text("L'assemblée générale s'est tenue le 15 juin 2026.")
+
+    monkeypatch.setattr(benchmark_mod, "_extract_case", fake_extract)
+    try:
+        run_benchmark(GOLD_DIR, modes=("hybrid",), live=True, max_cost=0.25, max_cases=1)
+    except ValueError as exc:
+        assert "unknown" in str(exc)
+    else:
+        raise AssertionError("Live benchmark continued with unknown cost.")
+
+
+def test_live_benchmark_estimates_cost_from_tokens(monkeypatch):
+    from organizationatlas.extraction import benchmark as benchmark_mod
+
+    monkeypatch.setattr(benchmark_mod, "_ensure_live_provider", lambda provider: None)
+
+    def fake_extract(*args, **kwargs):
+        result = extract_text("L'assemblée générale s'est tenue le 15 juin 2026.")
+        result["ai"] = {"status": "applied", "provider": "groq", "model": "openai/gpt-oss-120b"}
+        result["metrics"] = {"input_tokens": 100, "output_tokens": 20, "total_tokens": 120, "total_cost": None}
+        return result
+
+    monkeypatch.setattr(benchmark_mod, "_extract_case", fake_extract)
+    report = run_benchmark(GOLD_DIR, modes=("hybrid",), live=True, max_cost=0.25, max_cases=1, provider="groq")
+    assert report["unknown_usage"] is False
+    assert report["spent"] > 0
+
+
+def test_live_benchmark_reports_provider_errors(monkeypatch):
+    from organizationatlas.extraction import benchmark as benchmark_mod
+
+    monkeypatch.setattr(benchmark_mod, "_ensure_live_provider", lambda provider: None)
+
+    def fake_extract(*args, **kwargs):
+        result = extract_text("L'assemblée générale s'est tenue le 15 juin 2026.")
+        result["ai"] = {"status": "error", "error": "rate limited", "provider": "groq"}
+        return result
+
+    monkeypatch.setattr(benchmark_mod, "_extract_case", fake_extract)
+    try:
+        run_benchmark(GOLD_DIR, modes=("hybrid",), live=True, max_cost=0.25, max_cases=1, provider="groq")
+    except ValueError as exc:
+        assert "rate limited" in str(exc)
+    else:
+        raise AssertionError("Live benchmark hid the provider error.")
+
+
+def test_live_matrix_d_uses_the_aiproviders_verifier(monkeypatch):
+    from organizationatlas.extraction import benchmark as benchmark_mod
+    from organizationatlas.extraction.semantic import get_semantic_verifier
+
+    seen = {}
+
+    class RecordingVerifier:
+        usage = {"total_cost": 0.01, "total_tokens": 12}
+
+        def verify(self, claim, evidence, context):
+            seen["called"] = True
+            return {
+                "assertion_id": claim.get("id") or "",
+                "label": "neutral",
+                "reason": "recorded",
+                "evidence_refs": [item.get("id") for item in evidence if item.get("id")],
+            }
+
+    monkeypatch.setattr(benchmark_mod, "_ensure_live_provider", lambda provider: None)
+
+    def recording_verifier(provider=""):
+        seen["provider"] = provider
+        return RecordingVerifier()
+
+    monkeypatch.setattr(benchmark_mod, "AiprovidersSemanticVerifier", recording_verifier)
+
+    def fake_extract(*args, **kwargs):
+        result = extract_text("Jean Dupont est président.")
+        result["ai"] = {"status": "applied", "provider": "groq", "model": "sim"}
+        result["metrics"] = {"total_cost": 0.01, "total_tokens": 20, "ai_ms": 5}
+        return result
+
+    monkeypatch.setattr(benchmark_mod, "_extract_case", fake_extract)
+    report = run_benchmark(
+        GOLD_DIR,
+        live=True,
+        max_cost=1.0,
+        max_cases=1,
+        matrix=("D",),
+        provider="groq",
+    )
+    assert seen.get("provider") == "groq"
+    assert report["matrix"]["D"]["live"] is True
+    assert report["matrix"]["D"]["cases"][0]["modes"]["hybrid"]["duration_ms"] == 5
+    assert get_semantic_verifier() is None

@@ -7,6 +7,7 @@ from typing import Any
 
 from .assertions import normalize_modality, percentage_basis
 from .engine import event_modality
+from .relations import holding_relation, mandate_relation
 from .values import event_supported_by_source, holding_conditional, mention_in_source, percentage_in_source
 
 PROMOTABLE_MODALITIES = {"actual", "decided"}
@@ -76,13 +77,22 @@ def mandate_relation_supported(source_text: str, name: str = "", role: str = "")
         return False
     if role and not mention_in_source(role, text):
         return False
-    if _GUEST.search(text) and not re.search(
-        r"\b(nomm|président|president|directeur|gérant|gerant|administrateur)",
-        text,
-        flags=re.IGNORECASE,
-    ):
+    if _guest_without_role(text):
         return False
+    if name and role:
+        return mandate_relation(text, name, role)["status"] == "supported"
     return True
+
+
+def _guest_without_role(text: str) -> bool:
+    return bool(
+        _GUEST.search(text)
+        and not re.search(
+            r"\b(nomm|président|president|directeur|gérant|gerant|administrateur)",
+            text,
+            flags=re.IGNORECASE,
+        )
+    )
 
 
 def fold_find(text: str, mention: str) -> int:
@@ -104,18 +114,26 @@ def mandate_promotable(
     """Return whether a mandate mention may become an applicable officer proposal."""
     if source_blocks_mandate(source_text):
         return False
+    if not _mandate_names_supported(source_text, name, role):
+        return False
+    return _promotable_modality(modality, origin)
+
+
+def _mandate_names_supported(source_text: str, name: str, role: str) -> bool:
     if name or role:
-        if not mandate_relation_supported(source_text, name, role):
-            return False
-    elif role == "" and name == "":
-        # Apply-time callers always pass name and role. Bare source checks still
-        # require a positive role mention rather than the absence of blockers.
-        if not re.search(
-            r"\b(président|president|présidente|presidente|directeur|directrice|gérant|gerant|administrateur|administratrice|nomm)",
-            source_text or "",
-            flags=re.IGNORECASE,
-        ):
-            return False
+        return mandate_relation_supported(source_text, name, role)
+    if role == "" and name == "":
+        return bool(
+            re.search(
+                r"\b(président|president|présidente|presidente|directeur|directrice|gérant|gerant|administrateur|administratrice|nomm)",
+                source_text or "",
+                flags=re.IGNORECASE,
+            )
+        )
+    return True
+
+
+def _promotable_modality(modality: Any, origin: str) -> bool:
     value = str(modality or "").strip()
     if not value:
         return True
@@ -132,9 +150,9 @@ def holding_negated(source_text: str) -> bool:
 def resolved_holding_basis(source_text: str, percentage: str, declared: str = "") -> str:
     inferred = percentage_basis(source_text, percentage)
     declared_basis = str(declared or "").strip().casefold()
-    if inferred in {"capital", "voting_rights"}:
+    if inferred in {"capital", "voting_rights", "profits", "shares"}:
         return inferred
-    if declared_basis in {"capital", "voting_rights"}:
+    if declared_basis and inferred in {"", "holding"} and declared_basis == inferred:
         return declared_basis
     return inferred
 
@@ -147,16 +165,31 @@ def holding_promotable(
     subject: str = "",
 ) -> bool:
     """Return whether a holding may become a capital stakeholder proposal."""
+    if not _holding_source_open(source_text, percentage, subject):
+        return False
+    inferred = resolved_holding_basis(source_text, percentage, "")
+    declared = str(basis or "").strip().casefold()
+    if declared and inferred and declared != inferred:
+        return False
+    return inferred == "capital"
+
+
+def _holding_source_mentions(source_text: str, percentage: str, subject: str) -> bool:
+    if percentage and not percentage_in_source(source_text, percentage):
+        return False
+    if not subject or not mention_in_source(subject, source_text):
+        return False
+    if percentage and holding_relation(source_text, subject, percentage)["status"] != "supported":
+        return False
+    return True
+
+
+def _holding_source_open(source_text: str, percentage: str, subject: str) -> bool:
     if holding_negated(source_text) or holding_conditional(source_text):
         return False
     if not _HOLDING.search(source_text or ""):
         return False
-    if percentage and not percentage_in_source(source_text, percentage):
-        return False
-    if subject and not mention_in_source(subject, source_text):
-        return False
-    resolved = resolved_holding_basis(source_text, percentage, basis)
-    return resolved == "capital"
+    return _holding_source_mentions(source_text, percentage, subject)
 
 
 def resolved_event_modality(
@@ -184,9 +217,15 @@ def event_promotable(fact: dict[str, Any]) -> bool:
     declared = str(fact.get("modality") or "")
     if declared and declared != "actual":
         return False
-    if name and source_text and not event_supported_by_source(name, source_text):
+    if not _event_reference_present(name, source_text):
         return False
     return resolved_event_modality(source_text, name, declared) == "actual"
+
+
+def _event_reference_present(name: str, source_text: str) -> bool:
+    if name and source_text and not event_supported_by_source(name, source_text):
+        return False
+    return True
 
 
 def claim_blocks_mandate(claim: dict[str, Any], name: str, role: str) -> bool:

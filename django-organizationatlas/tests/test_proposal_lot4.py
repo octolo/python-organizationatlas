@@ -113,8 +113,12 @@ def test_undated_event_does_not_borrow_the_document_date(tmp_path, settings):
 @pytest.mark.django_db
 def test_undated_events_from_two_documents_stay_distinct(tmp_path, settings):
     organization = _organization("evt4")
-    first = _document(tmp_path, settings, "L'assemblée générale s'est tenue.", organization=organization, filename="one.txt")
-    second = _document(tmp_path, settings, "L'assemblée générale s'est tenue.", organization=organization, filename="two.txt")
+    first = _document(
+        tmp_path, settings, "L'assemblée générale s'est tenue.", organization=organization, filename="one.txt"
+    )
+    second = _document(
+        tmp_path, settings, "L'assemblée générale s'est tenue.", organization=organization, filename="two.txt"
+    )
     extract_stored_document(first)
     extract_stored_document(second)
     first_event = accept_proposal(first.extraction_proposals.get(action="add_event"))
@@ -151,8 +155,7 @@ def test_closing_a_mandate_without_a_date_does_not_invent_one():
         country_code="FR",
         metadata={
             "listepersonnes": (
-                '{"personne": {"administration": "Président partant : Brahami, Lionel", '
-                '"denomination": "FAMOCO"}}'
+                '{"personne": {"administration": "Président partant : Brahami, Lionel", "denomination": "FAMOCO"}}'
             ),
         },
     )

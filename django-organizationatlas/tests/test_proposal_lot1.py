@@ -113,7 +113,9 @@ def test_reset_keeps_applied_proposals_and_business_rows(tmp_path, settings):
     reset_document_extraction(document)
 
     assert applied_ids
-    assert OrganizationAtlasExtractionProposal.objects.filter(pk__in=applied_ids, applied=True).count() == len(applied_ids)
+    assert OrganizationAtlasExtractionProposal.objects.filter(pk__in=applied_ids, applied=True).count() == len(
+        applied_ids
+    )
     assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == people
     assert OrganizationAtlasEvent.objects.filter(organization=document.organization).count() == events
 

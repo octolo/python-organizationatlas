@@ -60,7 +60,8 @@ def build_representation(
 
 def stamp_representation(result: dict[str, Any]) -> dict[str, Any]:
     """Copy the representation identifier onto stored evidence."""
-    representation = result.get("representation") if isinstance(result.get("representation"), dict) else {}
+    raw_representation = result.get("representation")
+    representation = raw_representation if isinstance(raw_representation, dict) else {}
     representation_id = str(representation.get("representation_id") or "")
     if not representation_id and representation:
         representation_id = _representation_id(
@@ -89,28 +90,40 @@ def representation_is_reusable(representation: Any, file_hash: str) -> bool:
     return bool(pages_from_representation(representation))
 
 
-def pages_from_representation(representation: dict[str, Any] | None) -> list[str]:
-    """Return page texts from a canonical representation."""
-    if not isinstance(representation, dict):
-        return []
-    pages = representation.get("pages") or []
+def _page_texts(representation: dict[str, Any]) -> list[str]:
     texts = []
-    for page in pages:
+    for page in representation.get("pages") or []:
         if isinstance(page, dict) and "text" in page:
             texts.append(str(page.get("text") or ""))
-    if texts:
-        return texts
+    return texts
+
+
+def _blocks_by_page(representation: dict[str, Any]) -> dict[int, list[dict[str, Any]]]:
     grouped: dict[int, list[dict[str, Any]]] = {}
     for block in representation.get("blocks") or []:
         if not isinstance(block, dict):
             continue
         for page_ref in block.get("page_refs") or []:
             grouped.setdefault(int(page_ref), []).append(block)
+    return grouped
+
+
+def _rebuild_pages(grouped: dict[int, list[dict[str, Any]]]) -> list[str]:
     rebuilt = []
     for page_number in sorted(grouped):
         ordered = sorted(grouped[page_number], key=lambda item: int(item.get("order") or 0))
         rebuilt.append("\n\n".join(str(item.get("text") or "") for item in ordered))
     return rebuilt
+
+
+def pages_from_representation(representation: dict[str, Any] | None) -> list[str]:
+    """Return page texts from a canonical representation."""
+    if not isinstance(representation, dict):
+        return []
+    texts = _page_texts(representation)
+    if texts:
+        return texts
+    return _rebuild_pages(_blocks_by_page(representation))
 
 
 def representation_markdown(representation: dict[str, Any] | None) -> str:

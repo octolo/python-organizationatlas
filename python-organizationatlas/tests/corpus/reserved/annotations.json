@@ -26,6 +26,31 @@
       "id": "reserved_held_meeting",
       "text": "L'assemblée générale s'est tenue le 3 mars 2024.",
       "required_events": [{"name": "assemblée générale", "modality": "actual"}]
+    },
+    {
+      "id": "reserved_meet_other_president",
+      "text": "Claire Bernard rencontre Antoine Leroy, président.",
+      "forbidden_officers": [{"name": "Claire Bernard", "role": "président"}]
+    },
+    {
+      "id": "reserved_share_count",
+      "text": "Antoine Leroy détient 40 actions du capital.",
+      "forbidden_holdings": [{"name": "Antoine Leroy", "percentage": "40"}]
+    },
+    {
+      "id": "reserved_profit_share",
+      "text": "Antoine Leroy détient 40 % des bénéfices.",
+      "forbidden_holdings": [{"name": "Antoine Leroy", "percentage": "40"}]
+    },
+    {
+      "id": "reserved_publication_date",
+      "text": "L'assemblée générale s'est tenue après la publication du 8 juin 2023.",
+      "required_events": [{"name": "assemblée générale", "modality": "actual"}]
+    },
+    {
+      "id": "reserved_positive_president",
+      "text": "Claire Bernard est présidente.",
+      "required_officers": [{"name": "Claire Bernard", "role": "présidente"}]
     }
   ]
 }

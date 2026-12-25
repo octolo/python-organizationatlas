@@ -54,57 +54,69 @@ def _entity_error(item: dict[str, Any]) -> str:
     return ""
 
 
+def _non_empty_string(value: Any) -> bool:
+    return isinstance(value, str) and bool(str(value or "").strip())
+
+
+def _invalid_optional_page(item: dict[str, Any]) -> bool:
+    return "page" in item and not _optional_page(item.get("page"))
+
+
 def _officer_error(item: dict[str, Any]) -> str:
-    if not isinstance(item.get("name"), str) or not str(item.get("name") or "").strip():
+    if not _non_empty_string(item.get("name")):
         return "officer name must be a non-empty string"
-    if not isinstance(item.get("role"), str) or not str(item.get("role") or "").strip():
+    if not _non_empty_string(item.get("role")):
         return "officer role must be a non-empty string"
-    if "page" in item and not _optional_page(item.get("page")):
+    if _invalid_optional_page(item):
         return "officer page must be an integer"
     if not _optional_modality(item.get("modality")):
         return "officer modality is invalid"
-    mandate = str(item.get("mandate") or "")
-    if mandate not in _MANDATES:
+    if str(item.get("mandate") or "") not in _MANDATES:
         return "officer mandate is invalid"
-    kind = str(item.get("person_kind") or "")
-    if kind not in _PERSON_KINDS:
+    if str(item.get("person_kind") or "") not in _PERSON_KINDS:
         return "officer person_kind is invalid"
-    if "source_text" in item and item.get("source_text") is not None and not isinstance(item.get("source_text"), str):
+    if not _optional_string(item, "source_text"):
         return "officer source_text must be a string"
     return ""
 
 
 def _stakeholder_error(item: dict[str, Any]) -> str:
-    if not isinstance(item.get("name"), str) or not str(item.get("name") or "").strip():
+    if not _non_empty_string(item.get("name")):
         return "stakeholder name must be a non-empty string"
     if parse_decimal(item.get("percentage")) is None:
         return "stakeholder percentage must be a finite number"
-    if "page" in item and not _optional_page(item.get("page")):
+    if _invalid_optional_page(item):
         return "stakeholder page must be an integer"
     if not _optional_modality(item.get("modality")):
         return "stakeholder modality is invalid"
-    if "basis" in item and item.get("basis") is not None and not isinstance(item.get("basis"), str):
+    if not _optional_string(item, "basis"):
         return "stakeholder basis must be a string"
-    if "source_text" in item and item.get("source_text") is not None and not isinstance(item.get("source_text"), str):
+    if not _optional_string(item, "source_text"):
         return "stakeholder source_text must be a string"
     return ""
 
 
-def _claim_error(item: dict[str, Any]) -> str:
-    if not isinstance(item.get("predicate"), str) or not str(item.get("predicate") or "").strip():
-        return "claim predicate must be a non-empty string"
-    if "subject" in item and item.get("subject") is not None and not isinstance(item.get("subject"), str):
-        return "claim subject must be a string"
-    obj = item.get("object")
+def _claim_object_error(obj: Any) -> str:
     if obj is not None and not isinstance(obj, (str, int, float)):
         return "claim object must be a string or finite number"
     if isinstance(obj, float) and parse_decimal(obj) is None:
         return "claim object must be a finite number"
-    if "page" in item and not _optional_page(item.get("page")):
+    return ""
+
+
+def _claim_error(item: dict[str, Any]) -> str:
+    if not _non_empty_string(item.get("predicate")):
+        return "claim predicate must be a non-empty string"
+    if not _optional_string(item, "subject"):
+        return "claim subject must be a string"
+    object_error = _claim_object_error(item.get("object"))
+    if object_error:
+        return object_error
+    if _invalid_optional_page(item):
         return "claim page must be an integer"
     if not _optional_modality(item.get("modality")):
         return "claim modality is invalid"
-    if "source_text" in item and item.get("source_text") is not None and not isinstance(item.get("source_text"), str):
+    if not _optional_string(item, "source_text"):
         return "claim source_text must be a string"
     return ""
 

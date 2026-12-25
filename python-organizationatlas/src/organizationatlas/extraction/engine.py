@@ -20,7 +20,7 @@ from .rules import RULE_VERSION, RULES
 from .text import DocumentReadError, read_document_details
 
 ENGINE_NAME = "organizationatlas.extraction"
-ENGINE_VERSION = "23"
+ENGINE_VERSION = "24"
 EXTRACTION_MODES = ("nlp_only", "llm_only", "hybrid")
 _MEETING_EVENTS = {
     "assemblée générale",
@@ -235,7 +235,7 @@ def extract_document(
     started = time.perf_counter()
     resolved = normalize_extraction_mode(mode)
     digest = hashlib.sha256(content).hexdigest()
-    if representation_is_reusable(representation, digest):
+    if representation is not None and representation_is_reusable(representation, digest):
         read_started = time.perf_counter()
         pages = pages_from_representation(representation)
         status = str(representation.get("status") or "extracted")
@@ -311,15 +311,9 @@ def attach_metrics(
     """Attach comparable runtime metrics to an extraction result."""
     metrics = dict(result.get("metrics") or {})
     metrics["mode"] = mode
-    if read_ms is not None:
-        metrics["read_ms"] = read_ms
-    if nlp_ms is not None:
-        metrics["nlp_ms"] = nlp_ms
-    if ai_ms is not None:
-        metrics["ai_ms"] = ai_ms
-    if started is not None:
-        metrics["total_ms"] = _elapsed_ms(started)
-    representation = result.get("representation") if isinstance(result.get("representation"), dict) else {}
+    _attach_optional_metrics(metrics, read_ms=read_ms, nlp_ms=nlp_ms, ai_ms=ai_ms, started=started)
+    raw_representation = result.get("representation")
+    representation = raw_representation if isinstance(raw_representation, dict) else {}
     pages = representation.get("pages") or []
     metrics["pages"] = len(pages)
     metrics["chars"] = sum(len(str((page or {}).get("text") or "")) for page in pages if isinstance(page, dict))
@@ -332,6 +326,24 @@ def attach_metrics(
     result["mode"] = mode
     result["metrics"] = metrics
     return result
+
+
+def _attach_optional_metrics(
+    metrics: dict[str, Any],
+    *,
+    read_ms: float | None,
+    nlp_ms: float | None,
+    ai_ms: float | None,
+    started: float | None,
+) -> None:
+    if read_ms is not None:
+        metrics["read_ms"] = read_ms
+    if nlp_ms is not None:
+        metrics["nlp_ms"] = nlp_ms
+    if ai_ms is not None:
+        metrics["ai_ms"] = ai_ms
+    if started is not None:
+        metrics["total_ms"] = _elapsed_ms(started)
 
 
 def _extract_for_mode(
@@ -437,44 +449,67 @@ def _page_facts(text: str, page: int, reader: str = "") -> list[dict[str, Any]]:
     return _without_bodacc_banner(text, _without_fragment_names(facts))
 
 
+def _meeting_rejected(text: str, meeting: bool) -> bool:
+    return bool(meeting and _NOT_HELD.search(text))
+
+
+def _event_rejected(text: str, event_name: str, meeting: bool) -> bool:
+    if _REJECTED.search(text) or _event_not_carried(text, event_name) or _meeting_rejected(text, meeting):
+        return True
+    if not _SENTENCE_NEGATION.search(text):
+        return False
+    return not (meeting and _NOT_HELD.search(text) is None and _MEETING_ACT.search(text))
+
+
+def _event_proposed_by_notice(text: str, event_name: str) -> bool:
+    if not _CONVOCATION.search(text):
+        return False
+    return not (event_name in _MEETING_EVENTS and event_name != "convocation" and _HELD_ON_NOTICE.search(text))
+
+
+def _authorized_modality(text: str, meeting: bool) -> str:
+    if not (_AUTHORIZED.search(text) and not (meeting and _MEETING_ACT.search(text))):
+        return ""
+    if re.search(r"\bprojets?\b", text, flags=re.IGNORECASE):
+        return "proposed"
+    return "authorized"
+
+
+def _event_actual(text: str, page: str, event_name: str, meeting: bool) -> bool:
+    if _REALIZED.search(text) or _ATTESTED.search(text):
+        return True
+    if meeting and (_MEETING_ACT.search(text) or _HELD_ON_NOTICE.search(text) or _MINUTES_HEADER.search(text)):
+        return True
+    if event_name in _DOCUMENT_EVENTS:
+        return True
+    if event_name == "nomination" and (
+        _ATTESTED.search(page) or re.search(r"modification survenue", page, flags=re.IGNORECASE)
+    ):
+        return True
+    return bool(re.search(r"modification survenue", page, flags=re.IGNORECASE) and _REALIZED.search(page))
+
+
 def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
     """Return the factual modality of an event mention in its sentence."""
     text = sentence or ""
     page = page_text or text
     meeting = event_name in _MEETING_OCCURRENCE_EVENTS
-    if _REJECTED.search(text) or _event_not_carried(text, event_name) or (meeting and _NOT_HELD.search(text)):
-        return "rejected"
-    if _SENTENCE_NEGATION.search(text) and not (meeting and _NOT_HELD.search(text) is None and _MEETING_ACT.search(text)):
+    if _event_rejected(text, event_name, meeting):
         return "rejected"
     if _HYPOTHETICAL.search(text):
         return "proposed"
     if _CONDITIONAL.search(text) or re.search(r"^\s*si\b", text, flags=re.IGNORECASE):
         return "conditional"
-    if _CONVOCATION.search(text) and not (
-        event_name in _MEETING_EVENTS and event_name != "convocation" and _HELD_ON_NOTICE.search(text)
-    ):
+    if _event_proposed_by_notice(text, event_name):
         return "proposed"
-    if _AUTHORIZED.search(text) and not (meeting and _MEETING_ACT.search(text)):
-        if re.search(r"\bprojets?\b", text, flags=re.IGNORECASE):
-            return "proposed"
-        return "authorized"
+    authorized = _authorized_modality(text, meeting)
+    if authorized:
+        return authorized
     if _DRAFT.search(text):
         return "proposed"
     if _UNSUBSTANTIATED.search(text) and not meeting:
         return "unknown"
-    if _REALIZED.search(text) or _ATTESTED.search(text):
-        return "actual"
-    if meeting and (
-        _MEETING_ACT.search(text) or _HELD_ON_NOTICE.search(text) or _MINUTES_HEADER.search(text)
-    ):
-        return "actual"
-    if event_name in _DOCUMENT_EVENTS:
-        return "actual"
-    if event_name == "nomination" and (
-        _ATTESTED.search(page) or re.search(r"modification survenue", page, flags=re.IGNORECASE)
-    ):
-        return "actual"
-    if re.search(r"modification survenue", page, flags=re.IGNORECASE) and _REALIZED.search(page):
+    if _event_actual(text, page, event_name, meeting):
         return "actual"
     return "unknown"
 
@@ -530,27 +565,34 @@ def _mention_start(text: str, raw: str) -> int | None:
     return None if index < 0 else index
 
 
-def _without_fragment_names(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    last_names = {
+def _person_last_names(facts: list[dict[str, Any]]) -> set[str]:
+    return {
         str(fact.get("normalized_value") or "").split()[-1].casefold()
         for fact in facts
         if fact.get("category") == "person" and str(fact.get("normalized_value") or "").split()
     }
-    organizations = [
+
+
+def _organization_names(facts: list[dict[str, Any]]) -> list[str]:
+    return [
         str(fact.get("normalized_value") or "").casefold() for fact in facts if fact.get("category") == "organization"
     ]
-    kept = []
-    for fact in facts:
-        value = str(fact.get("normalized_value") or "")
-        folded = value.casefold()
-        if fact.get("category") == "organization" and " " not in value and folded in last_names:
-            continue
-        if fact.get("category") == "organization" and any(
-            other != folded and other.startswith(folded + " ") for other in organizations
-        ):
-            continue
-        kept.append(fact)
-    return kept
+
+
+def _fragment_organization(fact: dict[str, Any], last_names: set[str], organizations: list[str]) -> bool:
+    value = str(fact.get("normalized_value") or "")
+    folded = value.casefold()
+    if fact.get("category") != "organization":
+        return False
+    if " " not in value and folded in last_names:
+        return True
+    return any(other != folded and other.startswith(folded + " ") for other in organizations)
+
+
+def _without_fragment_names(facts: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    last_names = _person_last_names(facts)
+    organizations = _organization_names(facts)
+    return [fact for fact in facts if not _fragment_organization(fact, last_names, organizations)]
 
 
 def _align_person_variants(
@@ -584,7 +626,7 @@ def _align_person_variants(
     return facts, relations, rewritten
 
 
-def _person_alias_map(facts: list[dict[str, Any]], officers: list[dict[str, Any]]) -> dict[str, str]:
+def _unique_person_names(facts: list[dict[str, Any]], officers: list[dict[str, Any]]) -> list[str]:
     names: list[str] = []
     seen: set[str] = set()
     for value in [
@@ -596,6 +638,10 @@ def _person_alias_map(facts: list[dict[str, Any]], officers: list[dict[str, Any]
             continue
         seen.add(key)
         names.append(value)
+    return names
+
+
+def _union_duplicate_people(names: list[str]) -> dict[str, str]:
     parent = {name: name for name in names}
 
     def find(name: str) -> str:
@@ -608,16 +654,31 @@ def _person_alias_map(facts: list[dict[str, Any]], officers: list[dict[str, Any]
         for right in names[index + 1 :]:
             if _near_duplicate_person(left, right):
                 parent[find(right)] = find(left)
+    return {name: find(name) for name in names}
+
+
+def _person_clusters(names: list[str], roots: dict[str, str]) -> dict[str, list[str]]:
     clusters: dict[str, list[str]] = {}
     for name in names:
-        clusters.setdefault(find(name), []).append(name)
-    officer_keys = {str(officer.get("name") or "").casefold() for officer in officers}
+        clusters.setdefault(roots[name], []).append(name)
+    return clusters
+
+
+def _person_fact_counts(facts: list[dict[str, Any]]) -> dict[str, int]:
     counts: dict[str, int] = {}
     for fact in facts:
         if fact.get("category") != "person":
             continue
         key = str(fact.get("normalized_value") or "").casefold()
         counts[key] = counts.get(key, 0) + 1
+    return counts
+
+
+def _aliases_from_clusters(
+    clusters: dict[str, list[str]],
+    officer_keys: set[str],
+    counts: dict[str, int],
+) -> dict[str, str]:
     aliases: dict[str, str] = {}
     for members in clusters.values():
         if len(members) < 2:
@@ -629,6 +690,14 @@ def _person_alias_map(facts: list[dict[str, Any]], officers: list[dict[str, Any]
             if member.casefold() != preferred.casefold():
                 aliases[member.casefold()] = preferred
     return aliases
+
+
+def _person_alias_map(facts: list[dict[str, Any]], officers: list[dict[str, Any]]) -> dict[str, str]:
+    names = _unique_person_names(facts, officers)
+    roots = _union_duplicate_people(names)
+    clusters = _person_clusters(names, roots)
+    officer_keys = {str(officer.get("name") or "").casefold() for officer in officers}
+    return _aliases_from_clusters(clusters, officer_keys, _person_fact_counts(facts))
 
 
 def _preferred_person_name(members: list[str], officer_keys: set[str], counts: dict[str, int]) -> str | None:
@@ -662,6 +731,17 @@ def _first_name(name: str) -> str:
     return first_name.casefold()
 
 
+def _damerau_table(left_len: int, right_len: int) -> list[list[int]]:
+    rows = left_len + 1
+    cols = right_len + 1
+    dist = [[0] * cols for _ in range(rows)]
+    for index in range(rows):
+        dist[index][0] = index
+    for index in range(cols):
+        dist[0][index] = index
+    return dist
+
+
 def _damerau_distance(left: str, right: str) -> int:
     if left == right:
         return 0
@@ -669,13 +749,9 @@ def _damerau_distance(left: str, right: str) -> int:
         return len(right)
     if not right:
         return len(left)
+    dist = _damerau_table(len(left), len(right))
     rows = len(left) + 1
     cols = len(right) + 1
-    dist = [[0] * cols for _ in range(rows)]
-    for index in range(rows):
-        dist[index][0] = index
-    for index in range(cols):
-        dist[0][index] = index
     for row in range(1, rows):
         for col in range(1, cols):
             cost = 0 if left[row - 1] == right[col - 1] else 1
@@ -770,20 +846,24 @@ def _leaving_officers(text: str, page: int) -> list[dict[str, Any]]:
     return officers
 
 
+def _date_matches_officer(fact: dict[str, Any], officer: dict[str, Any], source: str) -> bool:
+    return bool(
+        fact.get("normalized_value")
+        and fact.get("source_page") == officer.get("source_page")
+        and (
+            str(fact.get("value") or "") in source
+            or str(fact.get("source_text") or "") == source
+            or source in str(fact.get("source_text") or "")
+        )
+    )
+
+
 def _stamp_officer_dates(officers: list[dict[str, Any]], facts: list[dict[str, Any]]) -> None:
     dates = [fact for fact in facts if fact.get("category") == "date"]
     for officer in officers:
         source = str(officer.get("source_text") or "")
         matched = {
-            str(fact.get("normalized_value") or "")
-            for fact in dates
-            if fact.get("normalized_value")
-            and fact.get("source_page") == officer.get("source_page")
-            and (
-                str(fact.get("value") or "") in source
-                or str(fact.get("source_text") or "") == source
-                or source in str(fact.get("source_text") or "")
-            )
+            str(fact.get("normalized_value") or "") for fact in dates if _date_matches_officer(fact, officer, source)
         }
         if len(matched) == 1:
             officer["date"] = matched.pop()
@@ -857,7 +937,21 @@ def _table_officers(text: str, page: int) -> list[dict[str, Any]]:
     return officers
 
 
-def _apply_resolution_votes(pages: list[str], facts: list[dict[str, Any]], *, page_offset: int | None) -> None:
+def _sentence_event_facts(facts: list[dict[str, Any]], sentence: str, page: int) -> list[dict[str, Any]]:
+    return [
+        fact
+        for fact in facts
+        if fact.get("category") == "event"
+        and fact.get("source_page") == page
+        and (sentence in str(fact.get("source_text") or "") or str(fact.get("source_text") or "") in sentence)
+    ]
+
+
+def _resolution_bindings(
+    pages: list[str],
+    facts: list[dict[str, Any]],
+    page_offset: int | None,
+) -> dict[str, list[dict[str, Any]]]:
     bindings: dict[str, list[dict[str, Any]]] = {}
     for index, page_text in enumerate(pages):
         page = (page_offset or 1) + index
@@ -866,37 +960,52 @@ def _apply_resolution_votes(pages: list[str], facts: list[dict[str, Any]], *, pa
             if not header:
                 continue
             key = _ordinal_key(header.group("ord"))
-            events = [
-                fact
-                for fact in facts
-                if fact.get("category") == "event"
-                and fact.get("source_page") == page
-                and (
-                    sentence in str(fact.get("source_text") or "")
-                    or str(fact.get("source_text") or "") in sentence
-                )
-            ]
+            events = _sentence_event_facts(facts, sentence, page)
             if key and len(events) == 1:
                 bindings.setdefault(key, []).append(events[0])
+    return bindings
+
+
+def _apply_resolution_vote(sentence: str, bindings: dict[str, list[dict[str, Any]]]) -> None:
+    vote = _RESOLUTION_VOTE.search(sentence)
+    if not vote:
+        return
+    key = _ordinal_key(vote.group("ord"))
+    bound = bindings.get(key) or []
+    if len(bound) != 1:
+        return
+    fact = bound[0]
+    fact["modality"] = "rejected" if vote.group("vote").casefold().startswith("rejet") else "decided"
+    fact["source_text"] = " ".join(part for part in (fact.get("source_text") or "", sentence.strip()) if part)[:2000]
+
+
+def _apply_resolution_votes(pages: list[str], facts: list[dict[str, Any]], *, page_offset: int | None) -> None:
+    bindings = _resolution_bindings(pages, facts, page_offset)
     for page_text in pages:
         for sentence in _sentences(page_text):
-            vote = _RESOLUTION_VOTE.search(sentence)
-            if not vote:
-                continue
-            key = _ordinal_key(vote.group("ord"))
-            bound = bindings.get(key) or []
-            if len(bound) != 1:
-                continue
-            fact = bound[0]
-            modality = "rejected" if vote.group("vote").casefold().startswith("rejet") else "decided"
-            fact["modality"] = modality
-            fact["source_text"] = " ".join(
-                part for part in (fact.get("source_text") or "", sentence.strip()) if part
-            )[:2000]
+            _apply_resolution_vote(sentence, bindings)
 
 
 def _ordinal_key(value: str) -> str:
     return _ORDINAL_KEYS.get(str(value or "").strip().casefold(), "")
+
+
+def _following_vote_candidates(facts: list[dict[str, Any]], previous_page: int) -> list[dict[str, Any]]:
+    return [
+        fact
+        for fact in facts
+        if fact.get("category") == "event"
+        and fact.get("source_page") == previous_page
+        and fact.get("modality") in {None, "", "actual", "unknown"}
+    ]
+
+
+def _stamp_following_vote(candidates: list[dict[str, Any]], vote: str, previous_text: str, page_text: str) -> None:
+    for fact in candidates:
+        fact["modality"] = vote
+        fact["source_text"] = " ".join(
+            part for part in (fact.get("source_text") or previous_text, page_text.strip()) if part
+        )[:2000]
 
 
 def _apply_following_vote(pages: list[str], facts: list[dict[str, Any]], *, page_offset: int | None) -> None:
@@ -906,20 +1015,10 @@ def _apply_following_vote(pages: list[str], facts: list[dict[str, Any]], *, page
             continue
         previous_page = (page_offset or 1) + index - 1
         previous_text = pages[index - 1]
-        candidates = [
-            fact
-            for fact in facts
-            if fact.get("category") == "event"
-            and fact.get("source_page") == previous_page
-            and fact.get("modality") in {None, "", "actual", "unknown"}
-        ]
+        candidates = _following_vote_candidates(facts, previous_page)
         if len({str(fact.get("normalized_value") or "") for fact in candidates}) != 1:
             continue
-        for fact in candidates:
-            fact["modality"] = vote
-            fact["source_text"] = " ".join(
-                part for part in (fact.get("source_text") or previous_text, page_text.strip()) if part
-            )[:2000]
+        _stamp_following_vote(candidates, vote, previous_text, page_text)
 
 
 def _vote_modality(text: str) -> str:
@@ -982,23 +1081,24 @@ def _pair(
 
 def _holds_role_supported(sentence: str, source: dict[str, Any], target: dict[str, Any]) -> bool:
     text = sentence or ""
-    if (
-        _PREDECESSOR.search(text)
-        or _REJECTED.search(text)
-        or _DRAFT.search(text)
-        or _HYPOTHETICAL.search(text)
-    ):
+    if _PREDECESSOR.search(text) or _REJECTED.search(text) or _DRAFT.search(text) or _HYPOTHETICAL.search(text):
         return False
     name = str(source.get("normalized_value") or source.get("value") or "")
     role = str(target.get("normalized_value") or target.get("value") or "")
     folded = text.casefold()
+    window = _role_link_window(text, folded, name, role)
+    if window is None:
+        return False
+    return bool(_ROLE_LINK.search(window) or _ROLE_LINK.search(text))
+
+
+def _role_link_window(text: str, folded: str, name: str, role: str) -> str | None:
     name_at = folded.find(name.casefold())
     role_at = folded.find(role.casefold())
     if name_at < 0 or role_at < 0:
-        return False
+        return None
     start, end = sorted((name_at, role_at))
-    window = text[start : end + max(len(name), len(role))]
-    return bool(_ROLE_LINK.search(window) or _ROLE_LINK.search(text))
+    return text[start : end + max(len(name), len(role))]
 
 
 def _sentences(text: str) -> list[str]:
@@ -1091,77 +1191,133 @@ def _block_supports_fact(text: str, fact: dict[str, Any]) -> bool:
     return source in text or text in source
 
 
-def _coverage(result: dict[str, Any]) -> dict[str, Any]:
-    representation = result.get("representation") if isinstance(result.get("representation"), dict) else {}
-    pages = representation.get("pages") or []
-    blocks = representation.get("blocks") or []
-    facts = result.get("facts") or []
-    _mark_uncertain_page_claims(result, pages)
+def _representation_parts(result: dict[str, Any]) -> tuple[dict[str, Any], list[Any], list[Any], list[Any]]:
+    raw_representation = result.get("representation")
+    representation = raw_representation if isinstance(raw_representation, dict) else {}
+    pages = representation.get("pages")
+    blocks = representation.get("blocks")
+    facts = result.get("facts")
+    return (
+        representation,
+        pages if isinstance(pages, list) else [],
+        blocks if isinstance(blocks, list) else [],
+        facts if isinstance(facts, list) else [],
+    )
+
+
+def _used_block_count(blocks: list[Any], facts: list[Any]) -> int:
     used_blocks = 0
     for block in blocks:
         text = str((block or {}).get("text") or "")
-        if not text:
-            continue
-        if any(_block_supports_fact(text, fact) for fact in facts):
+        if text and any(_block_supports_fact(text, fact) for fact in facts):
             used_blocks += 1
+    return used_blocks
+
+
+def _page_coverage_status(page_text: str, quality: str) -> str:
+    if not page_text.strip():
+        return "empty"
+    if quality == "review":
+        return "review"
+    return "analyzed"
+
+
+def _pages_coverage_report(pages: list[Any]) -> list[dict[str, Any]]:
     pages_report = []
     for page in pages:
         if not isinstance(page, dict):
             continue
         page_text = str(page.get("text") or "")
         quality = str(page.get("quality") or "")
-        if not page_text.strip():
-            status = "empty"
-        elif quality == "review":
-            status = "review"
-        else:
-            status = "analyzed"
         pages_report.append(
             {
                 "page": page.get("number"),
                 "quality": quality,
                 "reading_method": page.get("reading_method") or "",
-                "status": status,
+                "status": _page_coverage_status(page_text, quality),
             }
         )
+    return pages_report
+
+
+def _count_review_pages(pages: list[Any]) -> int:
+    return sum(1 for page in pages if isinstance(page, dict) and page.get("quality") == "review")
+
+
+def _count_empty_pages(pages: list[Any]) -> int:
+    return sum(1 for page in pages if isinstance(page, dict) and not str(page.get("text") or "").strip())
+
+
+def _count_non_actual_events(facts: list[Any]) -> int:
+    return sum(
+        1 for fact in facts if fact.get("category") == "event" and fact.get("modality") not in {None, "", "actual"}
+    )
+
+
+def _count_unclassified_facts(facts: list[Any]) -> int:
+    return sum(1 for fact in facts if fact.get("category") in {"place", "amount", "date"})
+
+
+def _count_claims(result: dict[str, Any], field: str, value: str) -> int:
+    return sum(1 for claim in result.get("claims") or [] if claim.get(field) == value)
+
+
+def _coverage(result: dict[str, Any]) -> dict[str, Any]:
+    _representation, pages, blocks, facts = _representation_parts(result)
+    _mark_uncertain_page_claims(result, pages)
+    used_blocks = _used_block_count(blocks, facts)
     return {
         "pages": len(pages),
         "blocks": len(blocks),
         "blocks_with_facts": used_blocks,
         "blocks_without_facts": max(len(blocks) - used_blocks, 0),
-        "pages_to_review": sum(1 for page in pages if isinstance(page, dict) and page.get("quality") == "review"),
-        "pages_report": pages_report,
+        "pages_to_review": _count_review_pages(pages),
+        "pages_report": _pages_coverage_report(pages),
         "facts": len(facts),
         "relations": len(result.get("relations") or []),
-        "events_not_actual": sum(
-            1 for fact in facts if fact.get("category") == "event" and fact.get("modality") not in {None, "", "actual"}
-        ),
-        "unclassified_facts": sum(1 for fact in facts if fact.get("category") in {"place", "amount", "date"}),
-        "pages_empty": sum(1 for page in pages if isinstance(page, dict) and not str(page.get("text") or "").strip()),
-        "claims_ambiguous": sum(
-            1 for claim in result.get("claims") or [] if claim.get("location_status") == "ambiguous"
-        ),
-        "claims_unlocated": sum(
-            1 for claim in result.get("claims") or [] if claim.get("location_status") == "unlocated"
-        ),
-        "claims_unverified": sum(
-            1 for claim in result.get("claims") or [] if claim.get("verification") == "unverified"
-        ),
+        "events_not_actual": _count_non_actual_events(facts),
+        "unclassified_facts": _count_unclassified_facts(facts),
+        "pages_empty": _count_empty_pages(pages),
+        "claims_ambiguous": _count_claims(result, "location_status", "ambiguous"),
+        "claims_unlocated": _count_claims(result, "location_status", "unlocated"),
+        "claims_unverified": _count_claims(result, "verification", "unverified"),
     }
 
 
 def _mark_uncertain_page_claims(result: dict[str, Any], pages: list[Any]) -> None:
-    review_pages = {
-        page.get("number")
-        for page in pages
-        if isinstance(page, dict) and page.get("quality") == "review"
-    }
+    review_pages = {page.get("number") for page in pages if isinstance(page, dict) and page.get("quality") == "review"}
     if not review_pages:
         return
     for claim in result.get("claims") or []:
         if claim.get("source_page") in review_pages and claim.get("verification") == "supported_by_source":
             claim["verification"] = "unverified"
             claim["uncertainty"] = "ocr_review"
+
+
+def _result_names(facts: list[dict[str, Any]], officers: list[dict[str, Any]]) -> list[Any]:
+    return _unique(
+        [fact["normalized_value"] for fact in facts if fact["category"] in {"person", "organization"}]
+        + [officer["name"] for officer in officers]
+    )
+
+
+def _result_dates(facts: list[dict[str, Any]]) -> list[Any]:
+    return _unique([fact["normalized_value"] for fact in facts if fact["category"] == "date"])
+
+
+def _figure_value(fact: dict[str, Any]) -> Any:
+    normalized = fact["normalized_value"]
+    if isinstance(normalized, dict) and "amount" in normalized:
+        return normalized["amount"]
+    return normalized
+
+
+def _result_figures(facts: list[dict[str, Any]]) -> list[Any]:
+    return _unique([_figure_value(fact) for fact in facts if fact["category"] in {"amount", "percentage"}])
+
+
+def _result_events(facts: list[dict[str, Any]]) -> list[Any]:
+    return _unique([fact["normalized_value"] for fact in facts if fact["category"] == "event"])
 
 
 def _result(
@@ -1180,21 +1336,10 @@ def _result(
         "engine_version": ENGINE_VERSION,
         "rule_version": RULE_VERSION,
         "status": status,
-        "names": _unique(
-            [fact["normalized_value"] for fact in facts if fact["category"] in {"person", "organization"}]
-            + [officer["name"] for officer in officer_rows]
-        ),
-        "dates": _unique([fact["normalized_value"] for fact in facts if fact["category"] == "date"]),
-        "figures": _unique(
-            [
-                fact["normalized_value"]["amount"]
-                if isinstance(fact["normalized_value"], dict) and "amount" in fact["normalized_value"]
-                else fact["normalized_value"]
-                for fact in facts
-                if fact["category"] in {"amount", "percentage"}
-            ]
-        ),
-        "events": _unique([fact["normalized_value"] for fact in facts if fact["category"] == "event"]),
+        "names": _result_names(facts, officer_rows),
+        "dates": _result_dates(facts),
+        "figures": _result_figures(facts),
+        "events": _result_events(facts),
         "facts": facts,
         "relations": relations or [],
         "officers": officer_rows,

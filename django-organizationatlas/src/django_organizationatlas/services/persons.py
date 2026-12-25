@@ -84,12 +84,7 @@ def _save_person_address(person, item: dict) -> bool:
     incoming = _person_address(item)
     if not incoming:
         return False
-    current = (
-        person.addresses.select_for_update()
-        .filter(valid_to__isnull=True)
-        .order_by("-created_at")
-        .first()
-    )
+    current = person.addresses.select_for_update().filter(valid_to__isnull=True).order_by("-created_at").first()
     if current and _address_items(current.address) == _address_items(incoming):
         return False
     today = date.today()

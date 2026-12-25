@@ -45,13 +45,14 @@ def _delta(live: Any, candidate: Any, *, added: bool) -> list[str]:
     return sorted(values)
 
 
-def score_gold(result: dict[str, Any], gold: dict[str, Any], text: str = "") -> dict[str, Any]:
-    """Score assertion-level gold without treating an empty extraction as correct."""
-    expected = list(gold.get("assertions") or [])
-    predicted = _predicted_assertions(result)
+def _assertion_scores(predicted: list[dict[str, Any]], expected: list[dict[str, Any]]) -> dict[str, float]:
     assertion_scores = _prf_assertions(_assertion_keys(predicted), _assertion_keys(expected))
     if expected and not predicted:
-        assertion_scores = {"precision": 0.0, "recall": 0.0, "f1": 0.0}
+        return {"precision": 0.0, "recall": 0.0, "f1": 0.0}
+    return assertion_scores
+
+
+def _evidence_counts(predicted: list[dict[str, Any]], text: str) -> tuple[int, int, int, int]:
     evidence_total = 0
     evidence_valid = 0
     pages = [text] if text else []
@@ -62,36 +63,56 @@ def score_gold(result: dict[str, Any], gold: dict[str, Any], text: str = "") -> 
         if not quote:
             continue
         evidence_total += 1
-        if pages:
-            located = locate_quote(pages, quote, item.get("source_page") or item.get("page"))
-            status = located.get("location_status")
-            if status == "located":
-                evidence_valid += 1
-            elif status == "ambiguous":
-                ambiguous += 1
-            else:
-                unlocated += 1
+        if not pages:
+            evidence_valid += 1
             continue
-        evidence_valid += 1
+        located = locate_quote(pages, quote, item.get("source_page") or item.get("page"))
+        status = located.get("location_status")
+        if status == "located":
+            evidence_valid += 1
+        elif status == "ambiguous":
+            ambiguous += 1
+        else:
+            unlocated += 1
+    return evidence_valid, evidence_total, ambiguous, unlocated
+
+
+def _gold_date_scores(result: dict[str, Any], gold: dict[str, Any]) -> dict[str, float]:
     dates_expected = {_fold(item) for item in gold.get("dates") or [] if _fold(item)}
     dates_actual = {_fold(item) for item in result.get("dates") or [] if _fold(item)}
-    forbidden_events = {_fold(item) for item in gold.get("forbidden_actual_events") or []}
-    actual_events = {
+    if dates_expected:
+        return _prf(dates_actual, dates_expected)
+    return {"precision": 1.0, "recall": 1.0, "f1": 1.0}
+
+
+def _actual_event_keys(result: dict[str, Any]) -> set[str]:
+    return {
         _fold(fact.get("normalized_value"))
         for fact in result.get("facts") or []
         if fact.get("category") == "event" and str(fact.get("modality") or "") in {"actual", "decided"}
     }
-    forbidden_officers = {
+
+
+def _forbidden_officer_keys(gold: dict[str, Any]) -> set[str]:
+    return {
         f"{_name_key(item.get('name'))}:{_fold(item.get('role'))}"
         for item in gold.get("forbidden_officers") or []
         if isinstance(item, dict)
     }
-    predicted_officers = _officers(result)
-    false_positive_events = sorted(forbidden_events & actual_events)
-    false_positive_officers = sorted(forbidden_officers & predicted_officers)
+
+
+def score_gold(result: dict[str, Any], gold: dict[str, Any], text: str = "") -> dict[str, Any]:
+    """Score assertion-level gold without treating an empty extraction as correct."""
+    expected = list(gold.get("assertions") or [])
+    predicted = _predicted_assertions(result)
+    assertion_scores = _assertion_scores(predicted, expected)
+    evidence_valid, evidence_total, ambiguous, unlocated = _evidence_counts(predicted, text)
+    forbidden_events = {_fold(item) for item in gold.get("forbidden_actual_events") or []}
+    false_positive_events = sorted(forbidden_events & _actual_event_keys(result))
+    false_positive_officers = sorted(_forbidden_officer_keys(gold) & _officers(result))
     return {
         "assertions": assertion_scores,
-        "dates": _prf(dates_actual, dates_expected) if dates_expected else {"precision": 1.0, "recall": 1.0, "f1": 1.0},
+        "dates": _gold_date_scores(result, gold),
         "evidence_valid": evidence_valid,
         "evidence_total": evidence_total,
         "evidence_rate": round(evidence_valid / evidence_total, 4) if evidence_total else 1.0,
@@ -175,24 +196,21 @@ def _officers(payload: dict[str, Any]) -> set[str]:
     return values
 
 
+def _fact_assertion(fact: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "subject": fact.get("normalized_value") or fact.get("value") or "",
+        "predicate": "mentioned" if fact.get("category") == "event" else str(fact.get("category") or ""),
+        "object": "",
+        "modality": fact.get("modality") or "",
+        "source_text": fact.get("source_text") or "",
+    }
+
+
 def _predicted_assertions(result: dict[str, Any]) -> list[dict[str, Any]]:
     claims = [item for item in result.get("claims") or [] if isinstance(item, dict)]
     if claims:
         return claims
-    rows = []
-    for fact in result.get("facts") or []:
-        if not isinstance(fact, dict):
-            continue
-        rows.append(
-            {
-                "subject": fact.get("normalized_value") or fact.get("value") or "",
-                "predicate": "mentioned" if fact.get("category") == "event" else str(fact.get("category") or ""),
-                "object": "",
-                "modality": fact.get("modality") or "",
-                "source_text": fact.get("source_text") or "",
-            }
-        )
-    return rows
+    return [_fact_assertion(fact) for fact in result.get("facts") or [] if isinstance(fact, dict)]
 
 
 def _assertion_keys(items: list[dict[str, Any]]) -> set[str]:
@@ -211,6 +229,14 @@ def _assertion_keys(items: list[dict[str, Any]]) -> set[str]:
     return {key for key in keys if key.strip("|")}
 
 
+def _prefix_assertion_match(key: str, remaining: set[str]) -> str | None:
+    parts = key.split("|")
+    if not (parts and parts[-1] == ""):
+        return None
+    prefix = "|".join(parts[:-1]) + "|"
+    return next((item for item in remaining if item.startswith(prefix)), None)
+
+
 def _prf_assertions(predicted: set[str], expected: set[str]) -> dict[str, float]:
     remaining = set(predicted)
     matched_expected = set()
@@ -219,16 +245,16 @@ def _prf_assertions(predicted: set[str], expected: set[str]) -> dict[str, float]
             remaining.remove(key)
             matched_expected.add(key)
             continue
-        parts = key.split("|")
-        if parts and parts[-1] == "":
-            prefix = "|".join(parts[:-1]) + "|"
-            match = next((item for item in remaining if item.startswith(prefix)), None)
-            if match:
-                remaining.remove(match)
-                matched_expected.add(key)
-    true_positive = len(matched_expected)
-    precision = 1.0 if not predicted else round(true_positive / len(predicted), 4)
-    recall = 1.0 if not expected else round(true_positive / len(expected), 4)
+        match = _prefix_assertion_match(key, remaining)
+        if match:
+            remaining.remove(match)
+            matched_expected.add(key)
+    return _prf_scores(len(matched_expected), len(predicted), len(expected))
+
+
+def _prf_scores(true_positive: int, predicted: int, expected: int) -> dict[str, float]:
+    precision = 1.0 if not predicted else round(true_positive / predicted, 4)
+    recall = 1.0 if not expected else round(true_positive / expected, 4)
     f1 = 0.0 if precision + recall == 0 else round(2 * precision * recall / (precision + recall), 4)
     if not predicted and not expected:
         precision = recall = f1 = 1.0

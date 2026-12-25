@@ -115,7 +115,8 @@ def _document_dates(item: dict) -> tuple[date | None, date | None]:
 
 
 def _filename_date(item: dict) -> date | None:
-    metadata = item.get("metadata") if isinstance(item.get("metadata"), dict) else {}
+    raw_metadata = item.get("metadata")
+    metadata = raw_metadata if isinstance(raw_metadata, dict) else {}
     for name in (
         item.get("filename"),
         item.get("title"),
@@ -188,11 +189,13 @@ def _download(url, backend: str = "", providers: list | None = None) -> bytes | 
 
 
 def _download_with_provider(backend: str, url: str, providers: list | None = None) -> bytes | None:
-    if providers is None:
-        providers = get_organizationatlas_providers(format="python")
-    if not isinstance(providers, list):
+    resolved = providers
+    if resolved is None:
+        loaded = get_organizationatlas_providers(format="python")
+        resolved = loaded if isinstance(loaded, list) else None
+    if not isinstance(resolved, list):
         return None
-    for provider in providers:
+    for provider in resolved:
         if backend not in {getattr(provider, "name", None), getattr(provider, "display_name", None)}:
             continue
         download = getattr(provider, "download_file", None)

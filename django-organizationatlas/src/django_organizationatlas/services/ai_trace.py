@@ -20,7 +20,8 @@ class AICallTrace:
 
     def __call__(self, event: dict[str, Any]) -> None:
         handle = record_ai_call(event)
-        usage = event.get("usage") if isinstance(event.get("usage"), dict) else {}
+        raw_usage = event.get("usage")
+        usage = raw_usage if isinstance(raw_usage, dict) else {}
         input_tokens = _as_int(usage.get("input_tokens") or usage.get("prompt_tokens"))
         output_tokens = _as_int(usage.get("output_tokens") or usage.get("completion_tokens"))
         self.usage["input_tokens"] += input_tokens

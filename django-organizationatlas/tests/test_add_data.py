@@ -256,9 +256,12 @@ def test_visual_identity_upload_and_text_in_admin(tmp_path, settings):
 
     duplicate = client.post(color_url, {"value": "#123456"})
     assert duplicate.status_code == 302
-    assert organization.to_organizationatlasdata.filter(
-        data_type__data_type="visual_identity_primary_color",
-    ).count() == 1
+    assert (
+        organization.to_organizationatlasdata.filter(
+            data_type__data_type="visual_identity_primary_color",
+        ).count()
+        == 1
+    )
 
     timeline = client.get(_url("timeline", organization)).content.decode()
     assert row.file.url in timeline

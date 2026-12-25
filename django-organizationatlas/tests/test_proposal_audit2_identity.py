@@ -267,7 +267,7 @@ def test_two_same_day_nominations_stay_distinct_instances(tmp_path, settings):
 
     assert len(officers) == 2
     assert len(people) == 2
-    assert { (officer.payload.get("name"), officer.payload.get("role")) for officer in officers } == {
+    assert {(officer.payload.get("name"), officer.payload.get("role")) for officer in officers} == {
         ("Jean Dupont", "président"),
         ("Claire Bernard", "directeur général"),
     }

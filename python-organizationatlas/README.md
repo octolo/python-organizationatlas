@@ -47,8 +47,23 @@ reference set and returns precision, recall and F1. Participant tables, a vote
 on the following page, and weak OCR pages are handled in the deterministic
 engine.
 
-The gold benchmark stays off unless `--run` is set. A live LLM comparison also
-needs `--live` and `--max-cost`, plus a configured aiproviders key:
+Optional local NLI is a separate extra and stays disabled unless a verifier is
+installed:
+
+```bash
+pip install "python-organizationatlas[nli]"
+```
+
+The default model is `almanach/camembertav2-base-xnli`. It needs transformers
+and torch, downloads about 446 MB of weights on first use, and is meant as a
+veto-only checker. It does not replace deterministic proof checks.
+
+The gold benchmark stays off unless `--run` is set. Offline matrix runs can use
+`--matrix A --matrix B --matrix C --matrix D --matrix E` with `--fixture`. Live
+matrix D calls the aiproviders semantic verifier. Offline matrix E uses a
+simulated NLI classifier. A live LLM comparison also needs `--live` and
+`--max-cost`, plus a configured aiproviders key. Unknown cost or token usage
+stops the run:
 
 ```bash
 python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold --live --max-cost 1 --provider openai

@@ -329,11 +329,7 @@ def _current_provider_data(organization, source, country, field):
 
 def _is_establishment_history_field(row):
     field = str(row.get("field") or "")
-    return (
-        row.get("scope") == "establishment"
-        or field.startswith("establishment_")
-        or field.startswith("trade_sign_")
-    )
+    return row.get("scope") == "establishment" or field.startswith("establishment_") or field.startswith("trade_sign_")
 
 
 def _replace_stale_establishment_history(organization, source, rows):
@@ -341,10 +337,7 @@ def _replace_stale_establishment_history(organization, source, rows):
     open_rows = [
         row
         for row in rows
-        if _is_establishment_history_field(row)
-        and not row.get("valid_to")
-        and row.get("field")
-        and row.get("value")
+        if _is_establishment_history_field(row) and not row.get("valid_to") and row.get("field") and row.get("value")
     ]
     if not open_rows:
         return
@@ -366,8 +359,7 @@ def _replace_stale_establishment_history(organization, source, rows):
             country_code=country,
         )
         .filter(
-            Q(data_type__data_type__startswith="establishment_")
-            | Q(data_type__data_type__startswith="trade_sign_")
+            Q(data_type__data_type__startswith="establishment_") | Q(data_type__data_type__startswith="trade_sign_")
         )
         .values_list("data_type__data_type", flat=True)
     )

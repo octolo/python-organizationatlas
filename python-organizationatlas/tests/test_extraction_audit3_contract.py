@@ -27,7 +27,9 @@ def test_s14_invalid_officer_types_are_quarantined():
 
 
 def test_valid_empty_lists_are_not_an_error():
-    validated = _validated_extract_payload({"extracted": {"entities": [], "officers": [], "stakeholders": [], "claims": []}})
+    validated = _validated_extract_payload(
+        {"extracted": {"entities": [], "officers": [], "stakeholders": [], "claims": []}}
+    )
     assert validated["extracted"]["officers"] == []
     assert not validated.get("quarantine")
 

@@ -2,7 +2,6 @@ from organizationatlas.extraction import enhance_extraction, extract_text
 from organizationatlas.extraction import ai as extraction_ai
 from organizationatlas.extraction.ai import _merge_extracted
 from organizationatlas.extraction.assertions import finalize_assertions, locate_quote
-from organizationatlas.extraction.engine import event_modality
 from organizationatlas.extraction.values import percentage_in_source
 
 
@@ -97,7 +96,9 @@ def test_s02_unrelated_meeting_does_not_realize_a_capital_increase(monkeypatch):
     }
     merged = _run_merge(text, extracted)
     events = _claims(merged, "mentioned")
-    assert all(claim.get("verification") != "supported_by_source" or claim.get("modality") != "actual" for claim in events)
+    assert all(
+        claim.get("verification") != "supported_by_source" or claim.get("modality") != "actual" for claim in events
+    )
     enhanced = _enhance(text, extracted, monkeypatch, mode="llm_only")
     actual = [
         fact
@@ -225,7 +226,10 @@ def test_s08_voting_rights_are_not_rewritten_as_capital():
     stakes = _claims(merged, "holds_stake")
     assert stakes
     assert all((claim.get("qualifiers") or {}).get("basis") == "voting_rights" for claim in stakes)
-    assert all(claim.get("verification") != "supported_by_source" or (claim.get("qualifiers") or {}).get("basis") != "capital" for claim in stakes)
+    assert all(
+        claim.get("verification") != "supported_by_source" or (claim.get("qualifiers") or {}).get("basis") != "capital"
+        for claim in stakes
+    )
 
 
 def test_s09_wrong_date_is_not_supported_while_the_meeting_remains():
@@ -257,7 +261,9 @@ def test_s09_wrong_date_is_not_supported_while_the_meeting_remains():
     assert all(claim.get("verification") != "supported_by_source" for claim in dated)
     meetings = [claim for claim in _claims(merged, "mentioned") if claim.get("subject") == "assemblée générale"]
     assert meetings
-    assert any(claim.get("modality") == "actual" and claim.get("verification") == "supported_by_source" for claim in meetings)
+    assert any(
+        claim.get("modality") == "actual" and claim.get("verification") == "supported_by_source" for claim in meetings
+    )
 
 
 def test_s10_conditional_holding_is_not_an_actual_stake(monkeypatch):
@@ -310,9 +316,7 @@ def test_s11_homonym_mentions_keep_distinct_birth_years_and_roles():
     text = "Jean Dupont, né en 1960, président.\nJean Dupont, né en 1980, directeur général."
     result = extract_text(text)
     mandates = [
-        claim
-        for claim in result.get("claims") or []
-        if claim.get("predicate") in {"holds_role", "appointed_as"}
+        claim for claim in result.get("claims") or [] if claim.get("predicate") in {"holds_role", "appointed_as"}
     ]
     sources = [sentence.strip() for sentence in text.splitlines() if sentence.strip()]
     assert {birth_year(sentence) for sentence in sources} == {"1960", "1980"}
@@ -411,7 +415,9 @@ def test_attested_officer_holding_and_meeting_remain_supported(monkeypatch):
         for claim in stakes
     )
     dated = [claim for claim in enhanced["claims"] if claim.get("predicate") == "dated"]
-    assert any(claim.get("object") == "2024-06-15" and claim.get("verification") == "supported_by_source" for claim in dated)
+    assert any(
+        claim.get("object") == "2024-06-15" and claim.get("verification") == "supported_by_source" for claim in dated
+    )
 
 
 def test_locate_quote_still_maps_normalized_unique_spans():

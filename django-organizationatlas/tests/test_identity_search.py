@@ -241,7 +241,7 @@ def test_search_identity_list_shows_simple_identity_rows():
     assert html.index("Logo") < html.index("Favicon") < html.index("Primary color") < html.index("Secondary color")
     assert "https://www.boursorama.com/logo.png" in html
     assert "https://www.boursorama.com/favicon.png" in html
-    assert 'max-width:240px' in html
+    assert "max-width:240px" in html
     assert "#DC1414" in html
     assert "#1428C8" in html
     assert "Save selected" in html

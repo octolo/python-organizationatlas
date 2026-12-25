@@ -34,7 +34,10 @@ ORGANIZATIONATLAS_AI_PROVIDER = "mistral"  # optional; otherwise the first ready
 ORGANIZATIONATLAS_EXTRACTION_MODE = "hybrid"  # nlp_only, llm_only or hybrid
 ```
 
-A live gold comparison stays off unless explicitly requested:
+A live gold comparison stays off unless explicitly requested. Live matrix D
+uses the aiproviders semantic verifier, and unknown usage stops the run.
+Optional local NLI stays off unless `ORGANIZATIONATLAS_NLI_ENABLED` is true.
+Offline scoring can use `--fixture` and `--matrix A --matrix B --matrix C --matrix D --matrix E`:
 
 ```bash
 python manage.py benchmark_extraction --run --live --max-cost 1 --provider mistral

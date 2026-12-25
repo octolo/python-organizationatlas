@@ -131,9 +131,7 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         related_name="organizations_manager_access",
         limit_choices_to={"category__name": ACCESS_OPTION_CATEGORY},
         verbose_name=_("Manager access"),
-        help_text=_(
-            "Authentication options required for administrators and managers. Empty means login is enough."
-        ),
+        help_text=_("Authentication options required for administrators and managers. Empty means login is enough."),
     )
     stakeholder_relations_as_holder = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
@@ -176,10 +174,14 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
 
     @property
     def headquarters_address(self):
-        return self.to_organizationatlasaddress.organization_owned().filter(
-            is_headquarters=True,
-            valid_to__isnull=True,
-        ).first()
+        return (
+            self.to_organizationatlasaddress.organization_owned()
+            .filter(
+                is_headquarters=True,
+                valid_to__isnull=True,
+            )
+            .first()
+        )
 
     def access_options(self, audience: str):
         """Return the access options configured for involved or manager access."""

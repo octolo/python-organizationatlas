@@ -132,9 +132,11 @@ def test_find_provider_organization_prefers_the_requested_reference():
 @override_settings(DEBUG=True)
 def test_debug_list_shows_load_button_and_run_actions():
     _organization()
-    html = _client().get(
-        reverse("admin:django_organizationatlas_organizationatlasorganization_changelist")
-    ).content.decode()
+    html = (
+        _client()
+        .get(reverse("admin:django_organizationatlas_organizationatlasorganization_changelist"))
+        .content.decode()
+    )
 
     assert "Load test organizations" in html
     assert "Run actions" in html
@@ -148,9 +150,7 @@ def test_load_button_is_hidden_outside_debug():
     html = client.get(
         reverse("admin:django_organizationatlas_organizationatlasorganization_changelist")
     ).content.decode()
-    denied = client.get(
-        reverse("admin:django_organizationatlas_organizationatlasorganization_load_test_organizations")
-    )
+    denied = client.get(reverse("admin:django_organizationatlas_organizationatlasorganization_load_test_organizations"))
 
     assert "Load test organizations" not in html
     assert denied.status_code == 403

@@ -39,7 +39,7 @@ def _remember_lookup(kind: str, method: Any) -> Any:
             memory.store(key, copy.deepcopy(result), _LOOKUP_TTL)
         return result
 
-    wrapper._remembered_lookup = True
+    setattr(wrapper, "_remembered_lookup", True)
     return wrapper
 
 
@@ -236,21 +236,34 @@ def get_zone_actions(country_code: str) -> list[dict[str, Any]]:
     actions: list[dict[str, Any]] = []
     seen = set(world_services)
     for cls in _provider_classes():
-        if cls is OrganizationAtlasProvider or not _class_covers_country(cls, country):
+        _append_provider_actions(cls, country, seen, actions)
+    _append_global_actions(country, actions)
+    return actions
+
+
+def _append_provider_actions(
+    cls: Any,
+    country: str,
+    seen: set[str],
+    actions: list[dict[str, Any]],
+) -> None:
+    if cls is OrganizationAtlasProvider or not _class_covers_country(cls, country):
+        return
+    zone = cls.__dict__.get("geo_country") or cls.__dict__.get("geo_zone") or ""
+    for name, cfg in cls.services_cfg.items():
+        if name in seen:
             continue
-        zone = cls.__dict__.get("geo_country") or cls.__dict__.get("geo_zone") or ""
-        for name, cfg in cls.services_cfg.items():
-            if name in seen:
-                continue
-            seen.add(name)
-            actions.append(_zone_action(name, cfg, zone, country))
+        seen.add(name)
+        actions.append(_zone_action(name, cfg, zone, country))
+
+
+def _append_global_actions(country: str, actions: list[dict[str, Any]]) -> None:
     published = {action["name"] for action in actions}
     for name in _GLOBAL_ACTIONS:
         if name in published or not _country_implements(country, name):
             continue
         cfg = OrganizationAtlasProvider.services_cfg[name]
         actions.append(_zone_action(name, cfg, "world", country))
-    return actions
 
 
 def _zone_action(name: str, cfg: dict[str, Any], zone: str, country: str) -> dict[str, Any]:

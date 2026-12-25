@@ -34,8 +34,7 @@ def test_gold_critical_cases_do_not_create_forbidden_proposals():
             if action.startswith("add_event:"):
                 event = action.split(":", 1)[1]
                 assert not any(
-                    row.get("action") == "add_event" and event in str(row.get("title") or "")
-                    for row in rows
+                    row.get("action") == "add_event" and event in str(row.get("title") or "") for row in rows
                 ), case["id"]
             else:
                 assert action not in actions, case["id"]

@@ -85,4 +85,8 @@ def test_verify_claim_keeps_deterministic_blocks_when_a_verifier_is_installed():
         },
         ["Jean Dupont n’est pas président."],
     )
-    assert all(item.get("verification") != "supported_by_source" for item in result["claims"] if item.get("predicate") == "holds_role")
+    assert all(
+        item.get("verification") != "supported_by_source"
+        for item in result["claims"]
+        if item.get("predicate") == "holds_role"
+    )

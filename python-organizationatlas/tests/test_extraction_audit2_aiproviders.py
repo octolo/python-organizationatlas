@@ -77,9 +77,7 @@ def test_real_aiproviders_prompt_envelope_is_decoded_without_network():
 
 
 def test_enhance_extraction_uses_the_real_provider_prompt(monkeypatch):
-    provider, _seen = _provider_with_fake_transport(
-        '{"result": {"extracted": ' + json.dumps(EXTRACTED) + "}}"
-    )
+    provider, _seen = _provider_with_fake_transport('{"result": {"extracted": ' + json.dumps(EXTRACTED) + "}}")
     monkeypatch.setattr(extraction_ai, "_ready_providers", lambda provider_name="": [provider])
     result = extract_text(TEXT, mode="llm_only")
     enhanced = enhance_extraction(result, [TEXT], enabled=True, mode="llm_only")
@@ -122,9 +120,7 @@ def test_mistral_provider_prompt_stays_offline_with_fake_transport():
 
 
 def test_aiproviders_rejects_extract_json_without_result():
-    provider, _seen = _provider_with_fake_transport(
-        '{"extracted": {"entities": [], "claims": []}}'
-    )
+    provider, _seen = _provider_with_fake_transport('{"extracted": {"entities": [], "claims": []}}')
     with pytest.raises(InvalidStructuredResponseError):
         provider.prompt(
             extraction_ai._EXTRACT_INSTRUCTION,

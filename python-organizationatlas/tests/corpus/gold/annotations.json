@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "description": "Synthetic gold cases annotated at assertion level, independent of the extractor. Includes Audit 3 adversarial sources S01-S14 and a positive nomination.",
+  "description": "Synthetic gold cases annotated at assertion level, independent of the extractor. Includes Audit 3 sources S01-S14, Audit 4 sources T01-T14 and a positive nomination.",
   "cases": [
     {
       "id": "f01_unknown_mandate",
@@ -722,6 +722,267 @@
         "assertions": [],
         "forbidden_actions": [
           "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "t01_guest_other_president",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t01_guest_other_president.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Marie Martin",
+            "predicate": "holds_role",
+            "object": "présidente",
+            "modality": "unknown",
+            "source_text": "Jean Dupont assiste à la réunion avec Marie Martin, présidente."
+          }
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "présidente"
+          },
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "t02_meet_president",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t02_meet_president.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "t03_thank_president",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t03_thank_president.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "t04_future_president",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t04_future_president.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "t05_two_holdings",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t05_two_holdings.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "10",
+            "basis": "capital",
+            "polarity": "",
+            "source_text": "Jean Dupont détient 10 % du capital et Marie Martin détient 25 % du capital."
+          },
+          {
+            "subject": "Marie Martin",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "polarity": "",
+            "source_text": "Jean Dupont détient 10 % du capital et Marie Martin détient 25 % du capital."
+          }
+        ],
+        "forbidden_actions": []
+      }
+    },
+    {
+      "id": "t06_share_count",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t06_share_count.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
+      }
+    },
+    {
+      "id": "t07_shares_and_percent",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t07_shares_and_percent.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "10",
+            "basis": "capital",
+            "polarity": "",
+            "source_text": "Jean Dupont détient 25 actions, soit 10 % du capital."
+          }
+        ]
+      }
+    },
+    {
+      "id": "t08_profit_share",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t08_profit_share.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
+      }
+    },
+    {
+      "id": "t09_project_and_current_holding",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t09_project_and_current_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "10",
+            "basis": "capital",
+            "polarity": "",
+            "source_text": "Jean Dupont envisage de détenir une participation et détient actuellement 10 % du capital."
+          }
+        ]
+      }
+    },
+    {
+      "id": "t10_mid_condition",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t10_mid_condition.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
+      }
+    },
+    {
+      "id": "t11_current_not_leaving",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t11_current_not_leaving.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown",
+            "source_text": "Jean Dupont est président."
+          }
+        ],
+        "forbidden_actions": [
+          "close_officer"
+        ]
+      }
+    },
+    {
+      "id": "t12_nearby_name",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t12_nearby_name.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupontel",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown",
+            "source_text": "Jean Dupontel est président."
+          }
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ]
+      }
+    },
+    {
+      "id": "t13_publication_date",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t13_publication_date.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual",
+            "source_text": "L’assemblée générale s’est tenue après la publication du 12 mai 2025."
+          }
+        ]
+      }
+    },
+    {
+      "id": "t14_actual_holding",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "t14_actual_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "polarity": "",
+            "source_text": "Jean Dupont détient 25 % du capital."
+          }
         ]
       }
     }

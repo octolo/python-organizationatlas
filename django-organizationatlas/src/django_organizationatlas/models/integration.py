@@ -51,9 +51,7 @@ class OrganizationAtlasOrganizationIntegration(AuditMixin, models.Model):
     def clean(self):
         super().clean()
         if self.integration_id and self.integration.category.name != INTEGRATION_CATEGORY:
-            raise ValidationError(
-                {"integration": _("Reference must belong to the 'Integration' category.")}
-            )
+            raise ValidationError({"integration": _("Reference must belong to the 'Integration' category.")})
 
     def missing_required_fields(self):
         """Required fields that still have no stored value."""
@@ -119,14 +117,10 @@ class OrganizationAtlasOrganizationIntegrationValue(AuditMixin, models.Model):
     def clean(self):
         super().clean()
         if self.field_id and self.field.category.name != INTEGRATION_FIELD_CATEGORY:
-            raise ValidationError(
-                {"field": _("Reference must belong to the 'Integration field' category.")}
-            )
+            raise ValidationError({"field": _("Reference must belong to the 'Integration field' category.")})
         if not self.organization_integration_id or not self.field_id:
             return
         if self.requirement() is None:
-            raise ValidationError(
-                {"field": _("This field is not required by the selected integration.")}
-            )
+            raise ValidationError({"field": _("This field is not required by the selected integration.")})
         if not (self.value or "").strip():
             raise ValidationError({"value": _("A value is required.")})

@@ -256,24 +256,29 @@ class InpiProvider(OrganizationAtlasFranceProvider):
         if not content:
             return None
         for person_key in ("personneMorale", "personnePhysique"):
-            person = content.get(person_key)
-            if not isinstance(person, dict):
+            found = self._person_principal(content.get(person_key))
+            if found:
+                return found
+        return None
+
+    def _person_principal(self, person: Any) -> dict[str, Any] | None:
+        if not isinstance(person, dict):
+            return None
+        principal = person.get("etablissementPrincipal")
+        if isinstance(principal, dict) and usable_address(principal.get("adresse")) is not None:
+            return principal
+        for key in ("autresEtablissements", "etablissements"):
+            establishments = person.get(key)
+            if not isinstance(establishments, list):
                 continue
-            principal = person.get("etablissementPrincipal")
-            if isinstance(principal, dict) and usable_address(principal.get("adresse")) is not None:
-                return principal
-            for key in ("autresEtablissements", "etablissements"):
-                establishments = person.get(key)
-                if not isinstance(establishments, list):
+            for establishment in establishments:
+                if not isinstance(establishment, dict):
                     continue
-                for establishment in establishments:
-                    if not isinstance(establishment, dict):
-                        continue
-                    description = establishment.get("descriptionEtablissement") or {}
-                    if not description.get("indicateurEtablissementPrincipal"):
-                        continue
-                    if usable_address(establishment.get("adresse")) is not None:
-                        return establishment
+                description = establishment.get("descriptionEtablissement") or {}
+                if not description.get("indicateurEtablissementPrincipal"):
+                    continue
+                if usable_address(establishment.get("adresse")) is not None:
+                    return establishment
         return None
 
     def get_normalize_address_json(self, data: dict[str, Any]) -> dict[str, Any] | None:
@@ -555,11 +560,15 @@ def street_line(addr: dict[str, Any]) -> str | None:
     type_voie = str(addr.get("typeVoie") or "").strip()
     voie = str(addr.get("voie") or "").strip()
     if _street_has_number(voie, numero):
-        if repetition and f" {repetition} " not in f" {voie} ":
-            return f"{numero} {repetition}{voie[len(numero) :]}"
-        return voie
+        return _numbered_street(voie, numero, repetition)
     parts = [part for part in (numero, repetition, type_voie, voie) if part]
     return " ".join(parts) or None
+
+
+def _numbered_street(voie: str, numero: str, repetition: str) -> str:
+    if repetition and f" {repetition} " not in f" {voie} ":
+        return f"{numero} {repetition}{voie[len(numero) :]}"
+    return voie
 
 
 def country_code(code: Any, geo_code: str) -> str:
@@ -816,15 +825,27 @@ def _day(value: Any) -> str | None:
     return text[:10] if len(text) >= 10 else None
 
 
-def _birth_text(value: Any) -> str | None:
-    text = str(value or "").strip()
+def _iso_day(text: str) -> str | None:
     if len(text) >= 10 and text[4] == "-" and text[7] == "-" and text[:4].isdigit() and text[5:7].isdigit():
         return text[:10]
+    return None
+
+
+def _iso_month(text: str) -> str | None:
     if len(text) >= 7 and text[4] == "-" and text[:4].isdigit() and text[5:7].isdigit():
         return f"{text[:7]}-01"
+    return None
+
+
+def _iso_year(text: str) -> str | None:
     if len(text) >= 4 and text[:4].isdigit() and (len(text) == 4 or not text[4].isdigit()):
         return f"{text[:4]}-01-01"
     return None
+
+
+def _birth_text(value: Any) -> str | None:
+    text = str(value or "").strip()
+    return _iso_day(text) or _iso_month(text) or _iso_year(text)
 
 
 _POUVOIR_PATHS = (
@@ -960,6 +981,24 @@ def _beneficial_owners(record: dict[str, Any]) -> list[dict[str, Any]]:
     return _records_at(record, _BENEFICIAL_OWNER_PATHS)
 
 
+def _dict_field(payload: dict[str, Any], key: str) -> dict[str, Any]:
+    value = payload.get(key)
+    return value if isinstance(value, dict) else {}
+
+
+def _officer_person(power: dict[str, Any]) -> dict[str, Any]:
+    individual = _dict_field(power, "individu")
+    representative = _dict_field(power, "representant")
+    return _identity(individual) or _identity(representative) or _identity(power)
+
+
+def _officer_start(power: dict[str, Any], starts: dict[str, str] | None) -> str:
+    started = _birth_text(
+        power.get("dateEffet") or power.get("dateDebut") or power.get("dateEffet34Or35M") or power.get("dateEffet31P")
+    )
+    return started or (starts or {}).get(str(power.get("representantId") or "")) or ""
+
+
 def _officer_row(
     power: dict[str, Any],
     siren: str,
@@ -968,16 +1007,12 @@ def _officer_row(
     geo_country: str = "france",
 ) -> dict[str, Any]:
     role_code, role = _role(power)
-    individual = power.get("individu") if isinstance(power.get("individu"), dict) else {}
-    company = power.get("entreprise") if isinstance(power.get("entreprise"), dict) else {}
-    representative = power.get("representant") if isinstance(power.get("representant"), dict) else {}
-    person = _identity(individual) or _identity(representative) or _identity(power)
+    company = _dict_field(power, "entreprise")
+    person = _officer_person(power)
     first_name, last_name = _person_name(person)
     entity_name = str(company.get("denomination") or "").strip()
     name = f"{first_name} {last_name}".strip() or entity_name
-    started = _birth_text(
-        power.get("dateEffet") or power.get("dateDebut") or power.get("dateEffet34Or35M") or power.get("dateEffet31P")
-    ) or (starts or {}).get(str(power.get("representantId") or ""))
+    started = _officer_start(power, starts)
     ended = _birth_text(power.get("dateFin") or power.get("dateDesactivation"))
     return {
         "title": _titled(role, name),
@@ -1010,7 +1045,8 @@ def _beneficial_owner_row(
     person = _identity(beneficiary)
     first_name, last_name = _person_name(person)
     name = f"{first_name} {last_name}".strip()
-    terms = owner.get("modalite") if isinstance(owner.get("modalite"), dict) else {}
+    raw_terms = owner.get("modalite")
+    terms = raw_terms if isinstance(raw_terms, dict) else {}
     percentage = terms.get("detentionPartTotale")
     voting = terms.get("detentionVoteTotal")
     started = _birth_text(owner.get("dateDebut") or owner.get("dateEffet"))
@@ -1029,14 +1065,16 @@ def _beneficial_owner_row(
         "voting_percentage": voting,
         "reference": _text(owner.get("beneficiaireId") or owner.get("id")),
         "siren": siren,
-        **_address_fields(_owner_address(owner, beneficiary), geo_code, geo_country),
+        **_address_fields(
+            _owner_address(owner, beneficiary if isinstance(beneficiary, dict) else {}), geo_code, geo_country
+        ),
         "metadata": {**owner, "kind": "beneficiaire"},
     }
 
 
 def _officer_address(power: dict[str, Any]) -> dict[str, Any] | None:
-    individual = power.get("individu") if isinstance(power.get("individu"), dict) else {}
-    representative = power.get("representant") if isinstance(power.get("representant"), dict) else {}
+    individual = _dict_field(power, "individu")
+    representative = _dict_field(power, "representant")
     for node in (individual, representative, power):
         address = usable_address(node.get("adresseDomicile") or node.get("adresse"))
         if address:

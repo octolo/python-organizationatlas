@@ -41,6 +41,8 @@ def _load_default_references(sender, **kwargs):
 
     from .services.reference import load_default_references
 
+    if getattr(sender, "name", "") != "django_organizationatlas":
+        return
     try:
         load_default_references()
     except (OperationalError, ProgrammingError):

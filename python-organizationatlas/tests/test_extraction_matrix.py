@@ -5,9 +5,7 @@ from organizationatlas.extraction.engine import _extract_pages
 
 def _event_modalities(result):
     return {
-        fact["normalized_value"]: fact.get("modality")
-        for fact in result["facts"]
-        if fact.get("category") == "event"
+        fact["normalized_value"]: fact.get("modality") for fact in result["facts"] if fact.get("category") == "event"
     }
 
 
@@ -28,8 +26,7 @@ def test_numbered_resolutions_keep_distinct_vote_results_on_the_same_page():
 def test_numbered_resolutions_keep_distinct_vote_results_on_the_following_page():
     result = _extract_pages(
         [
-            "Première résolution : nomination de Jean Dupont.\n"
-            "Deuxième résolution : augmentation de capital.",
+            "Première résolution : nomination de Jean Dupont.\nDeuxième résolution : augmentation de capital.",
             "La première résolution est rejetée. La deuxième résolution est adoptée.",
         ],
         status="extracted",
@@ -55,10 +52,7 @@ def test_appointed_officers_keep_their_own_dates_and_leaving_mandate():
         "Mme Claire Bernard est nommée directeur général à compter du 15 avril 2024. "
         "M. Paul Martin quitte ses fonctions de directeur général le 14 avril 2024."
     )
-    officers = {
-        (item.get("name"), str(item.get("role") or "").casefold()): item
-        for item in result["officers"]
-    }
+    officers = {(item.get("name"), str(item.get("role") or "").casefold()): item for item in result["officers"]}
 
     president = officers[("Jean Dupont", "président")]
     director = officers[("Claire Bernard", "directeur général")]

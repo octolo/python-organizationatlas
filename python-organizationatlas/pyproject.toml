@@ -31,21 +31,25 @@ nlp = [
   "spacy>=3.7",
 ]
 ai = [
-  "aiproviders>=0.1.0",
+  "aiproviders>=0.6.0",
+]
+nli = [
+  "transformers>=4.44",
+  "torch>=2.2",
 ]
 test = [
   "mypy>=1.10",
   "pytest>=8",
   "pytest-cov>=5",
   "pypdf>=5",
-  "aiproviders>=0.5.0",
+  "aiproviders>=0.6.0",
 ]
 test-full = [
   "mypy>=1.10",
   "pytest>=8",
   "pytest-cov>=5",
   "pypdf>=5",
-  "aiproviders>=0.5.0",
+  "aiproviders>=0.6.0",
   "dateparser>=1.2",
   "spacy>=3.7",
   "ocrmypdf>=16",
