@@ -50,6 +50,15 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
     @admin.display(description=_("Value"))
     def value_display(self, obj):
         if obj.file:
+            name = obj.file.name.lower()
+            if name.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg")):
+                return format_html(
+                    '<a href="{}"><img src="{}" alt="" style="max-height:32px;max-width:96px;'
+                    'vertical-align:middle"></a> {}',
+                    obj.file.url,
+                    obj.file.url,
+                    obj.file.name,
+                )
             return format_html('<a href="{}">{}</a>', obj.file.url, obj.file.name)
         return obj.value
 

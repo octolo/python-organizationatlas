@@ -67,12 +67,16 @@ also requires making existing files available in the new storage.
 
 Reference categories have a `unique` flag, enabled by default. The built-in
 visual identity category is created with it disabled through `for_name`.
-Data types may optionally belong to a reference category. For a unique
-category, saving an active data row closes other active rows for the same
-organization and data type. For other categories, saving an active row with
-`main=True` clears `main` on the other active rows of that type. A row is
-active when its end date is empty or later than today. Data types without a
-category retain the existing per-source open-row behavior.
+Data types may optionally belong to a reference category. For a categorized
+type, saving an active row is rejected when another active row for the same
+organization and data type already has the same value or file, even if that
+row comes from another source. API traces keep one active row per source.
+For a unique category, saving an active data row with a different value
+closes other active rows for the same organization and data type. For
+other categories, saving an active row with `main=True` clears `main` on the
+other active rows of that type. A row is active when its end date is empty or
+later than today. Data types without a category retain the existing per-source
+open-row behavior.
 When a matching category is added after uncategorized provider data already
 exists for that country, the existing type remains uncategorized until it is
 explicitly associated or migrated.
@@ -137,7 +141,10 @@ current row for each `(country_code, data_type)` pair, using the data row's
 country code, including `XX` for manual entries. Search results are checked
 against the organization's identifiers; its code and source are not replaced.
 The organization admin displays these preferred rows read-only in its main
-section for users permitted to view data. File-backed rows show the file name.
+section for users permitted to view data, excluding visual identity types.
+Those types appear together in a Visual identity field: favicon, logo,
+primary color, secondary color when it differs, and font. File-backed
+preferred rows show the file name.
 
 For display and database ordering, annotate data with
 `OrganizationAtlasData.objects.with_start_at().order_by('start_at')`.
@@ -228,10 +235,17 @@ action to enter them. Logos and favicons use the `image` value type, fonts use
 `file`, and colors remain text values. Each reference has a separate data type,
 so multiple identity elements can coexist.
 
+The organization **Search identity** action lists the identity found on the
+organization website in a Django Boosted admin list: logo, favicon, primary
+color and, when it differs, secondary color. Save the selected rows to write
+the existing visual identity data. The organization change page then shows
+those current values together in the Visual identity field.
+
 For `image` and `file` data, store the upload in `file` and leave `value` empty;
 other data types use `value` and must not include a file. `typed_value` returns
-the Django `FieldFile` for file-backed data. Images are validated by Pillow;
-SVG is not supported. Other file types are not content-validated. Files use
+the Django `FieldFile` for file-backed data. Raster images are validated by
+Pillow, and SVG images are accepted when the file contains an SVG root. Other
+file types are not content-validated. Files use
 Django's configured default storage and are not deleted automatically when a
 record is replaced or deleted, because historical records may refer to them.
 Configure media storage and URLs appropriately and serve untrusted uploads from

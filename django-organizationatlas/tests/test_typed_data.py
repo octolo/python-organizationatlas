@@ -255,6 +255,48 @@ def test_non_unique_category_replaces_only_active_main(organization):
 
 
 @pytest.mark.django_db
+def test_categorized_data_rejects_the_same_active_value_from_another_source(organization):
+    category = OrganizationAtlasReferenceCategory.objects.create(
+        name="Multiple",
+        country_code="",
+        unique=False,
+    )
+    datatype = OrganizationAtlasDataType.for_key("multiple", category=category)
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=datatype,
+        value="same",
+        source="first",
+    )
+
+    with pytest.raises(ValidationError, match="already saved"):
+        OrganizationAtlasData.objects.create(
+            organization=organization,
+            data_type=datatype,
+            value="same",
+            source="second",
+        )
+
+    closed = OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=datatype,
+        value="past",
+        source="first",
+        valid_to=timezone.localdate(),
+    )
+    current = OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=datatype,
+        value="past",
+        source="second",
+    )
+
+    assert closed.valid_to == timezone.localdate()
+    assert current.value == "past"
+    assert current.is_current
+
+
+@pytest.mark.django_db
 def test_category_cannot_become_unique_with_active_duplicates(organization):
     category = OrganizationAtlasReferenceCategory.objects.create(
         name="Multiple",

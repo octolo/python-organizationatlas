@@ -1,5 +1,6 @@
 """Organization data models."""
 
+import hashlib
 import json
 from datetime import date
 from typing import Any
@@ -276,7 +277,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 raise ValidationError({"file": _("A file is required.")})
             if self.value:
                 raise ValidationError({"value": _("Leave value empty for files.")})
-            if self.data_type.value_type == "image":
+            if self.data_type.value_type == "image" and not _image_file_is_svg(self.file):
                 committed = bool(getattr(self.file, "_committed", False))
                 try:
                     forms.ImageField().clean(self.file)
@@ -285,6 +286,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 finally:
                     if committed:
                         self.file.close()
+            self._reject_duplicate_active_value()
             return
         if self.file:
             raise ValidationError({"file": _("Files require a file or image type.")})
@@ -294,6 +296,24 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             self.typed_value
         except (TypeError, ValueError, json.JSONDecodeError) as exc:
             raise ValidationError({"value": _("Value does not match the declared data type.")}) from exc
+        self._reject_duplicate_active_value()
+
+    def _reject_duplicate_active_value(self):
+        if not self.organization_id or not self.data_type_id or not self.is_current:
+            return
+        if not self.data_type.category_id:
+            return
+        if self.data_type.data_type in {"apitrace", "apihistorytrace"}:
+            return
+        duplicates = self._active_data()
+        if self.data_type.value_type in {"image", "file"}:
+            digest = _file_digest(self.file)
+            if digest and any(row.file and _file_digest(row.file) == digest for row in duplicates):
+                raise ValidationError({"file": _("This value is already saved for the current period.")})
+            return
+        value = (self.value or "").strip()
+        if value and duplicates.filter(value__iexact=value).exists():
+            raise ValidationError({"value": _("This value is already saved for the current period.")})
 
     def save(self, *args, normalize_reference=True, **kwargs):
         update_fields = kwargs.get("update_fields")
@@ -365,7 +385,9 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             )
         if category is None:
             self._check_uncategorized_open_record()
-        elif self.is_current and category.unique:
+            return
+        self._reject_duplicate_active_value()
+        if self.is_current and category.unique:
             self._close_other_active_data()
         elif self.is_current and self.main:
             self._clear_other_main_data()
@@ -485,3 +507,40 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             return self.sql_reference_description
         first = self.reference.values_list("description", flat=True).first()
         return first or ""
+
+
+def _file_digest(uploaded) -> str:
+    content = _uploaded_bytes(uploaded)
+    if not content:
+        return ""
+    return hashlib.sha256(content).hexdigest()
+
+
+def _uploaded_bytes(uploaded) -> bytes:
+    try:
+        if getattr(uploaded, "closed", False) and hasattr(uploaded, "open"):
+            uploaded.open("rb")
+        position = uploaded.tell() if hasattr(uploaded, "tell") else 0
+        content = uploaded.read() or b""
+        if hasattr(uploaded, "seek"):
+            uploaded.seek(position)
+    except (AttributeError, OSError, ValueError):
+        return b""
+    if isinstance(content, str):
+        return content.encode("utf-8", errors="replace")
+    return content
+
+
+def _image_file_is_svg(uploaded) -> bool:
+    try:
+        if getattr(uploaded, "closed", False) and hasattr(uploaded, "open"):
+            uploaded.open("rb")
+        position = uploaded.tell() if hasattr(uploaded, "tell") else 0
+        head = uploaded.read(256) or b""
+        if hasattr(uploaded, "seek"):
+            uploaded.seek(position)
+    except (AttributeError, OSError, ValueError):
+        return False
+    if isinstance(head, str):
+        head = head.encode("utf-8", errors="replace")
+    return b"<svg" in head.lstrip()[:200].lower()

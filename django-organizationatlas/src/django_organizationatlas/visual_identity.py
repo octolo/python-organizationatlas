@@ -8,6 +8,9 @@ VISUAL_IDENTITY_TYPES = {
     "PRIMARY_COLOR": "str",
     "SECONDARY_COLOR": "str",
 }
+VISUAL_IDENTITY_DATA_TYPES = {
+    f"visual_identity_{code.lower()}" for code in VISUAL_IDENTITY_TYPES
+}
 
 
 def visual_identity_data_type(reference):

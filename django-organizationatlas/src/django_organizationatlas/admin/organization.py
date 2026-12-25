@@ -1,3 +1,4 @@
+import re
 from copy import copy
 
 from django.conf import settings
@@ -37,6 +38,7 @@ from ..services.documents import save_zone_action_documents
 from ..services.events import save_zone_action_events
 from ..services.persons import save_zone_action_persons
 from ..services.history import load_history_from_providers
+from ..services.identity import identity_search_warning, save_identity_candidates, search_identity_candidates
 from ..services.refresh import preferred_data, refresh_from_providers
 from ..task.actions import enqueue_run_organization_actions
 from ..task.history import enqueue_load_one_organization_history
@@ -51,6 +53,7 @@ from ..models.source import (
 )
 from ..managers.timeline import TimelineQuerySet
 from ..models.virtuals.organization import OrganizationAtlasVirtualOrganization
+from ..visual_identity import VISUAL_IDENTITY_DATA_TYPES
 from .address import OrganizationAtlasAddressInline
 from .timeline import (
     TIMELINE_PAGE_SIZE,
@@ -71,6 +74,8 @@ from .stakeholder import OrganizationAtlasStakeholderRelationInline
 _ASSOCIATED_DATA = _("Associated data")
 _ACTIONS = _("Actions")
 _RUN_SELECTED_IDS = "ids"
+_DATA_DISPLAY_FIELDS = {"preferred_data_display", "visual_identity_display"}
+_HEX_COLOR = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
 
 def _can_load_test_organizations(request):
@@ -151,6 +156,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     readonly_fields = [
         "named_id",
         "is_duplicate",
+        "visual_identity_display",
         "preferred_data_display",
         *ORGANIZATIONATLAS_FIELDS_AUDIT,
         "source_label",
@@ -252,7 +258,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 name,
                 {
                     **options,
-                    "fields": [field for field in options["fields"] if field != "preferred_data_display"],
+                    "fields": [field for field in options["fields"] if field not in _DATA_DISPLAY_FIELDS],
                 },
             )
             for name, options in fieldsets
@@ -264,17 +270,28 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             [
                 *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
                 "is_duplicate",
+                "visual_identity_display",
                 "preferred_data_display",
             ],
         )
         self.add_to_fieldset(_("Access"), ["involved_access", "manager_access"])
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
 
+    @admin.display(description=_("Visual identity"))
+    def visual_identity_display(self, obj):
+        if not obj or not obj.pk:
+            return "-"
+        return _visual_identity_html(_current_visual_identity(obj))
+
     @admin.display(description=_("Preferred data"))
     def preferred_data_display(self, obj):
         if not obj or not obj.pk:
             return "-"
-        rows = preferred_data(obj)
+        rows = {
+            key: row
+            for key, row in preferred_data(obj).items()
+            if key[1] not in VISUAL_IDENTITY_DATA_TYPES
+        }
         if not rows:
             return "-"
         items = format_html_join(
@@ -284,7 +301,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                 (
                     country or "-",
                     name,
-                    row.file.name if row.file else row.value,
+                    _preferred_data_value(row),
                     row.source_label(),
                 )
                 for (country, name), row in sorted(rows.items())
@@ -316,6 +333,13 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
                     "dropdown": _ACTIONS,
                 }
             )
+        items.append(
+            {
+                "label": _("Search identity"),
+                "url": self._organization_admin_url("search_identity", obj.pk),
+                "dropdown": _ACTIONS,
+            }
+        )
         return items
 
     @admin_boost_view(
@@ -338,6 +362,47 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         if request.method == "POST" and request.POST.get("action") == "save_all_zone_action_results":
             return self._save_zone_action(request, obj, service, saver, provider_kwargs)
         return _zone_action_list(request, obj, service, action, saver is not None, provider_kwargs)
+
+    @admin_boost_view(
+        "list",
+        _("Search identity"),
+        requires_object=True,
+        permission="change",
+        dropdown=_ACTIONS,
+    )
+    def search_identity(self, request, obj):
+        if not self.has_change_permission(request, obj):
+            raise PermissionDenied
+        if request.method == "POST" and request.POST.get("action") == "save_selected_identity_candidates":
+            return self._save_identity_candidates(request, obj)
+        return _identity_search_list(request, obj)
+
+    def _save_identity_candidates(self, request, obj):
+        selected = set(request.POST.getlist("_selected_action"))
+        candidates = [
+            candidate
+            for candidate in search_identity_candidates(obj)
+            if candidate["identity_id"] in selected
+        ]
+        if not candidates:
+            messages.error(request, _("Select at least one identity element."))
+            return redirect(self._organization_admin_url("search_identity", obj.pk))
+        created, skipped = save_identity_candidates(obj, candidates)
+        if created:
+            messages.success(
+                request,
+                _("Saved %(created)s identity element(s). %(skipped)s skipped.")
+                % {"created": created, "skipped": skipped},
+            )
+        elif skipped:
+            messages.warning(request, _("No new identity element was saved. %(skipped)s skipped.") % {"skipped": skipped})
+        else:
+            messages.error(request, _("No identity element could be saved."))
+        return redirect(self._organization_admin_url("change", obj.pk))
+
+    @admin.action(description=_("Save selected"))
+    def save_selected_identity_candidates(self, request, queryset):
+        return None
 
     def _save_zone_action(self, request, obj, service, saver, provider_kwargs):
         if saver is None:
@@ -896,6 +961,178 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             "readonly_fields": ADD_ORGANIZATION_DATA_READONLY,
             "has_file_field": add_form.is_multipart(),
         }
+
+
+def _preferred_data_value(row):
+    if not row.file:
+        return row.value
+    name = row.file.name.lower()
+    if name.endswith((".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".svg")):
+        return format_html(
+            '<img src="{}" alt="" style="max-height:48px;max-width:160px;vertical-align:middle"> {}',
+            row.file.url,
+            row.file.name,
+        )
+    return row.file.name
+
+
+def _current_visual_identity(organization):
+    country = organization.country_code or ""
+    selected = {}
+    for (row_country, name), row in preferred_data(organization).items():
+        if name not in VISUAL_IDENTITY_DATA_TYPES:
+            continue
+        current = selected.get(name)
+        if current is None or _visual_identity_country_rank(row_country, country) > _visual_identity_country_rank(
+            current.country_code,
+            country,
+        ):
+            selected[name] = row
+    return selected
+
+
+def _visual_identity_country_rank(row_country, organization_country):
+    if row_country == organization_country:
+        return 2
+    if row_country == USER_COUNTRY_CODE:
+        return 1
+    return 0
+
+
+def _visual_identity_html(rows):
+    if not rows:
+        return "-"
+    logo = rows.get("visual_identity_logo")
+    favicon = rows.get("visual_identity_favicon")
+    primary = rows.get("visual_identity_primary_color")
+    secondary = rows.get("visual_identity_secondary_color")
+    font = rows.get("visual_identity_font")
+    parts = []
+    if favicon and favicon.file:
+        parts.append(
+            format_html(
+                '<img src="{}" alt="{}" style="width:32px;height:32px;object-fit:contain;'
+                'border:1px solid #ddd;background:#fff;padding:2px">',
+                favicon.file.url,
+                _("Favicon"),
+            )
+        )
+    if logo and logo.file:
+        parts.append(
+            format_html(
+                '<img src="{}" alt="{}" style="display:block;max-height:72px;max-width:280px;'
+                'height:auto;width:auto;object-fit:contain">',
+                logo.file.url,
+                _("Logo"),
+            )
+        )
+    colors = []
+    primary_value = (primary.value if primary else "").strip()
+    secondary_value = (secondary.value if secondary else "").strip()
+    if primary_value:
+        colors.append(_visual_identity_color(_("Primary color"), primary_value))
+    if secondary_value and secondary_value.lower() != primary_value.lower():
+        colors.append(_visual_identity_color(_("Secondary color"), secondary_value))
+    if font and font.file:
+        colors.append(
+            format_html(
+                '<a href="{}">{}</a>',
+                font.file.url,
+                font.file.name.rsplit("/", 1)[-1],
+            )
+        )
+    if colors:
+        parts.append(
+            format_html(
+                '<div style="display:flex;flex-direction:column;gap:6px">{}</div>',
+                format_html_join("", "{}", ((item,) for item in colors)),
+            )
+        )
+    if not parts:
+        return "-"
+    return format_html(
+        '<div style="display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:4px 0">{}</div>',
+        format_html_join("", "{}", ((part,) for part in parts)),
+    )
+
+
+def _visual_identity_color(label, value):
+    if _HEX_COLOR.fullmatch(value):
+        return format_html(
+            '<span style="display:inline-flex;align-items:center;gap:8px">'
+            '<span style="display:inline-block;width:1.25em;height:1.25em;background:{};'
+            'border:1px solid #ccc;border-radius:3px"></span>'
+            "<span>{} {}</span></span>",
+            value,
+            label,
+            value,
+        )
+    return format_html("<span>{} {}</span>", label, value)
+
+
+def _identity_search_list(request, obj):
+    rows = []
+    for item in search_identity_candidates(obj):
+        row = OrganizationAtlasOrganization(denomination=obj.denomination)
+        row.pk = item["identity_id"]
+        row.identity_id = item["identity_id"]
+        row.identity_image_url = item.get("image_url") or ""
+        row.identity_page_url = item.get("page_url") or ""
+        row.identity_kind = item.get("kind") or ""
+        row.identity_value = item.get("value") or ""
+        rows.append(row)
+    warning = identity_search_warning(obj)
+    if warning:
+        messages.warning(request, _(warning))
+
+    labels = {
+        "logo": _("Logo"),
+        "favicon": _("Favicon"),
+        "primary_color": _("Primary color"),
+        "secondary_color": _("Secondary color"),
+    }
+
+    def kind_display(item):
+        return labels.get(item.identity_kind, item.identity_kind or "-")
+
+    kind_display.short_description = _("Element")
+
+    def value_display(item):
+        if item.identity_kind in {"logo", "favicon"}:
+            if not item.identity_image_url:
+                return "-"
+            preview = format_html(
+                '<img src="{}" alt="" style="display:block;max-height:64px;'
+                'max-width:240px;height:auto;width:auto;object-fit:contain">',
+                item.identity_image_url,
+            )
+            if item.identity_page_url:
+                return format_html('<a href="{}">{}</a>', item.identity_page_url, preview)
+            return preview
+        if item.identity_kind in {"primary_color", "secondary_color"} and item.identity_value:
+            return format_html(
+                '<span style="display:inline-block;width:1em;height:1em;background:{};'
+                'border:1px solid #ccc;vertical-align:middle"></span> {}',
+                item.identity_value,
+                item.identity_value,
+            )
+        return item.identity_value or "-"
+
+    value_display.short_description = _("Value")
+
+    return {
+        "title": _("Search identity"),
+        "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
+        "list_display": [
+            "action_checkbox",
+            kind_display,
+            value_display,
+        ],
+        "list_display_links": ("kind_display",),
+        "actions": [OrganizationAtlasOrganizationAdmin.save_selected_identity_candidates],
+        "actions_on_top": True,
+        "actions_on_bottom": False,
+    }
 
 
 def _zone_action_saver(fields):

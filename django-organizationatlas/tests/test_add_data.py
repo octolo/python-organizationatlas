@@ -114,6 +114,13 @@ def test_organization_admin_displays_preferred_data_read_only():
         country_code="BE",
         file="logos/logo.png",
     )
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=OrganizationAtlasDataType.for_key("visual_identity_primary_color"),
+        source="identity_search",
+        country_code="FR",
+        value="#FF008C",
+    )
     client, _user = _client()
 
     with patch(
@@ -145,6 +152,8 @@ def test_organization_admin_displays_preferred_data_read_only():
     assert "BE / activity" in content
     assert "Belgian value" in content
     assert "logos/logo.png" in content
+    assert "visual_identity_primary_color" not in content
+    assert "#FF008C" not in content
 
 
 @pytest.mark.django_db
@@ -167,7 +176,9 @@ def test_organization_admin_hides_preferred_data_without_data_permission():
     response = client.get(_url("change", organization))
 
     assert response.status_code == 200
-    assert "preferred_data_display" not in (response.context["adminform"].fieldsets[0][1]["fields"])
+    fields = response.context["adminform"].fieldsets[0][1]["fields"]
+    assert "preferred_data_display" not in fields
+    assert "visual_identity_display" not in fields
 
 
 @pytest.mark.django_db
@@ -243,9 +254,87 @@ def test_visual_identity_upload_and_text_in_admin(tmp_path, settings):
     assert color_row.value == "#123456"
     assert color.category.unique is False
 
+    duplicate = client.post(color_url, {"value": "#123456"})
+    assert duplicate.status_code == 302
+    assert organization.to_organizationatlasdata.filter(
+        data_type__data_type="visual_identity_primary_color",
+    ).count() == 1
+
     timeline = client.get(_url("timeline", organization)).content.decode()
     assert row.file.url in timeline
     assert "#123456" in timeline
+
+
+@pytest.mark.django_db
+def test_organization_admin_displays_visual_identity_together(tmp_path, settings):
+    settings.MEDIA_ROOT = tmp_path
+    settings.MEDIA_URL = "/media/"
+    organization = _organization()
+    logo_type = OrganizationAtlasDataType.for_key("visual_identity_logo", "image")
+    favicon_type = OrganizationAtlasDataType.for_key("visual_identity_favicon", "image")
+    logo = OrganizationAtlasData(
+        organization=organization,
+        data_type=logo_type,
+        source="identity_search",
+        country_code="FR",
+        main=True,
+    )
+    favicon = OrganizationAtlasData(
+        organization=organization,
+        data_type=favicon_type,
+        source="identity_search",
+        country_code="FR",
+    )
+    image = BytesIO()
+    Image.new("RGB", (8, 8), (255, 0, 140)).save(image, format="PNG")
+    logo.file.save("logo.png", SimpleUploadedFile("logo.png", image.getvalue()), save=False)
+    favicon.file.save("favicon.png", SimpleUploadedFile("favicon.png", image.getvalue()), save=False)
+    logo.save()
+    favicon.save()
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=OrganizationAtlasDataType.for_key("visual_identity_primary_color"),
+        source="identity_search",
+        country_code="FR",
+        value="#FF008C",
+    )
+    OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=OrganizationAtlasDataType.for_key("visual_identity_secondary_color"),
+        source="identity_search",
+        country_code="FR",
+        value="#FF008C",
+    )
+    client, _user = _client()
+
+    response = client.get(_url("change", organization))
+    adminform = response.context["adminform"]
+    assert "visual_identity_display" in adminform.fieldsets[0][1]["fields"]
+    identity = next(
+        field
+        for fieldset in adminform
+        for line in fieldset
+        for field in line
+        if field.is_readonly and field.field["name"] == "visual_identity_display"
+    )
+    preferred = next(
+        field
+        for fieldset in adminform
+        for line in fieldset
+        for field in line
+        if field.is_readonly and field.field["name"] == "preferred_data_display"
+    )
+    identity_html = str(identity.contents())
+    preferred_html = str(preferred.contents())
+
+    assert logo.file.url in identity_html
+    assert favicon.file.url in identity_html
+    assert "#FF008C" in identity_html
+    assert "Primary color" in identity_html
+    assert "Secondary color" not in identity_html
+    assert "visual_identity_logo" not in preferred_html
+    assert "visual_identity_primary_color" not in preferred_html
+    assert "#FF008C" not in preferred_html
 
 
 @pytest.mark.django_db
@@ -1074,9 +1163,9 @@ def test_add_reference_data_closes_previous_unique_data():
 
     assert response.status_code == 200
     previous.refresh_from_db()
-    assert previous.valid_to == timezone.localdate()
-    assert organization.to_organizationatlasdata.count() == 2
-    assert "Data added." in response.content.decode()
+    assert previous.valid_to is None
+    assert organization.to_organizationatlasdata.count() == 1
+    assert "already saved" in response.content.decode()
 
 
 @pytest.mark.django_db
