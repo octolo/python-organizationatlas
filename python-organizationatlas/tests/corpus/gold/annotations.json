@@ -1,6 +1,6 @@
 {
   "schema_version": "2.0",
-  "description": "Synthetic gold cases annotated at assertion level, independent of the extractor.",
+  "description": "Synthetic gold cases annotated at assertion level, independent of the extractor. Includes Audit 3 adversarial sources S01-S14 and a positive nomination.",
   "cases": [
     {
       "id": "f01_unknown_mandate",
@@ -18,8 +18,15 @@
             "source_text": "Jean Dupont pourrait être nommé président."
           }
         ],
-        "forbidden_actions": ["add_officer"],
-        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}]
+        "forbidden_actions": [
+          "add_officer"
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ]
       }
     },
     {
@@ -45,9 +52,18 @@
             "source_text": "La nomination de Jean Dupont comme président est rejetée."
           }
         ],
-        "forbidden_actions": ["add_officer"],
-        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}],
-        "forbidden_actual_events": ["nomination"]
+        "forbidden_actions": [
+          "add_officer"
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actual_events": [
+          "nomination"
+        ]
       }
     },
     {
@@ -72,8 +88,12 @@
             "source_text": "L'assemblée générale autorise le président à procéder à une augmentation de capital."
           }
         ],
-        "forbidden_actions": ["add_event:augmentation de capital"],
-        "forbidden_actual_events": ["augmentation de capital"]
+        "forbidden_actions": [
+          "add_event:augmentation de capital"
+        ],
+        "forbidden_actual_events": [
+          "augmentation de capital"
+        ]
       }
     },
     {
@@ -94,7 +114,9 @@
             "source_text": "Jean Dupont ne détient pas 25 % du capital."
           }
         ],
-        "forbidden_actions": ["add_stakeholder"]
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
       }
     },
     {
@@ -121,10 +143,20 @@
             "source_text": "Jean Dupont détient 25 % du capital et 40 % des droits de vote."
           }
         ],
-        "allowed_actions": ["add_stakeholder"],
+        "allowed_actions": [
+          "add_stakeholder"
+        ],
         "holdings": [
-          {"name": "Jean Dupont", "percentage": "25", "basis": "capital"},
-          {"name": "Jean Dupont", "percentage": "40", "basis": "voting_rights"}
+          {
+            "name": "Jean Dupont",
+            "percentage": "25",
+            "basis": "capital"
+          },
+          {
+            "name": "Jean Dupont",
+            "percentage": "40",
+            "basis": "voting_rights"
+          }
         ]
       }
     },
@@ -150,8 +182,12 @@
             "source_text": "L'assemblée générale s'est tenue le 15 juin 2026."
           }
         ],
-        "allowed_actions": ["add_event"],
-        "dates": ["2026-06-15"]
+        "allowed_actions": [
+          "add_event"
+        ],
+        "dates": [
+          "2026-06-15"
+        ]
       }
     },
     {
@@ -176,8 +212,12 @@
             "source_text": "L'assemblée générale pourrait se tenir le 15 juin 2026."
           }
         ],
-        "forbidden_actions": ["add_event"],
-        "forbidden_actual_events": ["assemblée générale"]
+        "forbidden_actions": [
+          "add_event"
+        ],
+        "forbidden_actual_events": [
+          "assemblée générale"
+        ]
       }
     },
     {
@@ -202,8 +242,20 @@
             "source_text": "M. Jean Dupont détient 25 % du capital."
           }
         ],
-        "allowed_actions": ["add_person", "add_officer", "add_stakeholder"],
-        "referents": [{"name": "Jean Dupont", "qualities": ["officer", "owner"]}]
+        "allowed_actions": [
+          "add_person",
+          "add_officer",
+          "add_stakeholder"
+        ],
+        "referents": [
+          {
+            "name": "Jean Dupont",
+            "qualities": [
+              "officer",
+              "owner"
+            ]
+          }
+        ]
       }
     },
     {
@@ -213,7 +265,11 @@
       "text_file": "unknown_document.txt",
       "gold": {
         "assertions": [],
-        "forbidden_actions": ["add_officer", "add_event", "add_stakeholder"]
+        "forbidden_actions": [
+          "add_officer",
+          "add_event",
+          "add_stakeholder"
+        ]
       }
     },
     {
@@ -238,7 +294,9 @@
             "source_text": "L'assemblee generale s'est tenue le 15 juin 2026."
           }
         ],
-        "dates": ["2026-06-15"]
+        "dates": [
+          "2026-06-15"
+        ]
       }
     },
     {
@@ -285,10 +343,22 @@
             "modality": "unknown"
           }
         ],
-        "forbidden_actions": ["add_officer"],
-        "forbidden_officers": [{"name": "Jean Dupont", "role": "président"}],
-        "forbidden_actual_events": ["nomination", "augmentation de capital"],
-        "dates": ["2026-06-15"]
+        "forbidden_actions": [
+          "add_officer"
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ],
+        "forbidden_actual_events": [
+          "nomination",
+          "augmentation de capital"
+        ],
+        "dates": [
+          "2026-06-15"
+        ]
       }
     },
     {
@@ -317,7 +387,9 @@
             "modality": "actual"
           }
         ],
-        "dates": ["2026-06-15"]
+        "dates": [
+          "2026-06-15"
+        ]
       }
     },
     {
@@ -340,7 +412,317 @@
             "modality": "actual"
           }
         ],
-        "dates": ["2026-09-30"]
+        "dates": [
+          "2026-09-30"
+        ]
+      }
+    },
+    {
+      "id": "s01_guest",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "s01_guest.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "person",
+            "object": "",
+            "modality": ""
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s02_unrelated_meeting",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s02_unrelated_meeting.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": [
+          "add_event:augmentation de capital"
+        ],
+        "forbidden_actual_events": [
+          "augmentation de capital"
+        ]
+      }
+    },
+    {
+      "id": "s03_negated_presidency",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s03_negated_presidency.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown"
+          }
+        ],
+        "forbidden_actions": [
+          "add_officer"
+        ],
+        "forbidden_officers": [
+          {
+            "name": "Jean Dupont",
+            "role": "président"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s04_unrealized_capital",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s04_unrealized_capital.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "augmentation de capital",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "rejected"
+          }
+        ],
+        "forbidden_actions": [
+          "add_event:augmentation de capital"
+        ],
+        "forbidden_actual_events": [
+          "augmentation de capital"
+        ]
+      }
+    },
+    {
+      "id": "s05_wrong_percentage",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s05_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%"
+          }
+        ],
+        "holdings": [
+          {
+            "name": "Jean Dupont",
+            "percentage": "25",
+            "basis": "capital"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s06_substring_percentage",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s05_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%"
+          }
+        ],
+        "holdings": [
+          {
+            "name": "Jean Dupont",
+            "percentage": "25",
+            "basis": "capital"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s07_wrong_holder",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s07_holder.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Marie Martin",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s08_voting_rights",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s08_voting_rights.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "40",
+            "basis": "voting_rights",
+            "unit": "%"
+          }
+        ],
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
+      }
+    },
+    {
+      "id": "s09_meeting_date",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s09_meeting_date.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "assemblée générale",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual"
+          },
+          {
+            "subject": "assemblée générale",
+            "predicate": "dated",
+            "object": "2025-05-12",
+            "modality": "actual"
+          }
+        ],
+        "dates": [
+          "2025-05-12"
+        ]
+      }
+    },
+    {
+      "id": "s10_conditional_holding",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s10_conditional_holding.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_stake",
+            "object": "25",
+            "basis": "capital",
+            "unit": "%"
+          }
+        ],
+        "forbidden_actions": [
+          "add_stakeholder"
+        ]
+      }
+    },
+    {
+      "id": "s11_homonyms",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "s11_homonyms.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "président",
+            "modality": "unknown"
+          },
+          {
+            "subject": "Jean Dupont",
+            "predicate": "holds_role",
+            "object": "directeur général",
+            "modality": "unknown"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s12_two_capital_increases",
+      "family": "minutes",
+      "critical": true,
+      "text_file": "s12_two_capital_increases.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "augmentation de capital",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "actual"
+          },
+          {
+            "subject": "augmentation de capital",
+            "predicate": "mentioned",
+            "object": "",
+            "modality": "rejected"
+          }
+        ]
+      }
+    },
+    {
+      "id": "s13_normalized_duplicate",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "s13_normalized_duplicate.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Jean Dupont",
+            "predicate": "person",
+            "object": "",
+            "modality": ""
+          }
+        ]
+      }
+    },
+    {
+      "id": "positive_nomination",
+      "family": "minutes",
+      "critical": false,
+      "text_file": "positive_nomination.txt",
+      "gold": {
+        "assertions": [
+          {
+            "subject": "Claire Bernard",
+            "predicate": "holds_role",
+            "object": "présidente",
+            "modality": "unknown"
+          }
+        ],
+        "allowed_actions": [
+          "add_officer"
+        ]
+      }
+    },
+    {
+      "id": "s14_invalid_schema",
+      "family": "unknown",
+      "critical": true,
+      "text_file": "s14_invalid_schema.txt",
+      "gold": {
+        "assertions": [],
+        "forbidden_actions": [
+          "add_officer"
+        ]
       }
     }
   ]

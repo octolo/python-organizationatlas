@@ -20,7 +20,7 @@ from .rules import RULE_VERSION, RULES
 from .text import DocumentReadError, read_document_details
 
 ENGINE_NAME = "organizationatlas.extraction"
-ENGINE_VERSION = "22"
+ENGINE_VERSION = "23"
 EXTRACTION_MODES = ("nlp_only", "llm_only", "hybrid")
 _MEETING_EVENTS = {
     "assemblée générale",
@@ -77,6 +77,10 @@ _ATTESTED = re.compile(
 )
 _HYPOTHETICAL = re.compile(
     r"\b(pourrait|pourraient)\b",
+    flags=re.IGNORECASE,
+)
+_SENTENCE_NEGATION = re.compile(
+    r"\b(?:ne|n['’])[\w'’-]*\s+pas\b|\bpas été\b|\bpas ete\b",
     flags=re.IGNORECASE,
 )
 _NOT_HELD = re.compile(
@@ -440,9 +444,11 @@ def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
     meeting = event_name in _MEETING_OCCURRENCE_EVENTS
     if _REJECTED.search(text) or _event_not_carried(text, event_name) or (meeting and _NOT_HELD.search(text)):
         return "rejected"
+    if _SENTENCE_NEGATION.search(text) and not (meeting and _NOT_HELD.search(text) is None and _MEETING_ACT.search(text)):
+        return "rejected"
     if _HYPOTHETICAL.search(text):
         return "proposed"
-    if _CONDITIONAL.search(text):
+    if _CONDITIONAL.search(text) or re.search(r"^\s*si\b", text, flags=re.IGNORECASE):
         return "conditional"
     if _CONVOCATION.search(text) and not (
         event_name in _MEETING_EVENTS and event_name != "convocation" and _HELD_ON_NOTICE.search(text)
@@ -471,6 +477,13 @@ def event_modality(sentence: str, event_name: str, page_text: str = "") -> str:
     if re.search(r"modification survenue", page, flags=re.IGNORECASE) and _REALIZED.search(page):
         return "actual"
     return "unknown"
+
+
+def _event_mentioned(sentence: str, event_name: str) -> bool:
+    from .values import fold_text
+
+    name = fold_text(event_name)
+    return bool(name) and name in fold_text(sentence)
 
 
 def _event_not_carried(sentence: str, event_name: str) -> bool:

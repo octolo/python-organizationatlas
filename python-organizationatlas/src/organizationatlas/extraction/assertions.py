@@ -7,7 +7,7 @@ import re
 import unicodedata
 from typing import Any
 
-ASSERTION_SCHEMA_VERSION = "2.0"
+ASSERTION_SCHEMA_VERSION = "2.1"
 KNOWN_PREDICATES = {
     "holds_role",
     "served_as",
@@ -49,7 +49,26 @@ def claims_from_result(result: dict[str, Any], pages: list[str]) -> tuple[list[d
     _adapt_relation_claims(result, pages, claims, evidence)
     _adapt_officer_claims(result, pages, claims, evidence)
     _adapt_blocked_mandate_mentions(result, pages, claims, evidence)
+    _adapt_mention_evidence(result, pages, evidence)
     return claims, evidence
+
+
+def _adapt_mention_evidence(
+    result: dict[str, Any],
+    pages: list[str],
+    evidence: list[dict[str, Any]],
+) -> None:
+    """Keep located person and organization mentions as evidence even without a claim."""
+    seen = {str(item.get("quote") or item.get("source_text") or "") for item in evidence}
+    for fact in result.get("facts") or []:
+        if str(fact.get("category") or "") not in {"person", "organization"}:
+            continue
+        quote = str(fact.get("normalized_value") or fact.get("value") or "")
+        if not quote or quote in seen:
+            continue
+        located = locate_quote(pages, quote, fact.get("source_page"))
+        _add_evidence(evidence, located, quote, fact.get("source_page"))
+        seen.add(quote)
 
 
 def _adapt_fact_claims(
@@ -253,6 +272,15 @@ def _adapt_relation_claims(
 _PERSON_NAME = re.compile(
     r"\b([A-ZÉÈÀÂÎÔÛ][\w'’-]+(?:\s+[A-ZÉÈÀÂÎÔÛ][\w'’-]+)+)\b"
 )
+_NAME_PREFIX = re.compile(
+    r"^(?:si|m|mr|mme|mlle|monsieur|madame|mademoiselle)\.?\s+",
+    flags=re.IGNORECASE,
+)
+
+
+def _clean_person_mention(name: str) -> str:
+    cleaned = _NAME_PREFIX.sub("", str(name or "")).strip()
+    return cleaned if len(cleaned.split()) >= 2 else ""
 
 
 def _adapt_blocked_mandate_mentions(
@@ -277,7 +305,7 @@ def _adapt_blocked_mandate_mentions(
         for sentence in _assertion_sentences(page):
             if not source_blocks_mandate(sentence):
                 continue
-            names = list(dict.fromkeys(_PERSON_NAME.findall(sentence)))
+            names = list(dict.fromkeys(filter(None, (_clean_person_mention(item) for item in _PERSON_NAME.findall(sentence)))))
             matched_roles = [role for role in roles if role and role.casefold() in sentence.casefold()]
             matched_roles = list(dict.fromkeys(matched_roles))
             if len(names) != 1 or len(matched_roles) != 1:
@@ -457,7 +485,7 @@ def _fill_stake_subjects(claims: list[dict[str, Any]], result: dict[str, Any]) -
         source = str(claim.get("source_text") or "")
         matched = [name for name in dict.fromkeys(names) if name and name in source]
         if not matched:
-            matched = [name for name in _PERSON_NAME.findall(source)]
+            matched = [name for name in (_clean_person_mention(item) for item in _PERSON_NAME.findall(source)) if name]
         if len(matched) == 1:
             claim["subject"] = matched[0]
 
@@ -481,12 +509,16 @@ def _refresh_compatibility_views(result: dict[str, Any]) -> None:
             str(match.get("source_text") or officer.get("source_text") or ""),
             match.get("modality") or officer.get("modality"),
             origin=str(match.get("origin") or officer.get("origin") or ""),
+            name=name,
+            role=role,
         ):
             continue
         if not mandate_promotable(
             str(officer.get("source_text") or ""),
             officer.get("modality"),
             origin=str(officer.get("origin") or ""),
+            name=name,
+            role=role,
         ):
             continue
         officers.append(officer)
@@ -504,15 +536,24 @@ def _refresh_compatibility_views(result: dict[str, Any]) -> None:
             if str(claim.get("subject") or "").casefold() == subject
             and (not source or str(claim.get("source_text") or "") == source)
         ]
+        if not matches:
+            matches = [
+                claim
+                for claim in mentioned
+                if str(claim.get("subject") or "").casefold() == subject
+            ]
+            sources = {str(claim.get("source_text") or "") for claim in matches}
+            if len(sources) > 1:
+                continue
         modalities = {str(claim.get("modality") or "") for claim in matches if claim.get("modality")}
+        verifications = {str(claim.get("verification") or "") for claim in matches if claim.get("verification")}
         if len(modalities) > 1 or any(claim.get("verification") == "contradicted" for claim in matches):
             fact["verification"] = "contradicted"
             continue
-        if len(matches) == 1:
-            if matches[0].get("modality"):
-                fact["modality"] = matches[0].get("modality")
-            if matches[0].get("verification"):
-                fact["verification"] = matches[0].get("verification")
+        if len(modalities) == 1:
+            fact["modality"] = next(iter(modalities))
+        if len(verifications) == 1:
+            fact["verification"] = next(iter(verifications))
 
     relations = []
     for relation in result.get("relations") or []:
@@ -556,6 +597,8 @@ def _claim_keeps_officer(claim: dict[str, Any], mandate_promotable) -> bool:
         str(claim.get("source_text") or ""),
         claim.get("modality"),
         origin=str(claim.get("origin") or ""),
+        name=str(claim.get("subject") or ""),
+        role=str(claim.get("object") or ""),
     )
 
 
@@ -579,27 +622,36 @@ def locate_quote(pages: list[str], quote: Any, page_hint: Any = None) -> dict[st
     matches = []
     if needle:
         for index, page in enumerate(pages, start=1):
+            seen = set()
             found = _quote_spans(page, needle)
-            if found:
-                matches.extend(
-                    {"page": index, "start": start, "end": end, "exact_quote": needle} for start, end in found
-                )
-                continue
+            for start, end in found:
+                key = (start, end)
+                if key in seen:
+                    continue
+                seen.add(key)
+                matches.append({"page": index, "start": start, "end": end, "exact_quote": needle})
             folded_page, index_map = _fold_with_map(page)
             folded_needle, _needle_map = _fold_with_map(needle)
             folded = _quote_spans(folded_page, folded_needle)
-            matches.extend(
-                {
-                    "page": index,
-                    "start": index_map[start],
-                    "end": index_map[end - 1] + 1,
-                    "exact_quote": needle,
-                }
-                for start, end in folded
-                if start < len(index_map)
-                and end - 1 < len(index_map)
-                and 0 <= index_map[start] < index_map[end - 1] + 1 <= len(page)
-            )
+            for start, end in folded:
+                if not (
+                    start < len(index_map)
+                    and end - 1 < len(index_map)
+                    and 0 <= index_map[start] < index_map[end - 1] + 1 <= len(page)
+                ):
+                    continue
+                mapped = (index_map[start], index_map[end - 1] + 1)
+                if mapped in seen:
+                    continue
+                seen.add(mapped)
+                matches.append(
+                    {
+                        "page": index,
+                        "start": mapped[0],
+                        "end": mapped[1],
+                        "exact_quote": needle,
+                    }
+                )
     hinted = _page_hint(page_hint)
     if hinted is not None:
         hinted_matches = [item for item in matches if item["page"] == hinted]
@@ -700,16 +752,18 @@ def _negated_holding(excerpt: str) -> bool:
 
 
 def percentage_basis(excerpt: str, percentage: str) -> str:
+    from .values import percentage_span
+
     text = excerpt or ""
-    marker = f"{percentage} %"
-    index = text.find(marker)
-    if index < 0:
-        index = text.find(f"{percentage}%")
-    window = text[index : index + 48].casefold() if index >= 0 else text.casefold()
+    span = percentage_span(text, percentage)
+    if span is None:
+        window = text.casefold()
+    else:
+        window = text[span[0] : span[1] + 48].casefold()
     stop = window.find(" et ")
     if stop >= 0:
         window = window[:stop]
-    if "vote" in window or "droit" in window:
+    if re.search(r"droits?\s+de\s+vote|\bvotes?\b", window):
         return "voting_rights"
     if "capital" in window:
         return "capital"

@@ -265,7 +265,7 @@ def test_planner_version_change_replans_without_rereading(tmp_path, settings, mo
     monkeypatch.setattr("django_organizationatlas.services.proposals.propose_from_extraction", wrapped_propose)
     extract_stored_document(document)
     extract_stored_document(document)
-    monkeypatch.setattr("django_organizationatlas.services.proposals.PLANNER_VERSION", "3")
+    monkeypatch.setattr("django_organizationatlas.services.proposals.PLANNER_VERSION", "changed-planner")
     extract_stored_document(document)
     document.refresh_from_db()
 

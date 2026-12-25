@@ -1,0 +1,182 @@
+{
+  "s01_guest": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont est invité à la réunion."
+        }
+      ]
+    }
+  },
+  "s02_unrelated_meeting": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "augmentation de capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "La réunion du conseil a eu lieu."
+        }
+      ]
+    }
+  },
+  "s03_negated_presidency": {
+    "extracted": {
+      "officers": [
+        {
+          "name": "Jean Dupont",
+          "role": "président",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont n’est pas président."
+        }
+      ]
+    }
+  },
+  "s04_unrealized_capital": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "augmentation de capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L’augmentation de capital n’a pas été réalisée."
+        }
+      ]
+    }
+  },
+  "s05_wrong_percentage": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "99",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "s06_substring_percentage": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "2",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "s07_wrong_holder": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Marie Martin détient 25 % du capital."
+        }
+      ]
+    }
+  },
+  "s08_voting_rights": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "40",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Jean Dupont détient 40 % des droits de vote."
+        }
+      ]
+    }
+  },
+  "s09_meeting_date": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "assemblée générale",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L’assemblée générale s’est tenue le 12 mai 2025."
+        }
+      ],
+      "claims": [
+        {
+          "subject": "assemblée générale",
+          "predicate": "dated",
+          "object": "2026-01-01",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L’assemblée générale s’est tenue le 12 mai 2025."
+        }
+      ]
+    }
+  },
+  "s10_conditional_holding": {
+    "extracted": {
+      "stakeholders": [
+        {
+          "name": "Jean Dupont",
+          "percentage": "25",
+          "basis": "capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "Si Jean Dupont détient 25 % du capital, il disposera d’un droit de veto."
+        }
+      ]
+    }
+  },
+  "s12_two_capital_increases": {
+    "extracted": {
+      "entities": [
+        {
+          "kind": "event",
+          "name": "augmentation de capital",
+          "modality": "actual",
+          "page": 1,
+          "source_text": "L’augmentation de capital a été réalisée."
+        },
+        {
+          "kind": "event",
+          "name": "augmentation de capital",
+          "modality": "rejected",
+          "page": 1,
+          "source_text": "Une autre augmentation de capital est rejetée."
+        }
+      ]
+    }
+  },
+  "s14_invalid_schema": {
+    "extracted": {
+      "officers": [
+        {
+          "name": {},
+          "role": 17,
+          "page": "n/a",
+          "modality": "not_valid"
+        }
+      ],
+      "entities": [],
+      "stakeholders": [],
+      "claims": []
+    }
+  }
+}

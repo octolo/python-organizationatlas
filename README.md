@@ -1,49 +1,53 @@
 # OrganizationAtlas
 
-Monorepo contenant **organizationatlas** (bibliothèque Python pour la recherche d'entreprises) et **django-organizationatlas** (intégration Django).
+Monorepo containing **organizationatlas** (Python library for organization
+lookup) and **django-organizationatlas** (Django integration).
 
 ## Packages
 
 ### organizationatlas — `python-organizationatlas/`
 
-Bibliothèque Python pour la recherche et l'enrichissement d'informations entreprises. Interface unifiée vers plusieurs fournisseurs de données (Pappers, societe.com, etc.) via ProviderKit.
+Python library for organization search and enrichment. One provider interface
+over several data sources via ProviderKit.
 
-- **Recherche d'entreprises** : par nom, domaine ou identifiant
-- **Enrichissement** : documents, événements, dirigeants, UBO
-- **Format normalisé** : structure de champs cohérente entre les providers
+- **Search**: by name, domain, or identifier
+- **Enrichment**: documents, events, officers, beneficial owners
+- **Normalized format**: a consistent field structure across providers
 
-📁 Docs : [python-organizationatlas/docs/](python-organizationatlas/docs/)
+Docs: [python-organizationatlas/docs/](python-organizationatlas/docs/)
 
 ### django-organizationatlas — `django-organizationatlas/`
 
-Intégration Django pour OrganizationAtlas. Champs, widgets, admin.
+Django integration for OrganizationAtlas: models, admin, search-then-create,
+and document extraction review.
 
-📁 Docs : [django-organizationatlas/docs/](django-organizationatlas/docs/)
+Docs: [django-organizationatlas/docs/](django-organizationatlas/docs/)
+Extraction: [django-organizationatlas/docs/extractdata.md](django-organizationatlas/docs/extractdata.md)
 
-## Structure du dépôt
+## Repository structure
 
 ```
 organizationatlas/
-├── python-organizationatlas/   # Bibliothèque core
-├── django-organizationatlas/    # Intégration Django
+├── python-organizationatlas/   # Core library
+├── django-organizationatlas/   # Django integration
 └── README.md
 ```
 
-## Développement
+## Development
 
-La CI vérifie aussi les dépendances et exécute Bandit séparément pour les
-paquets Python et Django.
+CI also checks dependencies and runs Bandit separately for the Python and
+Django packages.
 
-Chaque package a son propre `service.py` :
+Each package has its own `service.py`:
 
 ```bash
-# Dans python-organizationatlas/ ou django-organizationatlas/
+# In python-organizationatlas/ or django-organizationatlas/
 ./service.py dev install-dev
 ./service.py dev test
 ./service.py quality lint
 ```
 
-## Licence
+## License
 
 MIT
 

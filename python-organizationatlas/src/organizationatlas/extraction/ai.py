@@ -10,6 +10,7 @@ from collections.abc import Callable
 from typing import Any
 
 from .assertions import add_claim, attach_assertions, finalize_assertions, locate_quote, normalize_modality
+from .schema import EXTRACT_SCHEMA_VERSION, validate_extract_lists
 from .canonical import pages_from_representation, representation_markdown, stamp_representation
 from .engine import _coverage, attach_metrics, extract_text, normalize_extraction_mode
 from .factuality import (
@@ -22,7 +23,7 @@ from .factuality import (
 from .rules import RULE_VERSION
 
 AI_RULE = "ai.aiproviders"
-AI_CONTRACT_VERSION = "1"
+AI_CONTRACT_VERSION = "2"
 _MAX_DOCUMENT_CHARS = 24000
 _SUMMARY_LENGTH = 2000
 _CANDIDATE_LIMIT = 50
@@ -165,7 +166,9 @@ def enhance_extraction(
     except Exception as exc:
         return _ai_failure(enhanced, pages, resolved, started, usage, "error", str(exc))
     try:
-        extracted = _extracted_payload(payload)
+        validated = _validated_extract_payload(payload)
+        extracted = validated.get("extracted")
+        payload = validated
     except ValueError as exc:
         return _ai_failure(enhanced, pages, resolved, started, usage, "error", str(exc), provider=provider_name)
     if extracted is None:
@@ -183,16 +186,21 @@ def enhance_extraction(
         attach_assertions(enhanced, pages)
     merged = _merge_extracted(enhanced, extracted, pages)
     model_name = current_ai_model(provider_name or provider)
+    quarantine = list(payload.get("quarantine") or extracted.get("quarantine") or [])
     merged["ai"] = {
-        "status": "applied",
+        "status": "partial" if quarantine else "applied",
         "provider": provider_name,
         "model": model_name,
         "model_known": bool(model_name),
         "prompt_hash": prompt_fingerprint(),
         "contract_version": AI_CONTRACT_VERSION,
+        "schema_version": EXTRACT_SCHEMA_VERSION,
         "truncated": truncated,
         "chunked": chunked,
+        "quarantine": quarantine,
     }
+    if quarantine:
+        merged["quarantine"] = quarantine
     if merged.get("representation"):
         merged["coverage"] = _coverage(merged)
     finalize_assertions(merged, pages)
@@ -644,13 +652,16 @@ def _merge_extract_payloads(payloads: list[dict[str, Any]]) -> dict[str, Any]:
         "stakeholders": [],
         "claims": [],
     }
+    quarantine: list[dict[str, Any]] = []
     for payload in payloads:
-        extracted = _extracted_payload(_validated_extract_payload(payload))
+        validated = _validated_extract_payload(payload)
+        extracted = _extracted_payload(validated)
         if extracted is None:
             raise ValueError("AI extract chunk was not a structured object.")
         for key in merged:
             merged[key].extend(extracted.get(key) or [])
-    return {"extracted": merged}
+        quarantine.extend(validated.get("quarantine") or [])
+    return {"extracted": merged, "quarantine": quarantine}
 
 
 def _pack_labeled_texts(texts: list[str], label: str) -> list[str]:
@@ -740,22 +751,22 @@ def _extracted_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
         candidate = payload
     else:
         return None
-    normalized = {}
-    for key in _EXTRACT_LIST_FIELDS:
-        value = candidate.get(key, [])
-        if value is None:
-            value = []
-        if not isinstance(value, list) or any(not isinstance(item, dict) for item in value):
-            raise ValueError(f"AI extract field {key!r} must be a list of objects.")
-        normalized[key] = value
-    return normalized
+    cleaned, _quarantine = validate_extract_lists(candidate)
+    return cleaned
 
 
 def _validated_extract_payload(payload: dict[str, Any]) -> dict[str, Any]:
-    extracted = _extracted_payload(payload)
-    if extracted is None:
+    extracted_raw = payload.get("extracted")
+    if isinstance(extracted_raw, dict):
+        candidate = extracted_raw
+    elif any(key in payload for key in _EXTRACT_LIST_FIELDS):
+        candidate = payload
+    else:
         raise ValueError("AI extract response was not a structured object.")
-    return {"extracted": extracted}
+    cleaned, quarantine = validate_extract_lists(candidate)
+    if payload.get("quarantine"):
+        quarantine = [*quarantine, *list(payload.get("quarantine") or [])]
+    return {"extracted": cleaned, "quarantine": quarantine}
 
 
 def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: list[str]) -> dict[str, Any]:
@@ -764,7 +775,7 @@ def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: l
     officers = list(result.get("officers") or [])
     claims = list(result.get("claims") or [])
     evidence = list(result.get("evidence") or [])
-    seen_facts = {(fact.get("category"), _fact_key(fact.get("normalized_value"))) for fact in facts}
+    seen_facts = {_fact_seen_key(fact) for fact in facts}
     seen_relations = {
         (
             relation.get("relation_type"),
@@ -790,6 +801,8 @@ def _merge_extracted(result: dict[str, Any], extracted: dict[str, Any], pages: l
             str(officer.get("source_text") or ""),
             officer.get("modality"),
             origin=str(officer.get("origin") or "llm"),
+            name=str(officer.get("name") or ""),
+            role=str(officer.get("role") or ""),
         )
         and not any(
             claim_blocks_mandate(claim, str(officer.get("name") or ""), str(officer.get("role") or ""))
@@ -857,7 +870,7 @@ def _merge_entity(
     modality = resolved_event_modality(source_text, name, declared) if kind == "event" else ""
     verification = "supported_by_source"
     if kind == "event":
-        verification = _reconcile_event_modality(facts, name, modality)
+        verification = _reconcile_event_modality(facts, name, modality, source_text=source_text)
         add_claim(
             claims,
             evidence,
@@ -894,7 +907,7 @@ def _merge_claim(
     verification = "unverified"
     if located is not None:
         page, source_text = located
-        verification = "supported_by_source"
+        verification = "unverified"
     if predicate:
         add_claim(
             claims,
@@ -914,15 +927,17 @@ def _merge_claim(
     page, source_text = located
     if predicate in {"occurred_on", "dated"} and subject:
         modality = resolved_event_modality(source_text, subject, modality)
-        _reconcile_event_modality(facts, subject, modality)
+        _reconcile_event_modality(facts, subject, modality, source_text=source_text)
         _add_fact(facts, seen_facts, "event", subject, subject, page, source_text, modality=modality)
-        if obj:
+        from .values import dates_in_source
+
+        if obj and obj in dates_in_source(source_text):
             _add_fact(facts, seen_facts, "date", obj, obj, page, source_text)
-        if obj and modality == "actual":
+        if obj and modality == "actual" and obj in dates_in_source(source_text):
             _add_relation(relations, seen_relations, subject, obj, "dated", page, source_text)
         return
     if predicate in {"holds_role", "served_as", "appointed_as"} and subject and obj:
-        if not mandate_promotable(source_text, modality, origin="llm"):
+        if not mandate_promotable(source_text, modality, origin="llm", name=subject, role=obj):
             return
         _add_officer_relation(relations, seen_relations, subject, obj, page, source_text, modality=modality or "actual")
         _add_fact(facts, seen_facts, "person", subject, subject, page, source_text)
@@ -957,15 +972,15 @@ def _merge_officer(
         subject=name,
         predicate="holds_role",
         obj=role,
-        modality=modality or ("unknown" if not mandate_promotable(source_text, modality, origin="llm") else "actual"),
+        modality=modality or ("unknown" if not mandate_promotable(source_text, modality, origin="llm", name=name, role=role) else "actual"),
         origin="llm",
         page=page,
         source_text=source_text,
-        verification="supported_by_source",
+        verification="unverified",
     )
     _add_fact(facts, seen_facts, "person", name, name, page, source_text)
     _add_fact(facts, seen_facts, "role", role, role, page, source_text)
-    if not mandate_promotable(source_text, modality, origin="llm"):
+    if not mandate_promotable(source_text, modality, origin="llm", name=name, role=role):
         return
     _add_officer_relation(relations, seen_relations, name, role, page, source_text, modality=modality or "actual")
     if any(
@@ -1018,7 +1033,7 @@ def _merge_stakeholder(
         origin="llm",
         page=page,
         source_text=source_text,
-        verification="supported_by_source",
+        verification="unverified",
         qualifiers={"basis": basis},
         polarity="negative" if negated else "positive",
     )
@@ -1034,7 +1049,7 @@ def _add_fact(
     source_text: str,
     modality: str = "",
 ) -> None:
-    key = (category, _fact_key(normalized))
+    key = (category, _fact_key(normalized), source_text if category == "event" else "")
     if not raw or key in seen_facts:
         return
     seen_facts.add(key)
@@ -1056,12 +1071,21 @@ def _stored_modality(modality: Any) -> str:
     return normalize_modality(modality)
 
 
-def _reconcile_event_modality(facts: list[dict[str, Any]], name: str, modality: str) -> str:
+def _reconcile_event_modality(
+    facts: list[dict[str, Any]],
+    name: str,
+    modality: str,
+    source_text: str = "",
+) -> str:
     key = _fact_key(name)
     incoming = modality or "unknown"
-    verification = "supported_by_source"
+    verification = "unverified"
     for fact in facts:
         if fact.get("category") != "event" or _fact_key(fact.get("normalized_value")) != key:
+            continue
+        if source_text and str(fact.get("source_text") or "") not in {"", source_text} and source_text not in str(
+            fact.get("source_text") or ""
+        ) and str(fact.get("source_text") or "") not in source_text:
             continue
         current = str(fact.get("modality") or "").strip().casefold()
         fact.setdefault("nlp_modality", current or "unknown")
@@ -1072,7 +1096,8 @@ def _reconcile_event_modality(facts: list[dict[str, Any]], name: str, modality: 
             fact["verification"] = "contradicted"
             verification = "contradicted"
         else:
-            fact["verification"] = "supported_by_source"
+            fact["verification"] = "unverified"
+            verification = "supported_by_source" if incoming in {"actual", "decided"} else "unsupported"
     return verification
 
 
@@ -1121,7 +1146,11 @@ def _locate(pages: list[str], quote: Any, page_hint: Any = None) -> tuple[int, s
     located = locate_quote(pages, quote, page_hint)
     if located.get("location_status") == "located" and located.get("page"):
         page = int(located["page"])
-        return page, _context_excerpt(pages[page - 1], str(quote))
+        start = located.get("start")
+        end = located.get("end")
+        if isinstance(start, int) and isinstance(end, int) and 0 <= start < end <= len(pages[page - 1]):
+            return page, pages[page - 1][start:end]
+        return page, str(quote)
     needle = _fold(quote)
     if not needle:
         return None
@@ -1138,7 +1167,7 @@ def _locate(pages: list[str], quote: Any, page_hint: Any = None) -> tuple[int, s
         if needle in _fold(page) or str(quote) in page:
             matches.append(index)
     if len(matches) == 1:
-        return matches[0] + 1, _context_excerpt(pages[matches[0]], str(quote))
+        return matches[0] + 1, str(quote)
     return None
 
 
@@ -1197,6 +1226,12 @@ def _is_non_actual(modality: Any) -> bool:
 
 def _is_ephemeral_role(role: str) -> bool:
     return _fold(role).casefold() in _EPHEMERAL_ROLES
+
+
+def _fact_seen_key(fact: dict[str, Any]) -> tuple[Any, str, str]:
+    category = fact.get("category")
+    source = str(fact.get("source_text") or "") if category == "event" else ""
+    return category, _fact_key(fact.get("normalized_value")), source
 
 
 def _fact_key(value: Any) -> str:

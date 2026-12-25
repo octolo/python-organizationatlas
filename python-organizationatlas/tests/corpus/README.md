@@ -31,8 +31,14 @@ reading and extraction can be scored together.
 `gold/` is a synthetic assertion-level set used by the benchmark. Each case
 records actors, predicates, modality, polarity, evidence, dates, holding basis
 and the business actions that must stay forbidden. Native PDF and OCR-like
-texts are included. The live LLM benchmark stays off until it is explicitly
-enabled with a cost budget.
+texts are included, together with the Audit 3 sources S01–S14 and simulated
+LLM error fixtures in `gold/fixtures.json`. The live LLM benchmark stays off
+until it is explicitly enabled with a cost budget. An optional token budget
+can also be set with `--max-tokens`.
+
+`reserved/` holds paraphrases that were not used to tune rules or prompts.
+They only check that false promotions stay blocked and that a few true facts
+remain extractable.
 
 ```bash
 python -m organizationatlas.extraction.benchmark --run --corpus tests/corpus/gold

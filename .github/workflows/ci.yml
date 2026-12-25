@@ -72,6 +72,17 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
+          python - <<'PY'
+          from importlib.metadata import PackageNotFoundError, distribution, version
+          import aiproviders
+          print("aiproviders_version", version("aiproviders"))
+          print("aiproviders_file", aiproviders.__file__)
+          try:
+              dist = distribution("aiproviders")
+              print("aiproviders_direct_url", dist.read_text("direct_url.json") or "")
+          except PackageNotFoundError:
+              print("aiproviders_direct_url", "")
+          PY
           if [ "${{ matrix.package_name }}" = "django-organizationatlas" ]; then
             # Install the local organizationatlas first so its (unreleased)
             # version satisfies the django-organizationatlas constraint and
@@ -95,6 +106,50 @@ jobs:
       - name: Run tests
         working-directory: ${{ matrix.working_directory }}
         run: ${{ matrix.test_command }}
+
+  aiproviders-contract:
+    name: aiproviders contract ${{ matrix.label }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: published-0.5.0
+            install: python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
+          - label: commit-892de24
+            install: python -m pip install "aiproviders @ git+https://github.com/octolo/python-aiproviders.git@892de24f7e35f9bad26fa44168f2f81b339024e5#subdirectory=python-aiproviders"
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install aiproviders and print provenance
+        working-directory: python-organizationatlas
+        run: |
+          python -m pip install --upgrade pip
+          ${{ matrix.install }}
+          python - <<'PY'
+          from importlib.metadata import PackageNotFoundError, distribution, version
+          import aiproviders
+          print("aiproviders_version", version("aiproviders"))
+          print("aiproviders_file", aiproviders.__file__)
+          try:
+              dist = distribution("aiproviders")
+              print("aiproviders_direct_url", dist.read_text("direct_url.json") or "")
+          except PackageNotFoundError:
+              print("aiproviders_direct_url", "")
+          PY
+          python -m pip install -e ".[test]"
+
+      - name: Run offline provider contract tests
+        working-directory: python-organizationatlas
+        run: python -m pytest tests/test_extraction_audit2_aiproviders.py tests/test_extraction_audit3_contract.py -q
 
   organizationatlas-full:
     name: organizationatlas full tests py3.12
@@ -120,6 +175,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install "aiproviders>=0.5.0" || python -m pip install "aiproviders @ ${AIPROVIDERS_GIT}"
+          python -c "from importlib.metadata import version, distribution; import aiproviders; print('aiproviders_version', version('aiproviders')); print('aiproviders_file', aiproviders.__file__); print(distribution('aiproviders').read_text('direct_url.json') or '')"
           python -m pip install -e ".[test-full]"
           python -m spacy download fr_core_news_lg
 

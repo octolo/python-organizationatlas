@@ -92,6 +92,35 @@ def test_enhance_extraction_uses_the_real_provider_prompt(monkeypatch):
     assert any(officer.get("name") == "Claire Bernard" for officer in enhanced["officers"])
 
 
+def test_mistral_provider_prompt_stays_offline_with_fake_transport():
+    MistralProvider = pytest.importorskip("aiproviders.providers.mistral").MistralProvider
+    provider = MistralProvider()
+    seen = {}
+
+    def fake_complete(messages, **kwargs):
+        seen["model"] = kwargs.get("model")
+        return '{"result": {"extracted": {"entities": [], "officers": [], "stakeholders": [], "claims": []}}}', {
+            "input_tokens": 1,
+            "output_tokens": 1,
+            "total_tokens": 2,
+            "total_cost": None,
+        }
+
+    provider._complete_chat = fake_complete
+    provider.is_config_ready = lambda config=None: True
+    provider.are_packages_installed = lambda: True
+    response = provider.prompt(
+        extraction_ai._EXTRACT_INSTRUCTION,
+        context={"document": TEXT, "content_format": "pages"},
+        intent="extract",
+        output_type="json",
+        max_steps=1,
+    )
+    extracted = _extracted_payload(_prompt_payload(response))
+    assert extracted["claims"] == []
+    assert seen["model"]
+
+
 def test_aiproviders_rejects_extract_json_without_result():
     provider, _seen = _provider_with_fake_transport(
         '{"extracted": {"entities": [], "claims": []}}'

@@ -5,7 +5,7 @@ from organizationatlas.extraction import ai as extraction_ai
 def test_nlp_result_exposes_versioned_claims_and_evidence():
     result = extract_text("M. Jean Dupont, directeur général. Assemblée générale le 12/05/2026.")
 
-    assert result["assertion_schema_version"] == "2.0"
+    assert result["assertion_schema_version"] == "2.1"
     assert result["run_id"]
     assert result["entities"]
     assert result["claims"]
@@ -134,8 +134,9 @@ def test_invalid_llm_modality_is_not_promoted_to_actual(monkeypatch):
 
     monkeypatch.setattr(extraction_ai, "_run_intent", fake_run)
     enhanced = enhance_extraction(result, [text], enabled=True)
-    scission = next(fact for fact in enhanced["facts"] if fact.get("normalized_value") == "scission")
-    assert scission["modality"] == "unknown"
+    scission = [fact for fact in enhanced["facts"] if fact.get("normalized_value") == "scission"]
+    assert not scission or scission[0].get("modality") != "actual"
+    assert enhanced["ai"].get("quarantine")
 
 
 def test_repeated_quote_without_page_is_marked_ambiguous():

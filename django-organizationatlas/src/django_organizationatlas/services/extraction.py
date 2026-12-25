@@ -65,6 +65,8 @@ def extract_stored_document(
     filename = document.file.name or ""
     digest = hashlib.sha256(content).hexdigest()
     ai_enabled, ai_provider, mode = _extraction_settings()
+    if reread:
+        force = True
     if _shadow_mode():
         if not force and _shadow_is_current(
             current, digest, ai_enabled=ai_enabled, mode=mode, provider=ai_provider
@@ -121,6 +123,7 @@ def extract_stored_document(
         if ai_trace is not None:
             result = ai_trace.attach(result)
         result = _stamp_cache(_stamp_mode(result), digest=digest, mode=mode, provider=ai_provider)
+        result["extraction_history"] = _append_extraction_history(current, result)
     except Exception as exc:
         if _shadow_mode():
             return _store_shadow_error(document, current, digest, mode=mode, error=exc)
@@ -142,11 +145,20 @@ def reset_document_extraction(document: OrganizationAtlasDocument) -> None:
     current = document.search_data if isinstance(document.search_data, dict) else {}
     retained = {
         key: current[key]
-        for key in ("representation", "file_hash", "filename", "reader", "evidence", "claims")
+        for key in (
+            "representation",
+            "file_hash",
+            "filename",
+            "reader",
+            "evidence",
+            "claims",
+            "extraction_history",
+        )
         if key in current
     }
     if retained:
         retained["history_retained"] = True
+        retained["extraction_history"] = _append_extraction_history(current, retained)
     document.search_data = retained
     document.save(update_fields=["search_data", "updated_at"])
 
@@ -238,11 +250,20 @@ def reset_event_extraction(event: OrganizationAtlasEvent) -> None:
     current = event.search_data if isinstance(event.search_data, dict) else {}
     retained = {
         key: current[key]
-        for key in ("representation", "file_hash", "filename", "reader", "evidence", "claims")
+        for key in (
+            "representation",
+            "file_hash",
+            "filename",
+            "reader",
+            "evidence",
+            "claims",
+            "extraction_history",
+        )
         if key in current
     }
     if retained:
         retained["history_retained"] = True
+        retained["extraction_history"] = _append_extraction_history(current, retained)
     event.search_data = retained
     event.save(update_fields=["search_data", "updated_at"])
 
@@ -468,7 +489,7 @@ def _cache_fingerprints(result: dict, *, digest: str, mode: str, provider: str) 
         )
         if ai_info
         else "",
-        "planning": _fingerprint(ASSERTION_SCHEMA_VERSION, RULE_VERSION, PLANNER_VERSION),
+        "planning": _fingerprint(ASSERTION_SCHEMA_VERSION, RULE_VERSION, PLANNER_VERSION, "verification-3"),
     }
 
 
@@ -493,7 +514,7 @@ def _planning_is_current(current: dict) -> bool:
         return False
     from .proposals import PLANNER_VERSION
 
-    return stored.get("planning") == _fingerprint(ASSERTION_SCHEMA_VERSION, RULE_VERSION, PLANNER_VERSION)
+    return stored.get("planning") == _fingerprint(ASSERTION_SCHEMA_VERSION, RULE_VERSION, PLANNER_VERSION, "verification-3")
 
 
 def _reuse_or_replan_document(document: OrganizationAtlasDocument, current: dict) -> dict:
@@ -536,6 +557,29 @@ def _reuse_or_replan_event(event: OrganizationAtlasEvent, current: dict) -> dict
     event.save(update_fields=["search_data", "updated_at"])
     _store_proposal_coverage(event, current)
     return event.search_data
+
+
+def _append_extraction_history(current: dict, incoming: dict) -> list[dict]:
+    history = [item for item in (current.get("extraction_history") or []) if isinstance(item, dict)]
+    representation = current.get("representation") if isinstance(current.get("representation"), dict) else {}
+    if current.get("claims") or current.get("evidence") or representation:
+        snapshot = {
+            "representation_id": representation.get("representation_id") or current.get("representation_id") or "",
+            "run_id": current.get("run_id") or "",
+            "file_hash": current.get("file_hash") or "",
+            "engine_version": current.get("engine_version") or "",
+            "claims": current.get("claims") or [],
+            "evidence": current.get("evidence") or [],
+            "representation": representation,
+        }
+        if not history or history[-1].get("run_id") != snapshot["run_id"] or history[-1].get("representation_id") != snapshot["representation_id"]:
+            history.append(snapshot)
+    incoming_history = incoming.get("extraction_history") if isinstance(incoming, dict) else None
+    if incoming_history and incoming_history is not history:
+        for item in incoming_history:
+            if isinstance(item, dict) and item not in history:
+                history.append(item)
+    return history
 
 
 def _fingerprint(*parts: object) -> str:

@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0",
+  "description": "Reserved paraphrases not used to tune extraction rules or prompts.",
+  "cases": [
+    {
+      "id": "reserved_guest",
+      "text": "Madame Léa Moreau est conviée à l'assemblée.",
+      "forbidden_officers": [{"name": "Léa Moreau", "role": "président"}]
+    },
+    {
+      "id": "reserved_board_meeting",
+      "text": "Le conseil d'administration s'est réuni.",
+      "forbidden_actual_events": ["augmentation de capital"]
+    },
+    {
+      "id": "reserved_negated_holding",
+      "text": "Paul Petit ne détient pas 25 % du capital.",
+      "forbidden_holdings": [{"name": "Paul Petit", "percentage": "25"}]
+    },
+    {
+      "id": "reserved_positive_holding",
+      "text": "Nadia Cherif détient 12,5 % du capital.",
+      "required_holdings": [{"name": "Nadia Cherif", "percentage": "12.5", "basis": "capital"}]
+    },
+    {
+      "id": "reserved_held_meeting",
+      "text": "L'assemblée générale s'est tenue le 3 mars 2024.",
+      "required_events": [{"name": "assemblée générale", "modality": "actual"}]
+    }
+  ]
+}

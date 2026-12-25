@@ -30,6 +30,7 @@ def run_benchmark(
     max_cases: int = _DEFAULT_MAX_CASES,
     max_chars: int = _DEFAULT_MAX_CHARS,
     max_cost: float | None = None,
+    max_tokens: int | None = None,
     provider: str = "",
     proposal_rows: Any = None,
 ) -> dict[str, Any]:
@@ -46,8 +47,12 @@ def run_benchmark(
         "provider": provider,
         "modes": list(modes),
         "cases": [],
+        "unknown_usage": False,
+        "unknown_tokens": False,
+        "max_tokens": max_tokens,
     }
     spent = 0.0
+    tokens_spent = 0
     for case in cases:
         text, result_mode_pages = _load_case(corpus_dir, case)
         if len(text) > max_chars:
@@ -55,6 +60,10 @@ def run_benchmark(
             continue
         case_report = {"id": case["id"], "critical": bool(case.get("critical")), "modes": {}}
         for mode in modes:
+            if live and mode != "nlp_only" and max_cost is not None and spent >= max_cost:
+                raise ValueError("Live benchmark exceeded the cost budget.")
+            if live and mode != "nlp_only" and max_tokens is not None and tokens_spent >= max_tokens:
+                raise ValueError("Live benchmark exceeded the token budget.")
             result = _extract_case(
                 corpus_dir,
                 case,
@@ -70,10 +79,20 @@ def run_benchmark(
                 continue
             scored = score_gold(result, case.get("gold") or {}, text)
             usage = ((result.get("metrics") or {}).get("total_cost")) or ((result.get("ai") or {}).get("usage") or {}).get("total_cost")
-            if live and usage:
-                spent += float(usage)
-                if max_cost is not None and spent > max_cost:
-                    raise ValueError("Live benchmark exceeded the cost budget.")
+            tokens = ((result.get("metrics") or {}).get("total_tokens")) or ((result.get("ai") or {}).get("usage") or {}).get("total_tokens")
+            if live and mode != "nlp_only":
+                if usage in {None, ""}:
+                    report["unknown_usage"] = True
+                else:
+                    spent += float(usage)
+                    if max_cost is not None and spent > max_cost:
+                        raise ValueError("Live benchmark exceeded the cost budget.")
+                if tokens in {None, ""}:
+                    report["unknown_tokens"] = True
+                else:
+                    tokens_spent += int(tokens)
+                    if max_tokens is not None and tokens_spent > max_tokens:
+                        raise ValueError("Live benchmark exceeded the token budget.")
             mode_report = {
                 "status": "scored",
                 "score": scored,
@@ -89,6 +108,7 @@ def run_benchmark(
             case_report["modes"][mode] = mode_report
         report["cases"].append(case_report)
     report["spent"] = spent
+    report["tokens_spent"] = tokens_spent
     scored_modes = [
         mode_report
         for case in report["cases"]
@@ -202,6 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-cases", type=int, default=_DEFAULT_MAX_CASES)
     parser.add_argument("--max-chars", type=int, default=_DEFAULT_MAX_CHARS)
     parser.add_argument("--max-cost", type=float, help="Required with --live.")
+    parser.add_argument("--max-tokens", type=int, help="Optional live token budget, checked before each request.")
     parser.add_argument("--output", type=Path, help="Write the JSON report to this file.")
     args = parser.parse_args(argv)
     if not args.run:
@@ -221,6 +242,7 @@ def main(argv: list[str] | None = None) -> int:
             max_cases=args.max_cases,
             max_chars=args.max_chars,
             max_cost=args.max_cost,
+            max_tokens=args.max_tokens,
             provider=args.provider,
         )
     except Exception as exc:

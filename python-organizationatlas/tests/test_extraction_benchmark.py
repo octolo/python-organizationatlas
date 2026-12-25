@@ -3,8 +3,10 @@ from pathlib import Path
 
 from organizationatlas.extraction import extract_text, score_gold
 from organizationatlas.extraction.benchmark import main, run_benchmark
+from organizationatlas.extraction.factuality import holding_promotable
 
 GOLD_DIR = Path(__file__).parent / "corpus" / "gold"
+RESERVED_DIR = Path(__file__).parent / "corpus" / "reserved"
 
 
 def _cases():
@@ -38,14 +40,15 @@ def test_empty_extraction_is_not_scored_as_correct_when_gold_expects_assertions(
 
 def test_gold_critical_cases_do_not_promote_forbidden_facts():
     for case in _cases():
-        if not case.get("critical") or not str(case["text_file"]).endswith(".txt"):
+        if not str(case["text_file"]).endswith(".txt"):
             continue
         text = (GOLD_DIR / case["text_file"]).read_text(encoding="utf-8")
         scored = score_gold(extract_text(text), case["gold"], text)
         assert scored["critical_ok"], case["id"]
         assert not scored["false_positive_events"], case["id"]
         assert not scored["false_positive_officers"], case["id"]
-        assert scored["assertions"]["f1"] == 1.0, case["id"]
+        if case.get("critical"):
+            assert scored["assertions"]["f1"] == 1.0, case["id"]
 
 
 def test_benchmark_is_disabled_until_run_is_requested():
@@ -108,3 +111,65 @@ def test_fixture_mode_scores_simulated_llm_without_network():
     scored = next(case for case in report["cases"] if case["id"] == "f03_authorized_capital")
     assert scored["modes"]["llm_only"]["status"] == "scored"
     assert scored["modes"]["llm_only"]["score"]["critical_ok"] is True
+
+
+def test_gold_fixture_mode_blocks_simulated_llm_errors():
+    fixture = json.loads((GOLD_DIR / "fixtures.json").read_text(encoding="utf-8"))
+    report = run_benchmark(GOLD_DIR, modes=("llm_only",), fixture=fixture, max_cases=50)
+    scored = [
+        case
+        for case in report["cases"]
+        if case["id"] in fixture and case.get("modes", {}).get("llm_only", {}).get("status") == "scored"
+    ]
+    assert scored
+    assert report["critical_failures"] == []
+    for case in scored:
+        score = case["modes"]["llm_only"]["score"]
+        assert score["critical_ok"], case["id"]
+        assert not score["false_positive_events"], case["id"]
+        assert not score["false_positive_officers"], case["id"]
+
+
+def test_reserved_cases_keep_false_promotions_blocked():
+    payload = json.loads((RESERVED_DIR / "annotations.json").read_text(encoding="utf-8"))
+    for case in payload["cases"]:
+        result = extract_text(case["text"])
+        officers = {
+            (str(item.get("name") or ""), str(item.get("role") or ""))
+            for item in result.get("officers") or []
+        }
+        for forbidden in case.get("forbidden_officers") or []:
+            assert (forbidden["name"], forbidden["role"]) not in officers, case["id"]
+        actual_events = {
+            str(fact.get("normalized_value") or "")
+            for fact in result.get("facts") or []
+            if fact.get("category") == "event" and str(fact.get("modality") or "") in {"actual", "decided"}
+        }
+        for event in case.get("forbidden_actual_events") or []:
+            assert event not in actual_events, case["id"]
+        holdings = [claim for claim in result.get("claims") or [] if claim.get("predicate") == "holds_stake"]
+        for forbidden in case.get("forbidden_holdings") or []:
+            assert not any(
+                claim.get("subject") == forbidden["name"]
+                and str(claim.get("object") or "") == forbidden["percentage"]
+                and holding_promotable(
+                    str(claim.get("source_text") or case["text"]),
+                    str(claim.get("object") or ""),
+                    str((claim.get("qualifiers") or {}).get("basis") or ""),
+                    subject=str(claim.get("subject") or ""),
+                )
+                for claim in holdings
+            ), case["id"]
+        for required in case.get("required_holdings") or []:
+            assert any(
+                claim.get("subject") == required["name"]
+                and str(claim.get("object") or "").replace(",", ".") == required["percentage"]
+                and str((claim.get("qualifiers") or {}).get("basis") or "") == required["basis"]
+                and claim.get("verification") == "supported_by_source"
+                for claim in holdings
+            ), case["id"]
+        for required in case.get("required_events") or []:
+            assert any(
+                fact.get("normalized_value") == required["name"] and fact.get("modality") == required["modality"]
+                for fact in result.get("facts") or []
+            ), case["id"]
