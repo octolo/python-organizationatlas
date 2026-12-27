@@ -49,7 +49,7 @@ Reviewers can open the original file at the source page, choose an identity, cha
 
 ## Requirements
 
-Python 3.11+ and Django 5.2+ (CI covers Django 5.2).
+Python 3.11+ and Django 5.2+ (CI covers Django 5.2, 6.0, and 6.1).
 
 ## Organization data files
 

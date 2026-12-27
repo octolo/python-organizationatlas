@@ -40,12 +40,23 @@ jobs:
       matrix:
         package_name: ["organizationatlas", "django-organizationatlas"]
         python_version: ["3.11", "3.12"]
-        django_version: ["", "5.2.*"]
+        django_version: ["", "5.2.*", "6.0.*", "6.1.*"]
         exclude:
           - package_name: organizationatlas
             django_version: "5.2.*"
+          - package_name: organizationatlas
+            django_version: "6.0.*"
+          - package_name: organizationatlas
+            django_version: "6.1.*"
           - package_name: django-organizationatlas
             django_version: ""
+          # Django 6 requires Python 3.12+.
+          - package_name: django-organizationatlas
+            python_version: "3.11"
+            django_version: "6.0.*"
+          - package_name: django-organizationatlas
+            python_version: "3.11"
+            django_version: "6.1.*"
         include:
           - package_name: organizationatlas
             working_directory: python-organizationatlas
