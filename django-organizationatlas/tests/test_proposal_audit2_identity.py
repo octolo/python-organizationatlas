@@ -6,7 +6,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import (
     extract_stored_document,
@@ -20,6 +20,8 @@ from django_organizationatlas.services.proposals import (
     accept_proposals,
     choose_person,
 )
+
+from tests.people import create_role
 
 
 def _organization(code):
@@ -65,7 +67,7 @@ def test_officer_and_owner_share_one_person_proposal(tmp_path, settings):
 @pytest.mark.django_db
 def test_unique_namesake_with_the_same_role_is_not_auto_matched(tmp_path, settings):
     organization = _organization("idp2")
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
         officer_or_owner="officer",
         person_kind="natural",
@@ -86,7 +88,7 @@ def test_unique_namesake_with_the_same_role_is_not_auto_matched(tmp_path, settin
 @pytest.mark.django_db
 def test_choosing_one_homonym_mention_does_not_propagate_to_another(tmp_path, settings):
     organization = _organization("idp3")
-    first = OrganizationAtlasPerson.objects.create(
+    first = create_role(
         organization=organization,
         officer_or_owner="officer",
         person_kind="natural",
@@ -96,7 +98,7 @@ def test_choosing_one_homonym_mention_does_not_propagate_to_another(tmp_path, se
         source="manual",
         country_code="FR",
     )
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
         officer_or_owner="officer",
         person_kind="natural",
@@ -116,11 +118,11 @@ def test_choosing_one_homonym_mention_does_not_propagate_to_another(tmp_path, se
     people = list(document.extraction_proposals.filter(action="add_person"))
     officers = list(document.extraction_proposals.filter(action="add_officer"))
     assert len(people) >= 1
-    choose_person(people[0], first.pk)
+    choose_person(people[0], first.person_id)
     for officer in officers:
         officer.refresh_from_db()
         if officer.payload.get("mention_id") != people[0].payload.get("mention_id"):
-            assert officer.payload.get("chosen_person_id") != first.pk
+            assert officer.payload.get("chosen_person_id") != first.person_id
 
 
 @pytest.mark.django_db
@@ -247,8 +249,8 @@ def test_secretary_then_later_appointment_keeps_one_person_and_the_effective_dat
     assert officers[0].payload.get("valid_from") == "2026-07-01"
     assert secretary
     accept_proposals(document.extraction_proposals.all())
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == 1
-    person = OrganizationAtlasPerson.objects.get(organization=document.organization)
+    assert OrganizationAtlasPersonRole.objects.filter(organization=document.organization).count() == 1
+    person = OrganizationAtlasPersonRole.objects.get(organization=document.organization)
     assert person.role.casefold() == "administratrice"
     assert str(person.valid_from) == "2026-07-01"
 
@@ -274,8 +276,8 @@ def test_two_same_day_nominations_stay_distinct_instances(tmp_path, settings):
     assert len({officer.fingerprint for officer in officers}) == 2
     accept_proposals(document.extraction_proposals.all())
     names = {
-        (person.first_name, person.last_name, person.role.casefold())
-        for person in OrganizationAtlasPerson.objects.filter(organization=document.organization)
+        (role.person.first_name, role.person.last_name, role.role.casefold())
+        for role in OrganizationAtlasPersonRole.objects.filter(organization=document.organization)
     }
     assert names == {("Jean", "Dupont", "président"), ("Claire", "Bernard", "directeur général")}
 

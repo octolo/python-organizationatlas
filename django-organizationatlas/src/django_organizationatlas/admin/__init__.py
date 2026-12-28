@@ -10,7 +10,7 @@ from .integration import (
 )
 from .organization import OrganizationAtlasOrganizationAdmin
 from .party import OrganizationAtlasGroupingAdmin, OrganizationAtlasPartyRoleAdmin
-from .person import OrganizationAtlasPersonAdmin
+from .person import OrganizationAtlasPersonAdmin, OrganizationAtlasPersonMatchAdmin, OrganizationAtlasPersonRoleAdmin
 from .reference import OrganizationAtlasReferenceAdmin, OrganizationAtlasReferenceCategoryAdmin
 from .related_object import OrganizationAtlasRelatedObjectAdmin
 from .relation import OrganizationAtlasOrganizationRelationAdmin
@@ -31,6 +31,8 @@ __all__ = [
     "OrganizationAtlasOrganizationRelationAdmin",
     "OrganizationAtlasPartyRoleAdmin",
     "OrganizationAtlasPersonAdmin",
+    "OrganizationAtlasPersonMatchAdmin",
+    "OrganizationAtlasPersonRoleAdmin",
     "OrganizationAtlasProviderModel",
     "OrganizationAtlasReferenceAdmin",
     "OrganizationAtlasReferenceCategoryAdmin",

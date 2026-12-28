@@ -8,10 +8,12 @@ from django.urls import reverse
 from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_event
 from django_organizationatlas.services.proposals import accept_proposal, accept_proposals, choose_person
+
+from tests.people import create_role
 
 
 ADMINISTRATION = (
@@ -29,7 +31,7 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
         source="INSEE",
         country_code="FR",
     )
-    president = OrganizationAtlasPerson.objects.create(
+    president = create_role(
         organization=organization,
         officer_or_owner="officer",
         person_kind="natural",
@@ -63,11 +65,11 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
     assert closing.payload["name"] == "Lionel Brahami"
     assert closing.payload["valid_to"] == "2013-03-21"
     assert closing.payload["identity"] == "ambiguous"
-    assert president.pk in {item["id"] for item in closing.payload.get("candidates") or []}
+    assert president.person_id in {item["id"] for item in closing.payload.get("candidates") or []}
     assert closing.target is None
     assert opening.payload["name"] == "Nicolas Berbigier"
     assert opening.payload["valid_from"] == "2013-03-21"
-    assert opening.target_content_type.model == "organizationatlasperson"
+    assert opening.target_content_type.model == "organizationatlaspersonrole"
     assert opening.target_object_id is None
     assert opening.applied is False
     modified = event.extraction_proposals.get(action="update_officer", payload__role="Directeur général")
@@ -78,7 +80,7 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
 
     for person_proposal in event.extraction_proposals.filter(action="add_person"):
         if (person_proposal.payload or {}).get("identity") == "ambiguous":
-            choose_person(person_proposal, president.pk)
+            choose_person(person_proposal, president.person_id)
     accept_proposals(event.extraction_proposals.filter(action="add_person"))
     closed = accept_proposal(closing)
     opened = accept_proposal(opening)
@@ -86,7 +88,7 @@ def test_event_extraction_proposes_closing_and_opening_a_mandate():
 
     assert closed == president
     assert president.valid_to == date(2013, 3, 21)
-    assert opened.last_name == "Berbigier"
+    assert opened.person.last_name == "Berbigier"
     assert opened.role == "Président"
     assert opened.valid_from == date(2013, 3, 21)
     assert opened.valid_to is None
@@ -155,8 +157,8 @@ def test_leaving_officer_is_created_already_closed_when_missing():
         action="close_officer", payload__name="Lionel Brahami", payload__role="Président"
     )
     accept_proposal(event.extraction_proposals.get(action="add_person", payload__name="Lionel Brahami"))
-    person = accept_proposal(closing)
+    role = accept_proposal(closing)
 
-    assert person.valid_to == date(2013, 3, 21)
-    assert person.first_name == "Lionel"
-    assert OrganizationAtlasPerson.objects.filter(organization=organization, role="Président").count() == 1
+    assert role.valid_to == date(2013, 3, 21)
+    assert role.person.first_name == "Lionel"
+    assert OrganizationAtlasPersonRole.objects.filter(organization=organization, role="Président").count() == 1

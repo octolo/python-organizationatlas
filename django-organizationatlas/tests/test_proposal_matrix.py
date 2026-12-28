@@ -5,7 +5,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
@@ -13,6 +13,8 @@ from django_organizationatlas.services.proposals import (
     accept_proposal,
     change_destination,
 )
+
+from tests.people import create_role
 
 
 def _organization(code):
@@ -68,7 +70,7 @@ def test_two_meetings_of_the_same_type_on_the_same_day_stay_distinct(tmp_path, s
 @pytest.mark.django_db
 def test_apply_detects_a_business_change_made_after_the_proposal(tmp_path, settings):
     organization = _organization("p07m")
-    person = OrganizationAtlasPerson.objects.create(
+    person = create_role(
         organization=organization,
         officer_or_owner="officer",
         person_kind="natural",
@@ -115,7 +117,7 @@ def test_place_fact_cannot_be_reclassified_as_an_officer(tmp_path, settings):
 
     kept.refresh_from_db()
     assert kept.action == "keep_fact"
-    assert not OrganizationAtlasPerson.objects.filter(organization=organization).exists()
+    assert not OrganizationAtlasPersonRole.objects.filter(organization=organization).exists()
 
 
 @pytest.mark.django_db

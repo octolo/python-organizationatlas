@@ -16,6 +16,8 @@ from .integration import (
 from .organization import OrganizationAtlasOrganization
 from .party_role import OrganizationAtlasPartyRole
 from .person import OrganizationAtlasPerson
+from .person_match import OrganizationAtlasPersonCode, OrganizationAtlasPersonMatch
+from .person_role import OrganizationAtlasPersonRole
 from .reference import (
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
@@ -48,6 +50,9 @@ __all__ = [
     "OrganizationAtlasPartyRole",
     "OrganizationAtlasOrganizationRelation",
     "OrganizationAtlasPerson",
+    "OrganizationAtlasPersonCode",
+    "OrganizationAtlasPersonMatch",
+    "OrganizationAtlasPersonRole",
     "OrganizationAtlasProviderModel",
     "OrganizationAtlasReference",
     "OrganizationAtlasReferenceCategory",

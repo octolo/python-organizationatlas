@@ -14,6 +14,7 @@ from ..models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
     OrganizationAtlasReference,
     OrganizationAtlasStakeholderRelation,
 )
@@ -32,9 +33,13 @@ from organizationatlas.extraction.values import birth_year, identity_complete
 from .proof import resolve_proposal_proof
 
 from .capabilities import capability_for
+from ..partial_dates import DatePrecision, PartialDate
 from .documents import _as_date
+from .person_matches import contradictions, match_person
 
 PLANNER_VERSION = "4"
+
+_OFFICER_ACTIONS = {"add_officer", "close_officer", "update_officer"}
 
 _CIVILITY = re.compile(
     r"^(?:m|mr|mme|mlle|monsieur|madame|mademoiselle)\.?\s+",
@@ -252,7 +257,7 @@ def choose_person(proposal: OrganizationAtlasExtractionProposal, person_id: int)
     payload = _stamp_review(proposal)
     candidates = payload.get("candidates") or []
     allowed = {int(item["id"]) for item in candidates if item.get("id")}
-    person = OrganizationAtlasPerson.objects.filter(pk=person_id, organization=proposal.organization).first()
+    person = _organization_person(proposal.organization, person_id)
     if person is None or (allowed and person.pk not in allowed):
         raise ProposalReviewError("The chosen person is not a candidate for this proposal.")
     payload["chosen_person_id"] = person.pk
@@ -261,7 +266,7 @@ def choose_person(proposal: OrganizationAtlasExtractionProposal, person_id: int)
     if payload.get("review_status") == "blocked":
         payload["review_status"] = "pending"
     proposal.payload = payload
-    proposal.target = person
+    _set_identity_target(proposal, person)
     proposal.save(update_fields=["payload", "target_content_type", "target_object_id", "updated_at"])
     _propagate_identity(proposal, person)
     refresh_proposal_coverage(proposal.extracted_from)
@@ -1159,16 +1164,7 @@ def _with_review(proposal: dict, organization, group_id: str) -> dict:
 def _identity_review(organization, payload: dict, action: str) -> dict:
     matches = _people_named(organization, payload)
     supported = [person for person in matches if _identity_supported(person, payload)]
-    candidates = [
-        {
-            "id": person.pk,
-            "name": person.full_name,
-            "role": person.role,
-            "kind": person.officer_or_owner,
-            "birth_date": person.birth_date.isoformat() if person.birth_date else "",
-        }
-        for person in matches
-    ]
+    candidates = [_identity_candidate(organization, person) for person in matches]
     if len(supported) == 1 and not _birth_date_conflict(supported[0], payload):
         return {"identity": "matched", "candidates": candidates, "matched_person_id": supported[0].pk}
     if matches:
@@ -1176,15 +1172,24 @@ def _identity_review(organization, payload: dict, action: str) -> dict:
     return {"identity": "new", "candidates": []}
 
 
+def _identity_candidate(organization, person: OrganizationAtlasPerson) -> dict:
+    roles = list(person.roles.filter(organization=organization).order_by("pk"))
+    return {
+        "id": person.pk,
+        "name": person.full_name,
+        "role": ", ".join(dict.fromkeys(role.role for role in roles if role.role)),
+        "kind": roles[0].officer_or_owner if roles else "",
+        "birth_date": "" if person.birth_date is None else str(person.birth),
+    }
+
+
 def _identity_supported(person: OrganizationAtlasPerson, payload: dict) -> bool:
-    if _birth_date_conflict(person, payload):
-        return False
-    payload_birth = str(payload.get("birth_date") or "")
-    return bool(payload_birth and person.birth_date and person.birth_date.isoformat() == payload_birth)
+    birth = _payload_birth(payload)
+    return birth.precision == DatePrecision.DAY and person.birth == birth
 
 
 def _matched_person_changed(proposal: OrganizationAtlasExtractionProposal) -> bool:
-    if proposal.action not in {"add_officer", "close_officer", "update_officer"}:
+    if proposal.action not in _OFFICER_ACTIONS:
         return False
     payload = proposal.payload or {}
     if payload.get("chosen_person_id") or payload.get("identity") != "matched":
@@ -1192,27 +1197,39 @@ def _matched_person_changed(proposal: OrganizationAtlasExtractionProposal) -> bo
     matched_id = payload.get("matched_person_id")
     if not matched_id:
         return False
-    person = OrganizationAtlasPerson.objects.filter(pk=matched_id, organization=proposal.organization).first()
+    person = _organization_person(proposal.organization, matched_id)
     if person is None:
         return True
-    role = str(payload.get("role") or "").strip()
-    return bool(role) and bool(person.role) and person.role.casefold() != role.casefold()
+    role = str(payload.get("role") or "").strip().casefold()
+    held = {item.role.casefold() for item in person.roles.filter(organization=proposal.organization)}
+    return bool(role) and held.isdisjoint({"", role})
 
 
 def _birth_date_conflict(person: OrganizationAtlasPerson, payload: dict) -> bool:
-    payload_birth = str(payload.get("birth_date") or "")
-    if not payload_birth or person.birth_date is None:
-        return False
-    return person.birth_date.isoformat() != payload_birth
+    described = OrganizationAtlasPerson(person_kind=person.person_kind)
+    described.birth = _payload_birth(payload)
+    return "birth_date" in contradictions(person, described)
+
+
+def _payload_birth(payload: dict) -> PartialDate:
+    try:
+        return PartialDate.parse(str(payload.get("birth_date") or ""))
+    except ValueError:
+        return PartialDate.unknown()
+
+
+def _organization_person(organization, person_id) -> OrganizationAtlasPerson | None:
+    return OrganizationAtlasPerson.objects.filter(pk=person_id, roles__organization=organization).distinct().first()
 
 
 def _people_named(organization, payload: dict, kind: str | None = None) -> list[OrganizationAtlasPerson]:
     wanted = _normalized_person_name(payload)
     if not wanted:
         return []
-    people = OrganizationAtlasPerson.objects.filter(organization=organization)
+    roles = OrganizationAtlasPersonRole.objects.filter(organization=organization)
     if kind:
-        people = people.filter(officer_or_owner=kind)
+        roles = roles.filter(officer_or_owner=kind)
+    people = OrganizationAtlasPerson.objects.filter(pk__in=roles.values("person")).order_by("pk")
     return [person for person in people if _normalized_existing_name(person) == wanted]
 
 
@@ -1286,30 +1303,60 @@ def _apply_event(proposal: OrganizationAtlasExtractionProposal) -> OrganizationA
     )
 
 
-def _existing_officer(proposal: OrganizationAtlasExtractionProposal, payload: dict, role: str):
-    existing = _chosen_person(proposal) or (
-        proposal.target if isinstance(proposal.target, OrganizationAtlasPerson) else None
+def _person_role(
+    person: OrganizationAtlasPerson, organization, role: str, *, close: bool = False
+) -> OrganizationAtlasPersonRole | None:
+    """Return the office of a person that a proposal is about, the open ones first."""
+    offices = sorted(
+        person.roles.filter(organization=organization, officer_or_owner="officer"),
+        key=lambda office: (office.valid_to is not None, office.pk),
+    )
+    if not role:
+        return offices[0] if offices else None
+    for wanted in (role.casefold(), ""):
+        for office in offices:
+            if office.role.casefold() == wanted:
+                return office
+    still_open = [office for office in offices if office.valid_to is None]
+    return still_open[0] if close and len(still_open) == 1 else None
+
+
+def _set_identity_target(proposal: OrganizationAtlasExtractionProposal, person: OrganizationAtlasPerson) -> None:
+    if proposal.action not in _OFFICER_ACTIONS:
+        proposal.target = person
+        return
+    role = str((proposal.payload or {}).get("role") or "").strip()
+    office = _person_role(person, proposal.organization, role, close=proposal.action == "close_officer")
+    proposal.target_content_type = ContentType.objects.get_for_model(OrganizationAtlasPersonRole)
+    proposal.target_object_id = office.pk if office is not None else None
+
+
+def _existing_officer(
+    proposal: OrganizationAtlasExtractionProposal, payload: dict, role: str, *, close: bool
+) -> OrganizationAtlasPersonRole | None:
+    chosen = _chosen_person(proposal)
+    if chosen is not None:
+        return _person_role(chosen, proposal.organization, role, close=close)
+    if isinstance(proposal.target, OrganizationAtlasPersonRole):
+        return proposal.target
+    existing = _matching_officer(proposal.organization, payload, open_only=True) or _matching_officer(
+        proposal.organization, payload, open_only=False
     )
     if existing is None:
-        existing = _matching_officer(proposal.organization, payload, open_only=True) or _matching_officer(
-            proposal.organization, payload, open_only=False
-        )
-    if existing is None:
         applied = _applied_person(proposal)
-        applied_role = str(getattr(applied, "role", "") or "").strip()
-        if applied is not None and (not applied_role or applied_role.casefold() == role.casefold()):
-            existing = applied
+        if applied is not None:
+            existing = _person_role(applied, proposal.organization, role)
     return existing
 
 
-def _close_existing_officer(existing: OrganizationAtlasPerson, valid_to) -> OrganizationAtlasPerson:
+def _close_existing_officer(existing: OrganizationAtlasPersonRole, valid_to) -> OrganizationAtlasPersonRole:
     if existing.valid_to is None:
         existing.valid_to = valid_to
         existing.save(update_fields=["valid_to", "updated_at"])
     return existing
 
 
-def _reuse_existing_officer(existing: OrganizationAtlasPerson, role: str, valid_from):
+def _reuse_existing_officer(existing: OrganizationAtlasPersonRole, role: str, valid_from):
     update_fields = []
     if role and not existing.role:
         existing.role = role[:255]
@@ -1327,21 +1374,22 @@ def _reuse_existing_officer(existing: OrganizationAtlasPerson, role: str, valid_
 
 
 def _save_new_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool, valid_from, valid_to):
-    person = _new_officer(proposal)
+    office = _new_officer(proposal)
     if close:
-        person.valid_to = valid_to
-        if person.valid_from and person.valid_to and person.valid_to < person.valid_from:
-            person.valid_from = person.valid_to
+        office.valid_to = valid_to
+        if office.valid_from and office.valid_to and office.valid_to < office.valid_from:
+            office.valid_from = office.valid_to
     elif valid_from:
-        person.valid_from = valid_from
-    person.save()
-    return person
+        office.valid_from = valid_from
+    office.save()
+    match_person(office.person)
+    return office
 
 
-def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool) -> OrganizationAtlasPerson:
+def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool) -> OrganizationAtlasPersonRole:
     payload = proposal.payload or {}
     role = str(payload.get("role") or "").strip()
-    existing = _existing_officer(proposal, payload, role)
+    existing = _existing_officer(proposal, payload, role, close=close)
     valid_from = _as_date(payload.get("valid_from"))
     valid_to = _as_date(payload.get("valid_to"))
     if close and not valid_to:
@@ -1415,10 +1463,7 @@ def _chosen_person(proposal: OrganizationAtlasExtractionProposal):
     chosen_id = (proposal.payload or {}).get("chosen_person_id")
     if not chosen_id:
         return None
-    return OrganizationAtlasPerson.objects.filter(
-        pk=chosen_id,
-        organization=proposal.organization,
-    ).first()
+    return _organization_person(proposal.organization, chosen_id)
 
 
 def _apply_person(proposal: OrganizationAtlasExtractionProposal, kind: str) -> OrganizationAtlasPerson:
@@ -1430,30 +1475,46 @@ def _apply_person(proposal: OrganizationAtlasExtractionProposal, kind: str) -> O
     payload = proposal.payload or {}
     matched_id = payload.get("matched_person_id")
     if matched_id:
-        matched = OrganizationAtlasPerson.objects.filter(
-            pk=matched_id,
-            organization=proposal.organization,
-        ).first()
+        matched = _organization_person(proposal.organization, matched_id)
         if matched is not None:
             return matched
     name = str(payload.get("name") or "").strip()
     person_kind = str(payload.get("person_kind") or "natural")
     first_name, last_name, denomination = _split_name(name, person_kind)
-    return OrganizationAtlasPerson.objects.create(
+    metadata = _person_metadata(proposal)
+    created = OrganizationAtlasPersonRole.objects.create_with_person(
+        person={
+            "person_kind": person_kind,
+            "first_name": first_name,
+            "last_name": last_name,
+            "denomination": denomination,
+            "metadata": metadata,
+        },
         organization=proposal.organization,
         officer_or_owner=kind,
-        person_kind=person_kind,
         role=str(payload.get("role") or "")[:255],
-        first_name=first_name,
-        last_name=last_name,
-        denomination=denomination,
+        source=proposal.source,
+        country_code=proposal.country_code,
+        metadata=metadata,
+    )
+    match_person(created.person)
+    return created.person
+
+
+def _new_officer(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasPersonRole:
+    person = _chosen_person(proposal) or _applied_person(proposal) or _create_person(proposal)
+    return OrganizationAtlasPersonRole(
+        person=person,
+        organization=proposal.organization,
+        officer_or_owner="officer",
+        role=str((proposal.payload or {}).get("role") or "")[:255],
         source=proposal.source,
         country_code=proposal.country_code,
         metadata=_person_metadata(proposal),
     )
 
 
-def _new_officer(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasPerson:
+def _create_person(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasPerson:
     payload = proposal.payload or {}
     name = str(payload.get("name") or "").strip()
     person_kind = str(payload.get("person_kind") or "natural")
@@ -1462,11 +1523,8 @@ def _new_officer(proposal: OrganizationAtlasExtractionProposal) -> OrganizationA
     denomination = str(payload.get("denomination") or "")
     if not first_name and not last_name and not denomination:
         first_name, last_name, denomination = _split_name(name, person_kind)
-    return OrganizationAtlasPerson(
-        organization=proposal.organization,
-        officer_or_owner="officer",
+    return OrganizationAtlasPerson.objects.create(
         person_kind=person_kind,
-        role=str(payload.get("role") or "")[:255],
         first_name=first_name[:100],
         last_name=last_name[:100],
         denomination=denomination[:255],
@@ -1476,19 +1534,19 @@ def _new_officer(proposal: OrganizationAtlasExtractionProposal) -> OrganizationA
     )
 
 
-def _matching_officer(organization, payload: dict, *, open_only: bool):
+def _matching_officer(organization, payload: dict, *, open_only: bool) -> OrganizationAtlasPersonRole | None:
     payload = payload or {}
     role = str(payload.get("role") or "").strip()
-    people = OrganizationAtlasPerson.objects.filter(
+    offices = OrganizationAtlasPersonRole.objects.select_related("person").filter(
         organization=organization,
         officer_or_owner="officer",
         role__iexact=role,
     )
     if open_only:
-        people = people.filter(valid_to__isnull=True)
-    for person in people:
-        if _same_officer(person, payload):
-            return person
+        offices = offices.filter(valid_to__isnull=True)
+    for office in offices:
+        if _same_officer(office.person, payload):
+            return office
     return None
 
 
@@ -1541,26 +1599,17 @@ def _target_fields(proposal: dict, organization, document) -> dict:
     if action == "add_person":
         model = OrganizationAtlasPerson
         matched_id = payload.get("matched_person_id")
-        target = (
-            OrganizationAtlasPerson.objects.filter(pk=matched_id, organization=organization).first()
-            if matched_id
-            else None
-        )
+        target = _organization_person(organization, matched_id) if matched_id else None
     elif action == "add_event":
         model = OrganizationAtlasEvent
         target = _matching_event_values(organization, document, payload)
-    elif action in {"add_officer", "close_officer", "update_officer"}:
-        model = OrganizationAtlasPerson
+    elif action in _OFFICER_ACTIONS:
+        model = OrganizationAtlasPersonRole
         target = _matching_officer(organization, payload, open_only=True) or _matching_officer(
             organization, payload, open_only=False
         )
-        if (
-            action != "close_officer"
-            and target is not None
-            and target.valid_to
-            and payload.get("valid_from")
-            and target.valid_to < _as_date(payload.get("valid_from"))
-        ):
+        starts = _as_date(payload.get("valid_from"))
+        if action != "close_officer" and target is not None and target.valid_to and starts and target.valid_to < starts:
             target = None
     elif action == "add_stakeholder":
         model = OrganizationAtlasStakeholderRelation
@@ -1643,7 +1692,7 @@ def _matching_stakeholder(organization, payload: dict):
     person_kind = str((payload or {}).get("person_kind") or "natural")
     first_name, last_name, denomination = _split_name(name, person_kind)
     person = OrganizationAtlasPerson.objects.filter(
-        organization=organization,
+        roles__organization=organization,
         first_name=first_name,
         last_name=last_name,
         denomination=denomination,
@@ -1901,7 +1950,7 @@ def _store_propagated_identity(related, person: OrganizationAtlasPerson, payload
     related.payload = payload
     update_fields = ["payload", "updated_at"]
     if related.action != "add_stakeholder":
-        related.target = person
+        _set_identity_target(related, person)
         update_fields.extend(["target_content_type", "target_object_id"])
     related.save(update_fields=update_fields)
 

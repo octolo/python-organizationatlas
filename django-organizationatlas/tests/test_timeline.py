@@ -12,9 +12,10 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
     OrganizationAtlasTimeline,
 )
+
+from tests.people import create_role
 
 
 def _organization():
@@ -99,7 +100,7 @@ def test_timeline_queryset_unions_records_and_skips_documents_with_events():
 @pytest.mark.django_db
 def test_timeline_lists_a_mandate_start_and_end():
     organization = _organization()
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
         officer_or_owner="officer",
         first_name="Alice",
@@ -110,7 +111,7 @@ def test_timeline_lists_a_mandate_start_and_end():
         source="inpi",
         country_code="FR",
     )
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
         officer_or_owner="officer",
         first_name="Jean",

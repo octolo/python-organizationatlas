@@ -11,7 +11,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
@@ -21,6 +21,8 @@ from django_organizationatlas.services.proposals import (
     reject_proposal,
     review_examples,
 )
+
+from tests.people import create_role
 
 
 def _organization(code="351058151", denomination="Boursorama"):
@@ -57,7 +59,12 @@ def test_same_person_creates_one_person_proposal(tmp_path, settings):
 
     assert document.extraction_proposals.filter(action="add_person").count() == 1
     accept_proposals(document.extraction_proposals.all())
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization, last_name="Dupont").count() == 1
+    assert (
+        OrganizationAtlasPersonRole.objects.filter(
+            organization=document.organization, person__last_name="Dupont"
+        ).count()
+        == 1
+    )
 
 
 @pytest.mark.django_db
@@ -76,7 +83,7 @@ def test_unclassified_place_is_kept_without_a_business_write(tmp_path, settings)
     assert accept_proposal(kept) is None
     kept.refresh_from_db()
     assert kept.applied is True
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert not OrganizationAtlasPersonRole.objects.filter(organization=document.organization).exists()
     assert not OrganizationAtlasEvent.objects.filter(organization=document.organization).exists()
 
 
@@ -107,7 +114,7 @@ def test_reviewer_can_change_destination_and_keep_the_example(tmp_path, settings
 @pytest.mark.django_db
 def test_identity_search_stays_inside_the_organization(tmp_path, settings):
     other = _organization(code="123456789", denomination="Other")
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=other,
         officer_or_owner="officer",
         person_kind="natural",
@@ -200,4 +207,4 @@ def test_secretary_does_not_create_an_officer_proposal(tmp_path, settings):
     extract_stored_document(document)
 
     assert document.extraction_proposals.filter(action="add_officer").count() == 0
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert not OrganizationAtlasPersonRole.objects.filter(organization=document.organization).exists()

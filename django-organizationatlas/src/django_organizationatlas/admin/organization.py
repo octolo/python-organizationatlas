@@ -66,7 +66,7 @@ from .code import OrganizationAtlasCodeInline
 from .data import OrganizationAtlasDataInline
 from .feature import OrganizationAtlasFeatureManagerInline
 from .integration import OrganizationAtlasOrganizationIntegrationInline
-from .person import OrganizationAtlasPersonInline
+from .person import OrganizationAtlasOrganizationPersonInline
 from .related_object import OrganizationAtlasRelatedObjectInline
 from .relation import OrganizationAtlasOrganizationRelationInline
 from .party import OrganizationAtlasPartyRoleInline
@@ -165,7 +165,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         OrganizationAtlasCodeInline,
         OrganizationAtlasDataInline,
         OrganizationAtlasAddressInline,
-        OrganizationAtlasPersonInline,
+        OrganizationAtlasOrganizationPersonInline,
         OrganizationAtlasStakeholderRelationInline,
         OrganizationAtlasPartyRoleInline,
         OrganizationAtlasFeatureManagerInline,
@@ -693,7 +693,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     @admin_boost_view("redirect", _("Persons"), dropdown=_ASSOCIATED_DATA)
     def list_persons(self, request, obj):
-        return self._organization_list_url("organizationatlasperson", obj, "organization_id")
+        return self._organization_list_url("organizationatlaspersonrole", obj, "organization_id")
 
     @admin_boost_view("redirect", _("Person addresses"), dropdown=_ASSOCIATED_DATA)
     def list_person_addresses(self, request, obj):
@@ -1148,7 +1148,7 @@ def _zone_action_saver(fields):
         return (
             saver,
             _("Saved %(created)s persons. %(updated)s updated. %(skipped)s already stored."),
-            "organizationatlasperson",
+            "organizationatlaspersonrole",
         )
     return None
 

@@ -15,7 +15,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import accept_proposal
@@ -135,7 +135,7 @@ def test_document_instructions_are_not_executed_as_extraction_orders(tmp_path, s
     titles = list(document.extraction_proposals.values_list("title", flat=True))
     assert "augmentation de capital" not in titles
     assert not any("Secret Admin" in title for title in titles)
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert not OrganizationAtlasPersonRole.objects.filter(organization=document.organization).exists()
     assert not OrganizationAtlasEvent.objects.filter(organization=document.organization).exists()
 
 

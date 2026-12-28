@@ -132,7 +132,7 @@ class TimelineQuerySet:
         from ..models.data import OrganizationAtlasData
         from ..models.document import OrganizationAtlasDocument
         from ..models.event import OrganizationAtlasEvent
-        from ..models.person import OrganizationAtlasPerson
+        from ..models.person_role import OrganizationAtlasPersonRole
 
         org_filter = self._organization_filter()
         data = (
@@ -203,8 +203,16 @@ class TimelineQuerySet:
             )
         )
         documents = self._apply_filters(documents).values(*TIMELINE_FIELDS)
-        people = OrganizationAtlasPerson.objects.filter(**org_filter).filter(
-            _text_search(self.search, "role", "first_name", "last_name", "denomination", "source")
+        people = OrganizationAtlasPersonRole.objects.filter(**org_filter).filter(
+            _text_search(
+                self.search,
+                "role",
+                "person__first_name",
+                "person__last_name",
+                "person__usual_name",
+                "person__denomination",
+                "source",
+            )
         )
         mandate_starts = self._mandate_rows(people.filter(valid_from__isnull=False), "mandate_start", "valid_from")
         mandate_ends = self._mandate_rows(people.filter(valid_to__isnull=False), "mandate_end", "valid_to")
@@ -239,7 +247,7 @@ class TimelineQuerySet:
         from ..models.data import OrganizationAtlasData
         from ..models.document import OrganizationAtlasDocument
         from ..models.event import OrganizationAtlasEvent
-        from ..models.person import OrganizationAtlasPerson
+        from ..models.person_role import OrganizationAtlasPersonRole
 
         ids = {"data": [], "address": [], "event": [], "document": [], "mandate_start": [], "mandate_end": []}
         for row in rows:
@@ -258,7 +266,9 @@ class TimelineQuerySet:
         documents = {item.pk: item for item in OrganizationAtlasDocument.objects.filter(pk__in=ids["document"])}
         people = {
             item.pk: item
-            for item in OrganizationAtlasPerson.objects.filter(pk__in=[*ids["mandate_start"], *ids["mandate_end"]])
+            for item in OrganizationAtlasPersonRole.objects.filter(
+                pk__in=[*ids["mandate_start"], *ids["mandate_end"]]
+            ).select_related("person")
         }
         hydrated = []
         for row in rows:
@@ -364,15 +374,15 @@ def _hydrate_mandate_row(item, row, people):
     item.value = _mandate_label(source)
     item.data_type_url = reverse(
         "admin:django_organizationatlas_organizationatlasperson_change",
-        args=[source.pk],
+        args=[source.person_id],
     )
     return item
 
 
-def _mandate_label(person) -> str:
-    name = person.full_name
-    if person.role:
-        return f"{name} — {person.role}"
+def _mandate_label(role) -> str:
+    name = role.person.full_name
+    if role.role:
+        return f"{name} — {role.role}"
     return name
 
 

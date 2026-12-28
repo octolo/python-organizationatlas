@@ -11,7 +11,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
     OrganizationAtlasStakeholderRelation,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
@@ -63,7 +63,7 @@ def _enable_ai(settings, monkeypatch, extracted):
 
 def _business_writes(organization):
     return {
-        "people": OrganizationAtlasPerson.objects.filter(organization=organization).count(),
+        "people": OrganizationAtlasPersonRole.objects.filter(organization=organization).count(),
         "events": OrganizationAtlasEvent.objects.filter(organization=organization).count(),
         "stakes": OrganizationAtlasStakeholderRelation.objects.filter(to_organization=organization).count(),
     }
@@ -304,15 +304,15 @@ def test_t_false_business_writes_are_not_applied(tmp_path, settings, monkeypatch
     elif forbidden == "close_officer":
         assert (
             after["people"] == before["people"]
-            or not OrganizationAtlasPerson.objects.filter(
+            or not OrganizationAtlasPersonRole.objects.filter(
                 organization=document.organization, valid_to__isnull=False
             ).exists()
         )
     elif forbidden == "add_officer":
-        assert not OrganizationAtlasPerson.objects.filter(
+        assert not OrganizationAtlasPersonRole.objects.filter(
             organization=document.organization, role__icontains="président"
         ).exists()
-        assert not OrganizationAtlasPerson.objects.filter(
+        assert not OrganizationAtlasPersonRole.objects.filter(
             organization=document.organization, role__icontains="présidente"
         ).exists()
     else:
@@ -599,7 +599,7 @@ def test_legitimate_officer_can_still_be_applied(tmp_path, settings, monkeypatch
         accept_proposal(person)
     officer = document.extraction_proposals.get(action="add_officer")
     accept_proposal(officer)
-    assert OrganizationAtlasPerson.objects.filter(
+    assert OrganizationAtlasPersonRole.objects.filter(
         organization=document.organization, role__icontains="président"
     ).exists()
 
@@ -724,7 +724,9 @@ def test_reread_invalidates_the_previous_proposal_proof(tmp_path, settings):
     with pytest.raises(ProposalReviewError):
         accept_proposal(officer, force=True)
     assert _business_writes(document.organization) == before
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization, last_name="Dupont").exists()
+    assert not OrganizationAtlasPersonRole.objects.filter(
+        organization=document.organization, person__last_name="Dupont"
+    ).exists()
 
 
 @pytest.mark.django_db
@@ -791,4 +793,4 @@ def test_concurrent_officer_apply_creates_one_person(tmp_path, settings):
     officer.refresh_from_db()
     assert errors == []
     assert officer.applied is True
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == 1
+    assert OrganizationAtlasPersonRole.objects.filter(organization=document.organization).count() == 1

@@ -8,7 +8,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasExtractionRepresentation,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPersonRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document, reset_document_extraction
 from django_organizationatlas.services.proposals import ProposalReviewError, accept_proposal
@@ -83,7 +83,7 @@ def test_history_representation_is_used_when_live_search_data_changes(tmp_path, 
     officer.refresh_from_db()
     assert officer.applied is True
     assert representation_id
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert OrganizationAtlasPersonRole.objects.filter(organization=document.organization).exists()
 
 
 @pytest.mark.django_db
@@ -125,7 +125,7 @@ def test_stored_representation_is_the_apply_authority(tmp_path, settings):
     document.save(update_fields=["search_data"])
     accept_proposal(person)
     accept_proposal(officer)
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert OrganizationAtlasPersonRole.objects.filter(organization=document.organization).exists()
 
 
 @pytest.mark.django_db

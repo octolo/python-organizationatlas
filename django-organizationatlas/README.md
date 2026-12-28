@@ -232,6 +232,59 @@ makes that date exact again.
 `organization.uuid` is a stable public identifier. The migrations give one to
 each existing organization and copy its main code; nothing else changes.
 
+## People, roles and namesakes
+
+A person exists on its own. What it does in an organization is a role, with its
+dates and its source:
+
+```python
+from django_organizationatlas.models import OrganizationAtlasPerson, OrganizationAtlasPersonRole
+
+alice = OrganizationAtlasPerson.objects.create(first_name="Alice", last_name="Martin", source="wikidata")
+alice.roles.create(organization=organization, officer_or_owner="officer", role="Chair", source="inpi")
+organization.person_roles.select_related("person")
+```
+
+`OrganizationAtlasPersonRole.objects.create_with_person(person={...}, organization=...)`
+creates both at once. `person.uuid` is a stable public identifier, and `codes`
+holds the identifiers of a person in registers.
+
+Each source keeps its own record of a person. `person.records()` returns all the
+records known to describe the same one.
+
+- `add_person_code(person, "wikidata", "Q42", source="wikidata")`, from
+  `services.person_matches`, links the records that share the identifier.
+- The same full name, with the same birth month or an organization in common, only
+  suggests a match. Review it in the admin, under "Person matches".
+- The same name alone suggests nothing.
+- Birth dates, death dates or identifiers that exclude each other block a
+  suggestion. A missing or less precise date never does, nor does a birth place.
+- Refusing a match is remembered. A confirmed match can be refused later, which
+  separates the records again.
+
+`python manage.py match_persons` reviews the people already stored; it can run
+again safely.
+
+Birth, death and gender tell namesakes apart. They are listed in
+`ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE` (`models.person`): leave them out of any
+public output.
+
+### Upgrading from people tied to an organization
+
+Back up the database first: once people are stored, the migrations cannot be
+reversed. Each officer or beneficial owner keeps its ID and gets one role with the
+same ID, dates, source and history. Nobody is merged.
+
+| Before | Now |
+| --- | --- |
+| `person.organization`, `.officer_or_owner`, `.role`, `.valid_from`, `.valid_to` | the same fields on each of `person.roles` |
+| `organization.to_organizationatlasperson` | `organization.person_roles` |
+| `OrganizationAtlasPerson.objects.create(organization=..., ...)` | `OrganizationAtlasPersonRole.objects.create_with_person(person={...}, organization=..., ...)` |
+| `OrganizationAtlasPerson.objects.filter(organization=...)` | `OrganizationAtlasPersonRole.objects.filter(organization=...)` |
+| `accept_proposal()` on an officer returns the person | it returns the role: use `role.person` |
+
+Staff users also need permissions on person roles, codes and matches.
+
 ## Catalog JSON
 
 `/organizations/catalog/?type=ape` returns the reference catalog as JSON.

@@ -7,12 +7,13 @@ from django.core.exceptions import ValidationError
 
 from django_organizationatlas.models import (
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
     OrganizationAtlasStakeholderRelation,
 )
 from django_organizationatlas.services.ownership import beneficial_owners, ownership_interests
+
+from tests.people import create_role
 
 
 def _organization(name, code):
@@ -25,12 +26,12 @@ def _organization(name, code):
 
 
 def _person(organization, first_name):
-    return OrganizationAtlasPerson.objects.create(
+    return create_role(
         organization=organization,
         officer_or_owner="owner",
         first_name=first_name,
         last_name="Martin",
-    )
+    ).person
 
 
 def _relation_types():

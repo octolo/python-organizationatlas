@@ -13,6 +13,7 @@ from .source import OrganizationAtlasSourceBase
 TARGET_MODELS = (
     "organizationatlasevent",
     "organizationatlasperson",
+    "organizationatlaspersonrole",
     "organizationatlasstakeholderrelation",
 )
 EXTRACTED_FROM_MODELS = (
