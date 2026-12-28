@@ -197,6 +197,41 @@ any provider or organization failed. Generic work can also be submitted with
 `get_task_backend().enqueue(callable, *args, **kwargs)`; asynchronous callables
 must be importable by workers.
 
+## Codes, uncertain dates and UUID
+
+`organization.code` stays the main code. The `codes` relation holds every code
+of an organization: a copy of the main one, kept in step by `save()`, and those
+of other registers, one row per source.
+
+```python
+organization.codes.create(scheme="lei", code="969500KMUQ2B6CBAF162", source="gleif")
+OrganizationAtlasOrganization.objects.all().with_code("lei", "969500KMUQ2B6CBAF162")
+```
+
+The scheme of a French main code is `siren`, `siret` or `rna`; it is `code` when
+the form of the code does not tell. `bulk_create()` and `QuerySet.update()` do not
+copy the main code.
+
+Every record with `valid_from` and `valid_to` accepts uncertain dates:
+
+```python
+from django_organizationatlas.partial_dates import PartialDate
+from django_organizationatlas.validity import certainly_valid_on, possibly_valid_on
+
+data.start = PartialDate.parse("1919")  # or "1919-05", or PartialDate.between(a, b)
+data.end = PartialDate.unknown()  # open() means still valid
+data.save()
+OrganizationAtlasData.objects.filter(certainly_valid_on(date(1930, 1, 1)))
+```
+
+`valid_from` and `valid_to` keep the widest possible period, `valid_to` being the
+last valid day, so existing queries still work. An empty precision keeps the
+previous meaning of the dates. Writing only `valid_from` or `valid_to` in code
+makes that date exact again.
+
+`organization.uuid` is a stable public identifier. The migrations give one to
+each existing organization and copy its main code; nothing else changes.
+
 ## Catalog JSON
 
 `/organizations/catalog/?type=ape` returns the reference catalog as JSON.

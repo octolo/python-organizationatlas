@@ -62,6 +62,7 @@ from .timeline import (
     timeline_page_entries,
     timeline_queryset,
 )
+from .code import OrganizationAtlasCodeInline
 from .data import OrganizationAtlasDataInline
 from .feature import OrganizationAtlasFeatureManagerInline
 from .integration import OrganizationAtlasOrganizationIntegrationInline
@@ -148,11 +149,12 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     ]
     list_display_links = ["denomination_display"]
     list_filter = [SameCodeFilter, "created_at"]
-    search_fields = ["denomination", "abbreviation", "code", "to_organizationatlasdata__value"]
+    search_fields = ["denomination", "abbreviation", "code", "codes__code", "to_organizationatlasdata__value"]
     filter_horizontal = ["involved_access", "manager_access"]
     actions = ["run_selected_organization_actions"]
     readonly_fields = [
         "named_id",
+        "uuid",
         "is_duplicate",
         "visual_identity_display",
         "preferred_data_display",
@@ -160,6 +162,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         "source_label",
     ]
     inlines = [
+        OrganizationAtlasCodeInline,
         OrganizationAtlasDataInline,
         OrganizationAtlasAddressInline,
         OrganizationAtlasPersonInline,
@@ -267,6 +270,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             None,
             [
                 *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
+                "uuid",
                 "is_duplicate",
                 "visual_identity_display",
                 "preferred_data_display",

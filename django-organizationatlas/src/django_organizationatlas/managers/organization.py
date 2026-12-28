@@ -1,8 +1,24 @@
 from django.db import models
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
+from django.db.models import Count, Exists, IntegerField, OuterRef, Prefetch, Subquery
+from django.utils import timezone
+
+from ..organization_codes import normalize_organization_code
+from ..validity import possibly_valid_on
 
 
 class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
+    def with_code(self, scheme: str, code: str):
+        """Organizations that any source currently knows by this code."""
+        from ..models.code import OrganizationAtlasCode
+
+        codes = OrganizationAtlasCode.objects.using(self.db).filter(
+            possibly_valid_on(timezone.localdate()),
+            organization=OuterRef("pk"),
+            scheme=scheme.strip().lower(),
+            code=normalize_organization_code(code),
+        )
+        return self.filter(Exists(codes))
+
     def with_same_code_count(self):
         """Count all organizations with the same code, including this one."""
         counts = (

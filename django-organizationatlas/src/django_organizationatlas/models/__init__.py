@@ -1,6 +1,7 @@
 """Organization models."""
 
 from .address import OrganizationAtlasAddress
+from .code import OrganizationAtlasCode
 from .data import OrganizationAtlasData, OrganizationAtlasDataType
 from .document import OrganizationAtlasDocument
 from .event import OrganizationAtlasEvent
@@ -32,6 +33,7 @@ from .virtuals import (
 
 __all__ = [
     "OrganizationAtlasAddress",
+    "OrganizationAtlasCode",
     "OrganizationAtlasData",
     "OrganizationAtlasDataType",
     "OrganizationAtlasDocument",

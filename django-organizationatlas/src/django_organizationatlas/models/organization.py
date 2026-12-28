@@ -1,10 +1,11 @@
 """Organization models with international and country-specific data."""
 
 import re
+import uuid
 
 from django.contrib.contenttypes.fields import GenericRelation
 from django.core.exceptions import ValidationError
-from django.db import models
+from django.db import models, router, transaction
 from django.utils.translation import gettext_lazy as _
 from namedid.fields import NamedIDField
 
@@ -14,6 +15,7 @@ from ..domain import email_domain, normalize_domain, website_domain
 from ..fields import RichTextField
 from ..managers.organization import OrganizationAtlasOrganizationManager
 from ..managers.reference import ACCESS_OPTION_CATEGORY
+from ..organization_codes import main_code_scheme, normalize_organization_code
 from ..reference_codes import normalize_reference_code
 from .source import OrganizationAtlasSourceBase
 
@@ -59,6 +61,13 @@ ORGANIZATIONATLAS_FIELDS_ORGANIZATION = [
 class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
     """Organization model - parent model for organization data, documents, and events."""
 
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+        verbose_name=_("UUID"),
+        help_text=_("Stable public identifier"),
+    )
     denomination = models.CharField(
         max_length=255,
         verbose_name=_("Denomination"),
@@ -252,7 +261,33 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
             update_fields = kwargs.get("update_fields")
             if update_fields is not None:
                 kwargs["update_fields"] = list(dict.fromkeys([*update_fields, "abbreviation"]))
-        super().save(*args, **kwargs)
+        with transaction.atomic(using=kwargs.get("using") or router.db_for_write(type(self), instance=self)):
+            super().save(*args, **kwargs)
+            self._sync_main_code(kwargs.get("update_fields"))
+
+    def _sync_main_code(self, update_fields=None) -> None:
+        """Copy ``code`` to the codes table, so that one table holds every code."""
+        mirrored = {"code", "country_code", "source"}
+        if update_fields is not None and mirrored.isdisjoint(update_fields):
+            return
+        row = self.codes.filter(is_main=True).first()
+        code = normalize_organization_code(self.code)
+        if not code:
+            if row is not None:
+                row.delete()
+            return
+        values = {
+            "scheme": main_code_scheme(self.country_code, code),
+            "code": code,
+            "source": self.source,
+            "country_code": self.country_code,
+        }
+        if row is None:
+            self.codes.create(is_main=True, **values)
+        elif any(getattr(row, name) != value for name, value in values.items()):
+            for name, value in values.items():
+                setattr(row, name, value)
+            row.save()
 
     def clean(self):
         if self.organization_type_id and self.organization_type.category.name != "Organization type":
