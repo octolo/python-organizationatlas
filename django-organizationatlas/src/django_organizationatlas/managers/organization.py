@@ -5,7 +5,13 @@ from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquer
 
 
 # Registers whose code can be the main code of a French organization.
-_FRENCH_CODES = {"siren": r"\d{9}", "siret": r"\d{14}", "rna": r"W[0-9A-Z]{9}"}
+FRENCH_CODES = {"siren": r"\d{9}", "siret": r"\d{14}", "rna": r"W[0-9A-Z]{9}"}
+
+
+def french_code(scheme: str, code: str) -> bool:
+    """Whether a main code of a French organization belongs to this register."""
+    pattern = FRENCH_CODES.get(scheme)
+    return bool(pattern and re.fullmatch(pattern, code.upper()))
 
 
 class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
@@ -17,8 +23,7 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         rows = OrganizationAtlasOrganizationData.objects.using(self.db).with_code(scheme, code)
         found = Q(pk__in=rows.values("object_id"))
         code = normalize_code(code)
-        pattern = _FRENCH_CODES.get(scheme.strip().lower())
-        if pattern and re.fullmatch(pattern, code.upper()):
+        if french_code(scheme.strip().lower(), code):
             spaced = re.sub(r"^(\d{3})(\d{3})(\d{3})", r"\1 \2 \3 ", code).strip()
             found |= Q(country_code="FR", code__in=[code, spaced])
         return self.filter(found)

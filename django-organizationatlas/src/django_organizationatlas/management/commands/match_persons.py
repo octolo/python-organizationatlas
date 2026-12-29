@@ -1,7 +1,6 @@
 from django.core.management.base import BaseCommand
 
-from ...models import OrganizationAtlasPerson
-from ...models.person_match import link_persons
+from ...models import OrganizationAtlasPerson, OrganizationAtlasPersonMatch
 from ...services.person_matches import add_person_code, match_person
 
 
@@ -11,7 +10,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         created = 0
         for person in OrganizationAtlasPerson.objects.order_by("pk").iterator():
-            link_persons([person.pk])
+            OrganizationAtlasPersonMatch.link([person.pk])
             person.refresh_from_db()
             siren = str((person.metadata or {}).get("represented_siren") or "")
             if person.person_kind == "legal" and siren:

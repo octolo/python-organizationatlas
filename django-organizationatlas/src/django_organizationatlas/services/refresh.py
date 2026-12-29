@@ -5,7 +5,6 @@ from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q
 from providerkit.helpers import get_providerkit
 from providerkit.kit.retry import RateLimitError
 
@@ -151,7 +150,7 @@ def _open_headquarters_addresses(organization):
         .filter(
             valid_to__isnull=True,
         )
-        .filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
+        .headquarters()
     )
 
 

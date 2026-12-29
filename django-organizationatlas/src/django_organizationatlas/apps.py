@@ -14,9 +14,11 @@ class DjangoOrganizationatlasConfig(AppConfig):
 
     def ready(self):
         self.register_simple_history()
-        from .models.person_match import OrganizationAtlasPersonMatch, relink_after_delete
+        from .models import OrganizationAtlasOrganizationMatch, OrganizationAtlasPersonMatch
+        from .models.match import relink_after_delete
 
-        post_delete.connect(relink_after_delete, sender=OrganizationAtlasPersonMatch)
+        for match_model in (OrganizationAtlasOrganizationMatch, OrganizationAtlasPersonMatch):
+            post_delete.connect(relink_after_delete, sender=match_model)
         post_migrate.connect(_load_default_references, sender=self)
 
     def register_simple_history(self):

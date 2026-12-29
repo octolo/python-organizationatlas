@@ -3,7 +3,6 @@
 import json
 from datetime import date, timedelta
 
-from django.db.models import Q
 
 from ..helpers import WRITTEN_DATE_KEY, _address_items, _as_date
 from ..models import OrganizationAtlasAddress
@@ -65,7 +64,7 @@ def _current_headquarters_address(organization, source, country):
             country_code=country,
             valid_to__isnull=True,
         )
-        .filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
+        .headquarters()
         .order_by("-created_at")
         .first()
     )
