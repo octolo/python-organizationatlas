@@ -8,7 +8,7 @@ from django_boosted import AdminBoostModel
 
 from ...models.person import OrganizationAtlasPerson
 from ...models.virtuals.person import OrganizationAtlasVirtualPerson
-from ...services.person_sources import find_person, import_person, search_persons
+from ...services.person_sources import find_person, given_date, import_person, search_persons
 from ..person import show_person_import
 from ._base import ReadOnlyVirtualAdmin
 
@@ -95,8 +95,8 @@ class OrganizationAtlasVirtualPersonAdmin(ReadOnlyVirtualAdmin, AdminBoostModel)
 
     @admin.display(description=_("Birth date"))
     def birth_date_label(self, obj):
-        length = {"year": 4, "month": 7}.get(obj.birth_date_precision, 10)
-        return obj.birth_date[:length] or "-"
+        birth = given_date(obj.birth_date, obj.birth_date_precision)
+        return str(birth) if birth.earliest else obj.birth_date or "-"
 
     @admin.display(description=_("Page"))
     def page(self, obj):

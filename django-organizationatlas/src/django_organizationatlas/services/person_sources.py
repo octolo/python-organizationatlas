@@ -38,7 +38,6 @@ from .person_matches import match_person, person_codes
 
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
 _ROLES, _DATA, _IDENTIFIERS = "get_person_roles", "get_person_data", "get_person_identifiers"
-_BIRTH_PRECISIONS = {DatePrecision.DAY, DatePrecision.MONTH, DatePrecision.YEAR}
 _ROLE_DETAILS = ("role_code", "body_type", "took_office_on", "end_reason", "organization_choices")
 # Organization that the source gave with a role, when it gave one.
 _SUBJECT = "imported_subject"
@@ -188,7 +187,7 @@ def _text(value) -> str:
     return "" if value is None else str(value).strip()
 
 
-def _partial(value, precision) -> PartialDate:
+def given_date(value, precision) -> PartialDate:
     """Return a date given as text with its precision. A text such as 1970 or 1970-12 is precise enough by itself."""
     text, precision = _text(value)[:10], _text(precision)
     try:
@@ -205,8 +204,8 @@ def _stored_precision(date: PartialDate) -> str:
 
 
 def _period(item: dict) -> dict:
-    start = _partial(item.get("valid_from"), item.get("valid_from_precision"))
-    end = _partial(item.get("valid_to"), item.get("valid_to_precision"))
+    start = given_date(item.get("valid_from"), item.get("valid_from_precision"))
+    end = given_date(item.get("valid_to"), item.get("valid_to_precision"))
     start_precision, end_precision = _stored_precision(start), _stored_precision(end)
     if end.latest is None and _text(item.get("valid_to_precision")) == DatePrecision.UNKNOWN:
         # It has ended, nobody knows when.
@@ -258,7 +257,7 @@ class _Writer:
     def _save_person(self, item: dict) -> OrganizationAtlasPerson:
         first, last, usual = (_text(item.get(name)) for name in ("first_name", "last_name", "usual_name"))
         birth, death = (
-            _partial(item.get(name), item.get(f"{name}_precision")) for name in ("birth_date", "death_date")
+            given_date(item.get(name), item.get(f"{name}_precision")) for name in ("birth_date", "death_date")
         )
         values: dict[str, Any] = {
             "first_name": first[:150],
@@ -267,9 +266,7 @@ class _Writer:
             "gender": self._gender(_text(item.get("gender"))),
         }
         for name, day in (("birth_date", birth), ("death_date", death)):
-            known = day.precision in _BIRTH_PRECISIONS
-            values[name] = day.earliest if known else None
-            values[f"{name}_precision"] = _stored_precision(day) if known else ""
+            values[name], values[f"{name}_precision"] = day.earliest, _stored_precision(day)
         metadata = _details(item, ("description", "url"))
         code = normalize_code(_text(item.get("reference")))
         person = OrganizationAtlasPerson.objects.filter(source=self.source, code=code).order_by("pk").first()
@@ -284,10 +281,10 @@ class _Writer:
             self.result._count(True, True)
         else:
             omitted = {
-                name
-                for name in ("first_name", "last_name", "usual_name", "gender", "birth_date", "death_date")
-                if not _text(item.get(name))
+                name for name in ("first_name", "last_name", "usual_name", "gender") if not _text(item.get(name))
             }
+            # A date that cannot be read says nothing either.
+            omitted |= {name for name in ("birth_date", "death_date") if values[name] is None}
             metadata |= self._keep_omitted(person, values, omitted)
             self.result._count(False, apply_fields(person, {**values, "metadata": metadata}))
         return person

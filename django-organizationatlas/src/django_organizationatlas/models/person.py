@@ -19,7 +19,14 @@ PERSON_KINDS = (
     ("legal", _("Legal entity")),
 )
 BIRTH_PRECISIONS = [
-    (precision.value, precision.label) for precision in (DatePrecision.DAY, DatePrecision.MONTH, DatePrecision.YEAR)
+    (precision.value, precision.label)
+    for precision in (
+        DatePrecision.DAY,
+        DatePrecision.MONTH,
+        DatePrecision.YEAR,
+        DatePrecision.DECADE,
+        DatePrecision.CENTURY,
+    )
 ]
 # These fields and data types tell namesakes apart. Leave them out of any public output.
 ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE = [
@@ -108,7 +115,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
         null=True,
         blank=True,
         verbose_name=_("Birth Date"),
-        help_text=_("Birth date of the person, or first day of its month or year"),
+        help_text=_("Birth date of the person, or first day of the period it lies in"),
     )
     birth_date_precision = models.CharField(
         max_length=20,
@@ -122,7 +129,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
         null=True,
         blank=True,
         verbose_name=_("Death date"),
-        help_text=_("Death date of the person, or first day of its month or year"),
+        help_text=_("Death date of the person, or first day of the period it lies in"),
     )
     death_date_precision = models.CharField(
         max_length=20,

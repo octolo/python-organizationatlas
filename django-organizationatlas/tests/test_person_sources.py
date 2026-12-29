@@ -210,6 +210,24 @@ def test_a_date_that_the_source_leaves_out_stays(sources):
     assert not person.metadata["not_given_since"]
 
 
+@pytest.mark.parametrize(("precision", "first"), [("decade", date(1970, 1, 1)), ("century", date(1901, 1, 1))])
+def test_a_vague_date_is_kept_as_vague_as_it_is_given(sources, precision, first):
+    sources.append(parliament())
+    person = import_person("parliament", "12").person
+    given = {**JEANNE, "birth_date": "1970-01-01", "birth_date_precision": precision}
+    sources[0].answers["search_person_by_reference"] = [given]
+    import_person("parliament", "12")
+    person.refresh_from_db()
+    assert (person.birth_date, person.birth_date_precision) == (first, precision)
+    assert import_person("parliament", "12").updated == 0
+
+    # A date that cannot be read does not remove the known one.
+    sources[0].answers["search_person_by_reference"] = [{**given, "birth_date": "about 1970"}]
+    import_person("parliament", "12")
+    person.refresh_from_db()
+    assert (person.birth_date, person.birth_date_precision) == (first, precision)
+
+
 def test_a_service_that_fails_does_not_touch_what_it_gave_before(sources):
     sources.append(parliament())
     import_person("parliament", "12")

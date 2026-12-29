@@ -96,6 +96,17 @@ def test_birth_and_death_keep_their_precision(text, stored, precision):
 
 
 @pytest.mark.django_db
+@pytest.mark.parametrize("precision", ["decade", "century"])
+def test_birth_can_be_known_to_the_decade_or_the_century(precision):
+    row = person()
+    row.birth = PartialDate.of(date(1755, 11, 2), precision)
+    row.save()
+    row.refresh_from_db()
+    row.full_clean()
+    assert row.birth == PartialDate.of(date(1755, 11, 2), precision)
+
+
+@pytest.mark.django_db
 def test_a_shared_register_code_links_two_records_and_keeps_both():
     first, second = person(birth="1980"), person(birth="1980-05-09", source="b")
     add_person_code(first, "Wikidata", "Q 42", source="a")
