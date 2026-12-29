@@ -12,9 +12,9 @@ from .documents import (
     _existing_document,
     _store_file,
     _update_document,
-    apply_fields,
     zone_action_providers,
 )
+from .imports import apply_fields, imported_metadata
 
 
 def save_zone_action_events(organization, service: str, **kwargs) -> tuple[int, int, int]:
@@ -50,16 +50,17 @@ def _save_event(organization, service: str, item: dict, providers: list | None =
         "description": str(item.get("description") or ""),
         "url": str(item.get("url") or ""),
         "document": document,
-        "metadata": _event_metadata(item, reference),
     }
+    metadata = _event_metadata(item, reference)
     existing = _existing_event(organization, source, event_type, reference)
     if existing:
-        return "updated" if apply_fields(existing, values) else "skipped"
+        return "updated" if apply_fields(existing, {**values, "metadata": metadata}) else "skipped"
     OrganizationAtlasEvent.objects.create(
         organization=organization,
         event_type=event_type,
         source=source,
         country_code=organization.country_code,
+        metadata=imported_metadata(values, metadata),
         **values,
     )
     return "created"
@@ -97,16 +98,19 @@ def _event_document(organization, service: str, source: str, item: dict, provide
         _update_document(existing, item, service, providers)
         return existing
     document_date, valid_from = _document_dates(item)
+    values = {
+        "title": str(item.get("title") or reference or document_type)[:255],
+        "date": document_date,
+        "valid_from": valid_from,
+        "resume": str(item.get("description") or item.get("resume") or ""),
+    }
     document = OrganizationAtlasDocument(
         organization=organization,
         document_type=document_type,
-        title=str(item.get("title") or reference or document_type)[:255],
-        date=document_date,
-        valid_from=valid_from,
-        resume=str(item.get("description") or item.get("resume") or ""),
         source=source,
         country_code=organization.country_code,
-        metadata=_document_metadata(item, reference),
+        metadata=imported_metadata(values, _document_metadata(item, reference)),
+        **values,
     )
     content = _download(file_url, source, providers)
     with transaction.atomic():

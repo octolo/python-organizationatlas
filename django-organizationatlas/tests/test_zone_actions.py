@@ -1,3 +1,4 @@
+from datetime import date
 from unittest.mock import patch
 
 import pytest
@@ -11,6 +12,8 @@ from django_organizationatlas.models import (
     OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
 )
+from django_organizationatlas.managers.party_role import party_role
+from django_organizationatlas.services.events import save_zone_action_events
 from django_organizationatlas.services.persons import save_zone_action_persons
 
 
@@ -791,3 +794,68 @@ def test_a_birth_month_completed_by_the_provider_stays_a_month():
     }
     _import_officers(_organization(), row)
     assert str(OrganizationAtlasPerson.objects.get().birth) == "1980-05"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reference", ["", "1"])
+def test_an_import_keeps_what_was_corrected_by_hand(reference):
+    organization = _organization()
+    row = {
+        "first_name": "Alice",
+        "last_name": "Martin",
+        "role": "Administrateur",
+        "birth_date": "1980-05",
+        "address": "1 rue A",
+        "backend": "inpi",
+        "reference": reference,
+    }
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.role = party_role("board_member")
+    office.title = "Administratrice"
+    office.valid_from = date(2020, 1, 1)
+    office.save()
+    office.person.last_name = "Durand"
+    office.person.birth_date = date(1981, 6, 9)
+    office.person.save()
+    address = office.person.addresses.get()
+    address.address = {"address_line1": "2 rue B"}
+    address.save()
+
+    assert _import_officers(organization, row) == (0, 0, 1)
+    # What was not corrected still follows the provider.
+    assert _import_officers(organization, {**row, "valid_to": "2024-01-01"}) == (0, 1, 0)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (office.role.code, office.title) == ("BOARD_MEMBER", "Administratrice")
+    assert (office.valid_from, office.valid_to) == (date(2020, 1, 1), date(2024, 1, 1))
+    assert (office.person.last_name, str(office.person.birth)) == ("Durand", "1981-06-09")
+    assert office.person.addresses.get().address == {"address_line1": "2 rue B"}
+
+
+@pytest.mark.django_db
+def test_an_import_leaves_a_holder_chosen_by_hand():
+    organization = _organization()
+    row = {"first_name": "Alice", "last_name": "Martin", "role": "Chair", "backend": "inpi", "reference": "1"}
+    _import_officers(organization, row)
+    chosen = OrganizationAtlasPerson.objects.create(first_name="A.", last_name="Durand", source="manual")
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.party = chosen
+    office.save()
+    _import_officers(organization, row)
+    chosen.refresh_from_db()
+    assert (OrganizationAtlasPartyRole.objects.get().person, chosen.last_name) == (chosen, "Durand")
+
+
+@pytest.mark.django_db
+def test_an_import_keeps_the_title_of_an_event_corrected_by_hand():
+    organization = _organization()
+    row = {"title": "Vote", "description": "One", "backend": "balo", "reference": "1"}
+    with patch("django_organizationatlas.services.events.call_zone_action", return_value=[row]):
+        save_zone_action_events(organization, "get_organization_events")
+        event = OrganizationAtlasEvent.objects.get()
+        event.title = "Annual vote"
+        event.save()
+        row["description"] = "Two"
+        assert save_zone_action_events(organization, "get_organization_events") == (0, 1, 0)
+    event.refresh_from_db()
+    assert (event.title, event.description) == ("Annual vote", "Two")

@@ -286,6 +286,14 @@ library fixture `autres/party_role_ref.csv` has the usual ones, from `chair` to
 the title. `OrganizationAtlasPartyRole.objects.create_with_person(person={...},
 subject=..., role="officer")` creates a person and its role at once.
 
+Everything can be entered and corrected by hand in the admin, without any provider.
+Importing officers, beneficial owners, events or documents again keeps the fields
+corrected by hand, and only updates the others. An import never changes the reference
+of a role once it is stored. Records imported before this version have no trace of what
+the provider gave: their first import updates them all, but never erases a value. To
+remove a wrong role for good, close it rather than delete it: the next import would
+create a deleted one again.
+
 `person.uuid` is a stable public identifier. `person.code` is the code of the person
 in the source of the record; codes of other registers are data of the "Identifier"
 category.

@@ -27,6 +27,7 @@ from organizationatlas.extraction.semantic import (
     semantic_verification_enabled,
 )
 
+from .imports import IMPORTED
 from ..models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
@@ -403,7 +404,8 @@ def event_extraction_text(event: OrganizationAtlasEvent) -> str:
     parts = [event.title, event.event_type, event.description]
     if event.date:
         parts.append(event.date.isoformat())
-    parts.extend(_metadata_texts(event.metadata if isinstance(event.metadata, dict) else {}))
+    metadata = event.metadata if isinstance(event.metadata, dict) else {}
+    parts.extend(_metadata_texts({key: value for key, value in metadata.items() if key != IMPORTED}))
     unique = []
     seen = set()
     for part in parts:

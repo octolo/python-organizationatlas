@@ -9,7 +9,8 @@ from ..helpers import _address_items
 from ..models import OrganizationAtlasAddress, OrganizationAtlasPerson, OrganizationAtlasPartyRole
 from ..managers.party_role import BENEFICIAL_OWNER, OFFICER, party_role
 from ..partial_dates import PartialDate
-from .documents import _as_date, apply_fields, zone_action_providers
+from .documents import _as_date, zone_action_providers
+from .imports import apply_fields, imported_metadata, imported_values
 from .person_matches import add_person_code, conflicting_codes, contradictions, match_person
 
 _OWNER_SERVICE = "get_ultimate_beneficial_owners"
@@ -69,14 +70,14 @@ def _save_person(organization, kind: str, item: dict) -> str:
         "title": str(item.get("role") or "")[:255],
         "valid_from": _completed_date(item.get("valid_from") or item.get("date")),
         "valid_to": _completed_date(item.get("valid_to")),
-        "metadata": metadata,
     }
     recorded = {key: metadata[key] for key in _IDENTITY_METADATA_KEYS if key in metadata}
     with transaction.atomic():
-        role = _existing_role(organization, source, kind, reference, identity, values)
+        role = _existing_role(organization, source, kind, reference, identity, {**values, "metadata": metadata})
         created = role is None
         if role is None:
             values |= {
+                "metadata": imported_metadata(values, metadata),
                 "organization": organization,
                 "role": BENEFICIAL_OWNER if kind == "owner" else OFFICER,
                 "source": source,
@@ -85,16 +86,16 @@ def _save_person(organization, kind: str, item: dict) -> str:
             holder = _known_holder(organization, source, reference)
             if holder is None:
                 role = OrganizationAtlasPartyRole.objects.create_with_person(
-                    person={**identity, "metadata": recorded}, **values
+                    person={**identity, "metadata": imported_metadata(identity, recorded)}, **values
                 )
             else:
                 values["role"] = party_role(values["role"])
                 role = OrganizationAtlasPartyRole.objects.create(party=holder, **values)
             changed = True
         else:
-            known = role.person.metadata or {}
-            changed = apply_fields(role.person, {**identity, "metadata": {**known, **recorded}})
-            changed = apply_fields(role, values) or changed
+            # A holder chosen by hand comes from another source: it stays as it is.
+            changed = role.person.source == source and apply_fields(role.person, {**identity, "metadata": recorded})
+            changed = apply_fields(role, {**values, "metadata": metadata}) or changed
         changed = _save_person_address(role, item) or changed
         if changed:
             _identify(role.person, item)
@@ -118,16 +119,20 @@ def _save_person_address(role, item: dict) -> bool:
         return False
     current = (
         person.addresses.select_for_update()
-        .filter(organization=role.subject_object_id, valid_to__isnull=True)
+        .filter(organization=role.subject_object_id, source=role.source, valid_to__isnull=True)
         .order_by("-created_at")
         .first()
     )
+    if current and (current.metadata or {}).get("imported_address") == incoming:
+        # Nothing new: an address corrected by hand stays.
+        return False
     if current and _address_items(current.address) == _address_items(incoming):
         return False
     today = date.today()
     if current and current.valid_from and current.valid_from >= today:
         current.address = incoming
-        current.save(update_fields=["address", "updated_at"])
+        current.metadata = {**(current.metadata or {}), "imported_address": incoming}
+        current.save(update_fields=["address", "metadata", "updated_at"])
         return True
     if current:
         current.valid_to = today - timedelta(days=1)
@@ -137,6 +142,7 @@ def _save_person_address(role, item: dict) -> bool:
         source=role.source,
         country_code=role.country_code,
         address=incoming,
+        metadata={"imported_address": incoming},
         valid_from=today if current else (role.valid_from or today),
     )
     address.owner = person
@@ -163,28 +169,37 @@ def _existing_role(organization, source: str, kind: str, reference: str, identit
     )
     if reference:
         roles = roles.filter(metadata__reference=reference)
-    else:
-        roles = roles.filter(
-            person__first_name=identity["first_name"],
-            person__last_name=identity["last_name"],
-            person__denomination=identity["denomination"],
-        )
     described = OrganizationAtlasPerson(**identity)
     siren = str(values["metadata"].get("represented_siren") or "")
     title = values["title"].casefold()
-    for role in sorted(roles, key=lambda role: (role.title.casefold() != title, role.pk)):
-        if role.title and role.title.casefold() != title or not _periods_meet(role, values):
+    # Compare with what the provider gave before, whatever was corrected by hand since.
+    titles = {role: str(imported_values(role).get("title", role.title)).casefold() for role in roles}
+    for role in sorted(roles, key=lambda role: (titles[role] != title, role.pk)):
+        if titles[role] not in ("", title) or not _periods_meet(role, values):
             continue
-        if reference or not (contradictions(role.person, described) or conflicting_codes(role.person, "siren", siren)):
+        if reference:
+            return role
+        known = _imported_person(role.person)
+        if any(getattr(known, name) != identity[name] for name in ("first_name", "last_name", "denomination")):
+            continue
+        if not contradictions(known, described) and not conflicting_codes(role.person, "siren", siren):
             return role
     return None
 
 
+def _imported_person(person) -> OrganizationAtlasPerson:
+    """Return a person as its provider last described it."""
+    known = imported_values(person)
+    names = ("person_kind", "denomination", "first_name", "last_name", "birth_date_precision")
+    values = {name: known.get(name, getattr(person, name)) for name in names}
+    return OrganizationAtlasPerson(birth_date=known.get("birth_date", person.birth_date) or None, **values)
+
+
 def _periods_meet(role, values: dict) -> bool:
+    known = imported_values(role)
+    first, last = (_as_date(known.get(name, getattr(role, name))) for name in ("valid_from", "valid_to"))
     starts, ends = values["valid_from"], values["valid_to"]
-    return not (role.valid_to and starts and role.valid_to < starts) and not (
-        role.valid_from and ends and ends < role.valid_from
-    )
+    return not (last and starts and last < starts) and not (first and ends and ends < first)
 
 
 def _known_holder(organization, source: str, reference: str):
