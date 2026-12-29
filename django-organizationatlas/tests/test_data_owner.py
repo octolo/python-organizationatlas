@@ -28,10 +28,8 @@ def organization(**values):
     return OrganizationAtlasOrganization.objects.create(**values)
 
 
-def person(owner):
-    return OrganizationAtlasPerson.objects.create(
-        organization=owner, officer_or_owner="officer", first_name="Alice", last_name="Martin", source="inpi"
-    )
+def person():
+    return OrganizationAtlasPerson.objects.create(first_name="Alice", last_name="Martin", source="inpi")
 
 
 def key(name):
@@ -41,7 +39,7 @@ def key(name):
 @pytest.mark.django_db
 def test_each_proxy_only_sees_its_own_owners():
     danone = organization()
-    alice = person(danone)
+    alice = person()
     lei = OrganizationAtlasOrganizationData.objects.create(organization=danone, data_type=key("lei"), value="A")
     job = OrganizationAtlasPersonData.objects.create(person=alice, data_type=key("job"), value="Chair")
     assert OrganizationAtlasData.objects.count() == 2
@@ -66,9 +64,7 @@ def test_a_proxy_refuses_another_type_of_owner():
 @pytest.mark.django_db
 def test_owners_with_the_same_id_do_not_share_their_data():
     danone = organization()
-    alice = OrganizationAtlasPerson(
-        pk=danone.pk, organization=danone, officer_or_owner="officer", last_name="Martin", source="inpi"
-    )
+    alice = OrganizationAtlasPerson(pk=danone.pk, last_name="Martin", source="inpi")
     alice.save()
     for owner in (danone, alice):
         OrganizationAtlasData.objects.create(owner=owner, data_type=key("website"), value="x")
@@ -78,7 +74,7 @@ def test_owners_with_the_same_id_do_not_share_their_data():
 @pytest.mark.django_db
 def test_an_organization_with_data_cannot_be_deleted_but_a_person_can():
     danone = organization()
-    alice = person(danone)
+    alice = person()
     OrganizationAtlasData.objects.create(owner=danone, data_type=key("lei"), value="A")
     OrganizationAtlasData.objects.create(owner=alice, data_type=key("job"), value="Chair")
     alice.delete()
@@ -128,7 +124,7 @@ def test_an_ended_code_is_no_longer_found():
 def test_admin_pages_of_the_data(client):
     client.force_login(get_user_model().objects.create_superuser("admin", password="admin"))
     danone = organization()
-    alice = person(danone)
+    alice = person()
     rows = {
         "organizationdata": OrganizationAtlasData.objects.create(owner=danone, data_type=key("lei"), value="A"),
         "persondata": OrganizationAtlasData.objects.create(owner=alice, data_type=key("job"), value="Chair"),

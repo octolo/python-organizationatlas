@@ -4,7 +4,6 @@ from django.core.files.base import ContentFile
 from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
@@ -12,6 +11,8 @@ from django_organizationatlas.services.proposals import (
     accept_proposal,
     choose_person,
 )
+
+from tests.people import create_role
 
 
 def _organization(code="351058151"):
@@ -87,11 +88,10 @@ def test_unique_namesake_without_discriminant_needs_human_choice(tmp_path, setti
         "M. Jean Dupont, directeur général.",
         organization=_organization("name1"),
     )
-    existing = OrganizationAtlasPerson.objects.create(
+    existing = create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="administrateur",
+        title="administrateur",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
@@ -102,7 +102,7 @@ def test_unique_namesake_without_discriminant_needs_human_choice(tmp_path, setti
     officer = document.extraction_proposals.get(action="add_officer")
     assert person.payload["identity"] == "ambiguous"
     assert officer.payload["identity"] == "ambiguous"
-    assert existing.pk in {item["id"] for item in person.payload["candidates"]}
+    assert existing.party_object_id in {item["id"] for item in person.payload["candidates"]}
     with pytest.raises(ProposalReviewError):
         accept_proposal(person)
 
@@ -115,21 +115,19 @@ def test_chosen_identity_propagates_to_dependent_officer(tmp_path, settings):
         "M. Jean Dupont, directeur général.",
         organization=_organization("prop1"),
     )
-    first = OrganizationAtlasPerson.objects.create(
+    first = create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="administrateur",
+        title="administrateur",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
         country_code="FR",
     )
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="gérant",
+        title="gérant",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
@@ -138,8 +136,8 @@ def test_chosen_identity_propagates_to_dependent_officer(tmp_path, settings):
     extract_stored_document(document)
     person = document.extraction_proposals.get(action="add_person")
     officer = document.extraction_proposals.get(action="add_officer")
-    choose_person(person, first.pk)
+    choose_person(person, first.party_object_id)
     officer.refresh_from_db()
-    assert officer.payload["chosen_person_id"] == first.pk
+    assert officer.payload["chosen_person_id"] == first.party_object_id
     accept_proposal(person)
-    assert accept_proposal(officer) == first
+    assert accept_proposal(officer).person == first.person

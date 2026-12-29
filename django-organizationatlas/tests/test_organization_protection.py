@@ -5,7 +5,6 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganizationRelation,
-    OrganizationAtlasPerson,
     OrganizationAtlasRelatedObject,
     OrganizationAtlasStakeholderRelation,
 )
@@ -16,7 +15,6 @@ def test_organization_facts_are_protected_from_deletion():
         OrganizationAtlasAddress,
         OrganizationAtlasDocument,
         OrganizationAtlasEvent,
-        OrganizationAtlasPerson,
         OrganizationAtlasRelatedObject,
     ]
     for model in protected:

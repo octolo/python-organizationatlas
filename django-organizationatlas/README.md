@@ -264,6 +264,72 @@ Back up the database first: once data is stored, the migrations cannot be revers
 - `select_related("organization")` becomes `prefetch_related("owner")`.
 - `update(organization=...)` stays forbidden. Raw SQL has to use `content_type_id` and `object_id`.
 
+## People, roles and namesakes
+
+A person exists on its own. What it does in an organization is a party role, with
+its exact title, its dates and its source:
+
+```python
+from django_organizationatlas.managers.party_role import party_role
+
+alice = OrganizationAtlasPerson.objects.create(first_name="Alice", last_name="Martin", source="wikidata", code="Q42")
+OrganizationAtlasPartyRole.objects.create(
+    party=alice, subject=organization, role=party_role("chair"), title="Présidente de SAS", source="inpi"
+)
+alice.roles.all()
+organization.party_roles.of_people()
+```
+
+Roles are references of the "Party role" category: add your own in the admin. The
+library fixture `autres/party_role_ref.csv` has the usual ones, from `chair` to
+`monarch`. Registers only give `officer` and `beneficial_owner`, and their words go to
+the title. `OrganizationAtlasPartyRole.objects.create_with_person(person={...},
+subject=..., role="officer")` creates a person and its role at once.
+
+`person.uuid` is a stable public identifier. `person.code` is the code of the person
+in the source of the record; codes of other registers are data of the "Identifier"
+category.
+
+Each source keeps its own record of a person. `person.records()` returns all the
+records known to describe the same one.
+
+- `add_person_code(person, "wikidata", "Q42", source="assemblee")`, from
+  `services.person_matches`, links the records that share the identifier.
+- The same full name, with the same birth month or an organization in common, only
+  suggests a match. Review it in the admin, under "Person matches".
+- The same name alone suggests nothing.
+- Birth dates, death dates or identifiers that exclude each other block a
+  suggestion. A missing or less precise date never does, nor does a birth place.
+- Refusing a match is remembered. A confirmed match can be refused later, which
+  separates the records again.
+
+`python manage.py match_persons` reviews the people already stored; it can run
+again safely.
+
+Birth, death, birth place and gender tell namesakes apart. Leave what
+`ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE` and
+`ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE` (`models.person`) list out of any public
+output.
+
+### Upgrading from people tied to an organization
+
+Back up the database first: once people are stored, the migrations cannot be
+reversed. Each officer or beneficial owner keeps its ID and gets one party role with
+the same dates, source and history. Nobody is merged.
+
+| Before | Now |
+| --- | --- |
+| `person.organization` | `role.organization`, for each of `person.roles` |
+| `person.role` | `role.title` |
+| `person.officer_or_owner` | `role.role`, `officer` or `beneficial_owner` |
+| `person.valid_from`, `person.valid_to` | the same fields on the role |
+| `organization.to_organizationatlasperson` | `organization.party_roles.of_people()` |
+| `OrganizationAtlasPerson.objects.create(organization=..., ...)` | `OrganizationAtlasPartyRole.objects.create_with_person(person={...}, subject=..., role=...)` |
+| `accept_proposal()` on an officer returns the person | it returns the role: use `role.person` |
+
+An organization that has or holds party roles can no longer be deleted. Staff users
+also need permissions on party roles, data and matches.
+
 ## Catalog JSON
 
 `/organizations/catalog/?type=ape` returns the reference catalog as JSON.

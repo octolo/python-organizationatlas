@@ -145,6 +145,18 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         "django_organizationatlas.OrganizationAtlasData",
         related_query_name="organization",
     )
+    party_roles = ProtectedGenericRelation(
+        "django_organizationatlas.OrganizationAtlasPartyRole",
+        content_type_field="subject_content_type",
+        object_id_field="subject_object_id",
+        related_query_name="organization",
+    )
+    held_roles = ProtectedGenericRelation(
+        "django_organizationatlas.OrganizationAtlasPartyRole",
+        content_type_field="party_content_type",
+        object_id_field="party_object_id",
+        related_query_name="party_organization",
+    )
     stakeholder_relations_as_holder = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
         related_query_name="holder_organization",

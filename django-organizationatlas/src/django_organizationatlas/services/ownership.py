@@ -129,7 +129,7 @@ def _accumulate_grouping(grouping_id, stack, memo):
 
 def _apply_holder(totals, holder, weight, stack, memo, *, direct):
     if isinstance(holder, OrganizationAtlasPerson):
-        _add(totals, holder.pk, weight, direct=direct)
+        _add(totals, holder.same_as_id or holder.pk, weight, direct=direct)
         return
     if isinstance(holder, OrganizationAtlasOrganization):
         upstream = _accumulate_organization(holder.pk, stack, memo)

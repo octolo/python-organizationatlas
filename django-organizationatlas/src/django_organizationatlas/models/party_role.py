@@ -6,7 +6,10 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from ..managers.party_role import BENEFICIAL_OWNER, OrganizationAtlasPartyRoleManager
 from ..managers.stakeholder import STAKEHOLDER_KINDS
+from .organization import OrganizationAtlasOrganization
+from .person import OrganizationAtlasPerson
 from .source import OrganizationAtlasSourceBase
 from .temporal import TemporalValidityMixin
 
@@ -16,8 +19,8 @@ PARTY_MODELS = tuple(STAKEHOLDER_KINDS.values())
 class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceBase):
     """Dated role of one party toward another.
 
-    The subject is the person, legal entity, or grouping that has members or
-    representatives. The party is who holds that role. Further roles are
+    The subject is the person, legal entity, or grouping in which the role is held:
+    a company, a state, an indivision. The party is who holds that role. Roles are
     references in the Party role category.
     """
 
@@ -27,6 +30,8 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         "party_content_type",
         "party_object_id",
         "role",
+        "title",
+        "source",
     )
 
     subject_content_type = models.ForeignKey(
@@ -65,6 +70,13 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         verbose_name=_("Role"),
         help_text=_("Role of the party toward the subject, for example member or representative"),
     )
+    title = models.CharField(
+        max_length=255,
+        blank=True,
+        default="",
+        verbose_name=_("Title"),
+        help_text=_("Exact title given by the source, such as chair of the board or king of the Belgians"),
+    )
     percentage = models.DecimalField(
         max_digits=7,
         decimal_places=4,
@@ -74,6 +86,8 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         verbose_name=_("Percentage"),
         help_text=_("Share of the party in the subject, from 0 to 100. Empty when the role has no quota."),
     )
+
+    objects = OrganizationAtlasPartyRoleManager()
 
     class Meta:
         verbose_name = _("Party role")
@@ -91,11 +105,35 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
                     "party_content_type",
                     "party_object_id",
                     "role",
+                    "title",
+                    "source",
                 ],
                 condition=Q(valid_to__isnull=True),
                 name="unique_open_party_role",
             ),
         ]
+
+    @property
+    def organization(self) -> OrganizationAtlasOrganization | None:
+        """Subject of the role, when it is an organization."""
+        return self.subject if isinstance(self.subject, OrganizationAtlasOrganization) else None
+
+    @organization.setter
+    def organization(self, value):
+        self.subject = value
+
+    @property
+    def person(self) -> OrganizationAtlasPerson | None:
+        """Holder of the role, when it is a person."""
+        return self.party if isinstance(self.party, OrganizationAtlasPerson) else None
+
+    @person.setter
+    def person(self, value):
+        self.party = value
+
+    @property
+    def kind(self) -> str:
+        return "owner" if self.role.code == BENEFICIAL_OWNER else "officer"
 
     def clean(self):
         super().clean()
@@ -118,5 +156,5 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
             raise ValidationError({field: _("Party must be a natural person, a legal entity, or a grouping.")})
 
     def __str__(self):
-        role_label = self.role.code if self.role_id else "?"
+        role_label = self.title or (self.role.code if self.role_id else "?")
         return f"{self.party} → {role_label} → {self.subject}"

@@ -8,7 +8,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 
 
@@ -678,37 +678,39 @@ def test_officers_action_saves_people_and_updates_them():
         rows[0]["address_json"] = {"address_line1": "2 rue B", "postal_code": "75001", "city": "Paris"}
         second = client.post(url, {"action": "save_all_zone_action_results"})
 
-    people = OrganizationAtlasPerson.objects.order_by("last_name")
+    people = OrganizationAtlasPartyRole.objects.order_by("person__last_name")
     president = people.get(metadata__reference="president-1")
     holding = people.get(metadata__reference="holding-1")
-    persons_url = reverse("admin:django_organizationatlas_organizationatlasperson_changelist")
+    persons_url = reverse("admin:django_organizationatlas_organizationatlaspartyrole_changelist")
     assert first.status_code == 302
     assert second.status_code == 302
-    assert first.url == f"{persons_url}?organization_id={organization.pk}"
+    assert first.url == (
+        f"{persons_url}?subject_object_id={organization.pk}&subject_content_type__model=organizationatlasorganization"
+    )
     assert people.count() == 2
-    assert president.officer_or_owner == "officer"
-    assert president.first_name == "Alice Marie"
-    assert president.last_name == "Martin"
-    assert str(president.birth_date) == "1975-03-12"
+    assert president.kind == "officer"
+    assert president.person.first_name == "Alice Marie"
+    assert president.person.last_name == "Martin"
+    assert str(president.person.birth_date) == "1975-03-12"
     assert str(president.valid_from) == "2019-06-01"
     assert str(president.valid_to) == "2024-03-01"
     assert president.source == "inpi"
-    assert president.role == "Président de SAS"
+    assert president.title == "Président de SAS"
     assert president.metadata["role"] == "Président de SAS"
-    assert holding.role == "Gérant"
-    assert holding.person_kind == "legal"
-    assert holding.denomination == "HOLDING"
-    assert holding.first_name == ""
-    assert holding.last_name == ""
+    assert holding.title == "Gérant"
+    assert holding.person.person_kind == "legal"
+    assert holding.person.denomination == "HOLDING"
+    assert holding.person.first_name == ""
+    assert holding.person.last_name == ""
     assert holding.metadata["represented_siren"] == "123456789"
     assert holding.metadata["active"] is False
-    addresses = list(president.addresses.order_by("created_at"))
+    addresses = list(president.person.addresses.order_by("created_at"))
     assert len(addresses) == 2
     assert addresses[0].address["city"] == "Courbevoie"
     assert addresses[0].valid_to is not None
     assert addresses[1].address["city"] == "Paris"
     assert addresses[1].valid_to is None
-    assert holding.addresses.count() == 0
+    assert holding.person.addresses.count() == 0
 
 
 @pytest.mark.django_db
@@ -734,12 +736,12 @@ def test_beneficial_owners_action_saves_owners():
     ):
         response = _client().post(url, {"action": "save_all_zone_action_results"})
 
-    owner = OrganizationAtlasPerson.objects.get()
+    owner = OrganizationAtlasPartyRole.objects.get()
     assert response.status_code == 302
-    assert owner.officer_or_owner == "owner"
-    assert owner.first_name == "Jean"
-    assert owner.last_name == "Dupont"
-    assert str(owner.birth_date) == "1980-05-01"
+    assert owner.kind == "owner"
+    assert owner.person.first_name == "Jean"
+    assert owner.person.last_name == "Dupont"
+    assert str(owner.person.birth_date) == "1980-05-01"
     assert owner.metadata["birth_date"] == "1980-05"
     assert owner.metadata["percentage"] == 50
     assert owner.metadata["voting_percentage"] == 60

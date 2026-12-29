@@ -20,7 +20,6 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
     OrganizationAtlasOrganizationRelation,
-    OrganizationAtlasPerson,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
 )
@@ -30,6 +29,8 @@ from django_organizationatlas.services.reference import (
     fixtures_root,
     import_csv_file,
 )
+
+from tests.people import create_role
 
 
 def _trace_row(organization, code, value):
@@ -619,17 +620,15 @@ def test_organization_list_buttons_filter_related_admin_lists():
         source="insee",
         country_code="FR",
     )
-    kept_person = OrganizationAtlasPerson.objects.create(
+    kept_person = create_role(
         organization=organization,
-        officer_or_owner="officer",
         first_name="Alice",
         last_name="Keptperson",
         source="insee",
         country_code="FR",
     )
-    hidden_person = OrganizationAtlasPerson.objects.create(
+    hidden_person = create_role(
         organization=other,
-        officer_or_owner="officer",
         first_name="Hidden",
         last_name="Zzzhidden",
         source="insee",
@@ -641,7 +640,7 @@ def test_organization_list_buttons_filter_related_admin_lists():
         source="insee",
         country_code="FR",
     )
-    kept_address.owner = kept_person
+    kept_address.owner = kept_person.person
     kept_address.save()
     hidden_address = OrganizationAtlasAddress(
         organization=other,
@@ -649,7 +648,7 @@ def test_organization_list_buttons_filter_related_admin_lists():
         source="insee",
         country_code="FR",
     )
-    hidden_address.owner = hidden_person
+    hidden_address.owner = hidden_person.person
     hidden_address.save()
     client, _user = _client()
     html = client.get(_url("change", organization)).content.decode()
@@ -867,7 +866,7 @@ def test_organization_change_shows_person_inline():
 
     html = client.get(_url("change", organization)).content.decode()
 
-    assert "to_organizationatlasperson-group" in html
+    assert "django_organizationatlas-organizationatlaspartyrole-subject_content_type-subject_object_id-group" in html
     assert OrganizationAtlasOrganizationAdmin.inlines
     assert all(inline.show_change_link for inline in OrganizationAtlasOrganizationAdmin.inlines)
 

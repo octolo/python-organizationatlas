@@ -95,8 +95,8 @@ class OrganizationAtlasAddress(TemporalValidityMixin, OrganizationAtlasSourceBas
         self._assign_owner()
         owner = self.owner
         if isinstance(owner, OrganizationAtlasPerson):
-            if self.organization_id and owner.organization_id != self.organization_id:
-                raise ValidationError({"organization": _("The person belongs to another organization.")})
+            if self.organization_id and not owner.roles.filter(organization=self.organization_id).exists():
+                raise ValidationError({"organization": _("The person has no role in this organization.")})
             if self.is_headquarters:
                 raise ValidationError({"is_headquarters": _("A person address is not a headquarters.")})
             self._validate_single_open_person_address()
@@ -113,8 +113,11 @@ class OrganizationAtlasAddress(TemporalValidityMixin, OrganizationAtlasSourceBas
     def _assign_owner(self):
         owner = self.owner
         if isinstance(owner, OrganizationAtlasPerson):
-            self.organization = owner.organization
             self.is_headquarters = False
+            if not self.organization_id:
+                organizations = set(owner.roles.of_people().values_list("subject_object_id", flat=True))
+                if len(organizations) == 1:
+                    self.organization_id = organizations.pop()
             return
         if self.organization_id and (self.content_type_id is None or self.object_id is None):
             self.content_type = ContentType.objects.get_for_model(OrganizationAtlasOrganization)
@@ -126,6 +129,7 @@ class OrganizationAtlasAddress(TemporalValidityMixin, OrganizationAtlasSourceBas
         open_rows = type(self).objects.filter(
             content_type_id=self.content_type_id,
             object_id=self.object_id,
+            organization_id=self.organization_id,
             valid_to__isnull=True,
         )
         if self.pk:

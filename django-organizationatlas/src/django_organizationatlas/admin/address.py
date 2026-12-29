@@ -74,8 +74,9 @@ class OrganizationAtlasPersonAddressInline(GenericTabularInline):
     ct_fk_field = "object_id"
     show_change_link = True
     extra = 1
-    fields = ["address", "valid_from", "valid_to", "source_label"]
+    fields = ["organization", "address", "valid_from", "valid_to", "source_label"]
     readonly_fields = ["source_label"]
+    raw_id_fields = ["organization"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).person_owned()

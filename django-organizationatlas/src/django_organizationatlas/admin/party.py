@@ -1,7 +1,9 @@
 from django.contrib import admin
 from django.contrib.contenttypes.admin import GenericTabularInline
+from django.utils.html import escape
 from django.utils.translation import gettext_lazy as _
 from django_boosted import AdminBoostModel
+from django_boosted.admin.format import format_with_help_text
 
 from .history import with_history
 
@@ -18,13 +20,16 @@ class OrganizationAtlasPartyRoleInline(GenericTabularInline):
     extra = 0
     show_change_link = True
     fields = [
+        "party",
         "party_content_type",
         "party_object_id",
         "role",
+        "title",
         "percentage",
-        "valid_from",
-        "valid_to",
+        *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
+        "source_label",
     ]
+    readonly_fields = ["party", "source_label"]
     raw_id_fields = ["role"]
 
 
@@ -44,10 +49,39 @@ class OrganizationAtlasGroupingAdmin(with_history(AdminBoostModel)):
 
 @admin.register(OrganizationAtlasPartyRole)
 class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
-    list_display = ["role", "percentage", "valid_from", "valid_to", "source_label", "created_at"]
-    list_filter = ["role", "created_at"]
+    list_display = [
+        "party_display",
+        "subject",
+        "role",
+        "percentage",
+        "valid_from",
+        "valid_to",
+        "source_label",
+        "created_at",
+    ]
+    list_filter = ["source", "role", "valid_from", "created_at"]
+    search_fields = [
+        "title",
+        "source",
+        "person__last_name",
+        "person__first_name",
+        "person__usual_name",
+        "person__denomination",
+        "party_organization__denomination",
+        "organization__denomination",
+    ]
     readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
     raw_id_fields = ["role"]
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related("role").prefetch_related("party", "subject")
+
+    def lookup_allowed(self, lookup, value, request=None):
+        return lookup == "subject_content_type__model" or super().lookup_allowed(lookup, value, request)
+
+    @admin.display(description=_("Party"))
+    def party_display(self, obj):
+        return format_with_help_text(escape(str(obj.party)), obj.title)
 
     def change_fieldsets(self):
         self.add_to_fieldset(
@@ -58,6 +92,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
                 "party_content_type",
                 "party_object_id",
                 "role",
+                "title",
                 "percentage",
                 *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
             ],

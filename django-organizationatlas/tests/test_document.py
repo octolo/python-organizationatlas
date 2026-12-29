@@ -8,7 +8,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.proposals import accept_proposal
 
@@ -102,7 +102,7 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     person_proposal = document.extraction_proposals.get(action="add_person")
     assert officer.applied is False
     assert officer.payload["name"] == "Jean Dupont"
-    assert officer.target_content_type.model == "organizationatlasperson"
+    assert officer.target_content_type.model == "organizationatlaspartyrole"
     assert officer.target_object_id is None
     assert event.target_content_type.model == "organizationatlasevent"
     assert event.target_object_id is None
@@ -111,17 +111,16 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     assert not OrganizationAtlasEvent.objects.filter(document=document).exists()
     accept_proposal(event)
     accept_proposal(person_proposal)
-    person = accept_proposal(officer)
+    role = accept_proposal(officer)
     officer.refresh_from_db()
     assert officer.applied is True
-    assert officer.target == person
-    assert person.last_name == "Dupont"
-    assert person.role == "directeur général"
-    assert OrganizationAtlasPerson.objects.filter(pk=person.pk, officer_or_owner="officer").exists()
-    assert accept_proposal(officer, force=True) == person
+    assert officer.target == role
+    assert role.person.last_name == "Dupont"
+    assert role.title == "directeur général"
+    assert OrganizationAtlasPartyRole.objects.of_kind("officer").filter(pk=role.pk).exists()
+    assert accept_proposal(officer, force=True) == role
     assert (
-        OrganizationAtlasPerson.objects.filter(organization=document.organization, officer_or_owner="officer").count()
-        == 1
+        OrganizationAtlasPartyRole.objects.filter(organization=document.organization, role__code="OFFICER").count() == 1
     )
     assert extract_stored_document(document)["file_hash"] == result["file_hash"]
 
@@ -210,8 +209,7 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     officer.refresh_from_db()
     assert officer.applied is True
     assert (
-        OrganizationAtlasPerson.objects.filter(organization=document.organization, officer_or_owner="officer").count()
-        == 1
+        OrganizationAtlasPartyRole.objects.filter(organization=document.organization, role__code="OFFICER").count() == 1
     )
     proposal_list = reverse("admin:django_organizationatlas_organizationatlasextractionproposal_changelist")
     listing = client.get(proposal_list).content.decode()
@@ -225,8 +223,7 @@ def test_extract_stored_document_fills_search_data(tmp_path, settings):
     officer.refresh_from_db()
     assert officer.applied is True
     assert (
-        OrganizationAtlasPerson.objects.filter(organization=document.organization, officer_or_owner="officer").count()
-        == 1
+        OrganizationAtlasPartyRole.objects.filter(organization=document.organization, role__code="OFFICER").count() == 1
     )
 
 
