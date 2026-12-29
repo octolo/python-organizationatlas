@@ -10,6 +10,7 @@ from django.db import transaction
 from organizationatlas.helpers import call_zone_action, date_from_name, get_organizationatlas_providers
 
 from ..models import OrganizationAtlasDocument
+from .imports import apply_fields, imported_metadata
 
 
 def save_zone_action_documents(organization, service: str, **kwargs) -> tuple[int, int, int]:
@@ -48,14 +49,14 @@ def _save_document(organization, service: str, item: dict, providers: list | Non
     existing = _existing_document(organization, source, document_type, reference)
     if existing:
         return "updated" if _update_document(existing, item, service, providers) else "skipped"
-    metadata = _document_metadata(item, reference)
+    values = _document_values(item, reference, document_type, service)
     document = OrganizationAtlasDocument(
         organization=organization,
         document_type=document_type,
         source=source,
         country_code=organization.country_code,
-        metadata=metadata,
-        **_document_values(item, reference, document_type, service),
+        metadata=imported_metadata(values, _document_metadata(item, reference)),
+        **values,
     )
     content = _download(item.get("file_url"), _backend(item), providers)
     with transaction.atomic():
@@ -141,18 +142,6 @@ def _document_metadata(item: dict, reference: str) -> dict:
 def _store_file(document, item: dict, reference: str, content: bytes) -> None:
     filename = str(item.get("filename") or f"{reference or document.pk}.pdf")
     document.file.save(filename, ContentFile(content), save=True)
-
-
-def apply_fields(instance, values: dict) -> bool:
-    changed = []
-    for field, value in values.items():
-        if getattr(instance, field) != value:
-            setattr(instance, field, value)
-            changed.append(field)
-    if not changed:
-        return False
-    instance.save(update_fields=changed)
-    return True
 
 
 def _as_date(value) -> date | None:

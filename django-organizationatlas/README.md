@@ -136,6 +136,8 @@ provider observations into one current data row per type and country. The
 row's `source` is the winning provider; `metadata["provider_observations"]`
 retains each provider's value and known validity date. The winner is selected
 by the most recent known provider validity date, then provider priority.
+A value entered by hand competes with its own `valid_from`, like any provider.
+When a provider then changes its value without a date, that change is more recent.
 Missing dates remain unknown; missing fields and failed providers do not
 delete previous observations. Changes on the same day replace that day's
 value. Existing duplicate rows are not deleted or closed automatically; if
@@ -196,6 +198,152 @@ organizations task attempts every organization and fails after completion if
 any provider or organization failed. Generic work can also be submitted with
 `get_task_backend().enqueue(callable, *args, **kwargs)`; asynchronous callables
 must be importable by workers.
+
+## Uncertain dates and UUID
+
+Every record with `valid_from` and `valid_to` accepts uncertain dates:
+
+```python
+from django_organizationatlas.partial_dates import PartialDate
+from django_organizationatlas.validity import certainly_valid_on, possibly_valid_on
+
+data.start = PartialDate.parse("1919")  # or "1919-05", or PartialDate.between(a, b)
+data.end = PartialDate.unknown()  # open() means still valid
+data.save()
+OrganizationAtlasData.objects.filter(certainly_valid_on(date(1930, 1, 1)))
+```
+
+`valid_from` and `valid_to` keep the widest possible period, `valid_to` being the
+last valid day, so existing queries still work. An empty precision keeps the
+previous meaning of the dates. Writing only `valid_from` or `valid_to` in code
+makes that date exact again.
+
+`organization.uuid` is a stable public identifier. The migrations give one to
+each existing organization.
+
+## Data owners and identifiers
+
+`OrganizationAtlasData` belongs to any object, through a content type. A proxy
+narrows it to one kind of owner:
+
+```python
+OrganizationAtlasOrganizationData.objects.filter(organization=organization)
+OrganizationAtlasPersonData.objects.create(person=person, data_type=data_type, value="...")
+```
+
+To store data on another model, give it a relation, and a proxy if you need one:
+
+```python
+from django_organizationatlas.fields import OwnedRelation
+
+class Place(models.Model):
+    data = OwnedRelation("django_organizationatlas.OrganizationAtlasData", related_query_name="place")
+
+class PlaceData(OrganizationAtlasData):
+    owner_model = Place
+    objects = OrganizationAtlasOwnerDataManager()  # from managers.data
+
+    class Meta:
+        proxy = True
+```
+
+Use `ProtectedGenericRelation` instead to forbid deleting an object that has data.
+
+The code of an organization in another register is a data row whose type is the
+register. Give that type the "Identifier" category when an organization can have
+several codes from one source. `OrganizationAtlasOrganization.objects.with_code("lei",
+"969500KMUQ2B6CBAF162")` looks in the data and, for a French code, in
+`organization.code`.
+
+### Upgrading from data tied to an organization
+
+Back up the database first: once data is stored, the migrations cannot be reversed.
+
+- `OrganizationAtlasData(organization=...)`, `filter(organization=...)`,
+  `filter(organization__...=...)` and `organization.to_organizationatlasdata` still work.
+- `data.organization_id`, `filter(organization_id=...)` and `values("organization_id")`
+  become `object_id`, on `OrganizationAtlasOrganizationData`.
+- `select_related("organization")` becomes `prefetch_related("owner")`.
+- `update(organization=...)` stays forbidden. Raw SQL has to use `content_type_id` and `object_id`.
+
+## People, roles and namesakes
+
+A person exists on its own. What it does in an organization is a party role, with
+its exact title, its dates and its source:
+
+```python
+from django_organizationatlas.managers.party_role import party_role
+
+alice = OrganizationAtlasPerson.objects.create(first_name="Alice", last_name="Martin", source="wikidata", code="Q42")
+OrganizationAtlasPartyRole.objects.create(
+    party=alice, subject=organization, role=party_role("chair"), title="Présidente de SAS", source="inpi"
+)
+alice.roles.all()
+organization.party_roles.of_people()
+```
+
+Roles are references of the "Party role" category: add your own in the admin. The
+library fixture `autres/party_role_ref.csv` has the usual ones, from `chair` to
+`monarch`. Registers only give `officer` and `beneficial_owner`, and their words go to
+the title. `OrganizationAtlasPartyRole.objects.create_with_person(person={...},
+subject=..., role="officer")` creates a person and its role at once.
+
+Nothing here needs a provider: people, roles, dates and data can be entered and changed
+by hand in the admin. Providers and people fill the same fields, and what is known can
+change over time, whoever gave it first.
+
+Importing officers, beneficial owners, events or documents again applies what is new at
+the provider. A provider that only repeats its last answer does not undo a correction
+made since. A new title gives a new role, with its own dates. Records imported before
+this version have no trace of that last answer: their first import applies every value
+given, but never erases one.
+
+`person.uuid` is a stable public identifier. `person.code` is the code of the person
+in the source of the record; codes of other registers are data of the "Identifier"
+category.
+
+Each source keeps its own record of a person. `person.records()` returns all the
+records known to describe the same one.
+
+- `add_person_code(person, "wikidata", "Q42", source="assemblee")`, from
+  `services.person_matches`, links the records that share the identifier.
+- The same full name, with the same birth month or an organization in common, only
+  suggests a match. Review it in the admin, under "Person matches".
+- The same name alone suggests nothing.
+- Birth dates, death dates or identifiers that exclude each other block a
+  suggestion. A missing or less precise date never does, nor does a birth place.
+- A link made from an identifier goes back to review when later dates contradict it.
+  A link confirmed by a person stays.
+- Refusing a match is remembered. A confirmed match can be refused later, which
+  separates the records again. If other matches still linked them, those of the second
+  record go back to review.
+
+`python manage.py match_persons` reviews the people already stored; it can run
+again safely. Run it once after the upgrade.
+
+Birth, death, birth place and gender tell namesakes apart. Leave what
+`ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE` and
+`ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE` (`models.person`) list out of any public
+output.
+
+### Upgrading from people tied to an organization
+
+Back up the database first: once people are stored, the migrations cannot be
+reversed. Each officer or beneficial owner keeps its ID and gets one party role with
+the same dates, source and history. Nobody is merged.
+
+| Before | Now |
+| --- | --- |
+| `person.organization` | `role.organization`, for each of `person.roles` |
+| `person.role` | `role.title` |
+| `person.officer_or_owner` | `role.role`, `officer` or `beneficial_owner` |
+| `person.valid_from`, `person.valid_to` | the same fields on the role |
+| `organization.to_organizationatlasperson` | `organization.party_roles.of_people()` |
+| `OrganizationAtlasPerson.objects.create(organization=..., ...)` | `OrganizationAtlasPartyRole.objects.create_with_person(person={...}, subject=..., role=...)` |
+| `accept_proposal()` on an officer returns the person | it returns the role: use `role.person` |
+
+An organization that has or holds party roles can no longer be deleted. Staff users
+also need permissions on party roles, data and matches.
 
 ## Catalog JSON
 

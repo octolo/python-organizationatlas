@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from django.db.models import Q
 
-from ..helpers import _address_items, _as_date
+from ..helpers import WRITTEN_DATE_KEY, _address_items, _as_date
 from ..models import OrganizationAtlasAddress
 from .refresh_common import DATE_KEY, DATE_VALUE_KEY, HEADQUARTERS_KEY
 
@@ -59,7 +59,7 @@ def _address_metadata(incoming, source_date, base=None, *, reset_dates=False):
 def _current_headquarters_address(organization, source, country):
     return (
         organization.to_organizationatlasaddress.organization_owned()
-        .select_for_update()
+        .select_for_update(of=("self",))
         .filter(
             source=source,
             country_code=country,
@@ -102,7 +102,7 @@ def _supersede_address(organization, current, incoming, source, country, source_
         address=incoming,
         is_headquarters=False,
         valid_from=today,
-        metadata=_address_metadata(incoming, source_date),
+        metadata={**_address_metadata(incoming, source_date), WRITTEN_DATE_KEY: today.isoformat()},
     )
 
 
@@ -113,7 +113,7 @@ def _is_headquarters(obj) -> bool:
 def _store_establishment(organization, incoming, source, country):
     rows = (
         organization.to_organizationatlasaddress.organization_owned()
-        .select_for_update()
+        .select_for_update(of=("self",))
         .filter(
             source=source,
             country_code=country,

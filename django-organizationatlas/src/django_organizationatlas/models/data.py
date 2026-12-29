@@ -6,9 +6,11 @@ from datetime import date
 from typing import Any
 
 from django import forms
+from django.contrib.contenttypes.fields import GenericForeignKey
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, models, transaction
-from django.db.models import Count, Q, Value
+from django.db.models import Count, F, Q, Value
 from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Coalesce
 from django.utils.translation import gettext_lazy as _
@@ -20,13 +22,16 @@ from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..managers.data import (
     OrganizationAtlasDataManager,
     OrganizationAtlasDataTypeManager,
+    OrganizationAtlasOwnerDataManager,
+    code_key,
 )
 from ..reference_codes import normalize_reference_code
 from ..storage import data_file_storage, data_file_upload_to
 from .organization import OrganizationAtlasOrganization
+from .person import OrganizationAtlasPerson
 from .reference import OrganizationAtlasReference, OrganizationAtlasReferenceCategory
 from .source import OrganizationAtlasSourceBase, USER_COUNTRY_CODE
-from .temporal import TemporalValidityMixin
+from .temporal import TemporalValidityMixin, VALIDITY_FIELDS, complete_validity_fields
 
 VALUE_TYPE_CHOICES = [
     ("str", _("String")),
@@ -149,7 +154,7 @@ class OrganizationAtlasDataType(models.Model):
         )
         if not self.category.unique:
             active = active.filter(main=True)
-        if active.values("organization_id").annotate(total=Count("pk")).filter(total__gt=1).exists():
+        if active.values("content_type_id", "object_id").annotate(total=Count("pk")).filter(total__gt=1).exists():
             raise ValidationError(
                 {
                     "category": _("Resolve conflicting active data before assigning this category."),
@@ -182,17 +187,28 @@ class OrganizationAtlasDataType(models.Model):
 
 
 class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
-    """Organization data from various backends."""
+    """Dated value of any object, from various backends.
 
-    temporal_key_fields = ("organization", "source", "country_code", "data_type")
+    The owner declares a ``GenericRelation`` to this model, and a proxy can narrow
+    it to one kind of owner.
+    """
 
-    organization = models.ForeignKey(
-        OrganizationAtlasOrganization,
+    # Model of the only owners that a proxy accepts.
+    owner_model: type[models.Model] | None = None
+    temporal_key_fields = ("content_type", "object_id", "source", "country_code", "data_type")
+
+    content_type = models.ForeignKey(
+        ContentType,
         on_delete=models.PROTECT,
-        related_name="to_organizationatlasdata",
-        verbose_name=_("Organization"),
-        help_text=_("Organization this data belongs to"),
+        related_name="+",
+        verbose_name=_("Owner type"),
+        help_text=_("Type of the object this data belongs to"),
     )
+    object_id = models.PositiveBigIntegerField(
+        verbose_name=_("Owner ID"),
+        help_text=_("ID of the object this data belongs to"),
+    )
+    owner = GenericForeignKey("content_type", "object_id")
     data_type = models.ForeignKey(
         OrganizationAtlasDataType,
         on_delete=models.PROTECT,
@@ -229,11 +245,30 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         verbose_name = _("Data")
         verbose_name_plural = _("Data")
         indexes = [
-            models.Index(fields=["organization", "country_code"]),
+            models.Index(fields=["content_type", "object_id", "country_code"], name="oa_data_owner_country"),
+            models.Index(F("data_type"), code_key("value"), name="oa_data_type_code"),
         ]
         ordering = ["data_type__data_type", "-created_at"]
 
     objects = OrganizationAtlasDataManager()
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        if self.owner_model and "content_type_id" in self.__dict__ and self.content_type_id is None:
+            self.content_type = ContentType.objects.get_for_model(self.owner_model)
+
+    @property
+    def organization(self):
+        """Owner of the data, when it is an organization."""
+        return self.owner if isinstance(self.owner, OrganizationAtlasOrganization) else None
+
+    @organization.setter
+    def organization(self, value):
+        self.owner = value
+
+    @property
+    def owner_country(self) -> str:
+        return getattr(self.owner, "country_code", "") or ""
 
     @property
     def is_current(self):
@@ -270,6 +305,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
 
     def clean(self):
         super().clean()
+        self._validate_owner()
         if not self.data_type_id:
             return
         if self.data_type.value_type in {"image", "file"}:
@@ -300,13 +336,16 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         self._reject_duplicate_active_value()
 
     def _reject_duplicate_active_value(self):
-        if not self.organization_id or not self.data_type_id or not self.is_current:
+        if not self.object_id or not self.data_type_id or not self.is_current:
             return
         if not self.data_type.category_id:
             return
         if self.data_type.data_type in {"apitrace", "apihistorytrace"}:
             return
         duplicates = self._active_data()
+        if self.data_type.category.unique:
+            for row in duplicates:
+                self._check_can_close(row)
         if self.data_type.value_type in {"image", "file"}:
             digest = _file_digest(self.file)
             if digest and any(row.file and _file_digest(row.file) == digest for row in duplicates):
@@ -321,14 +360,14 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         if (
             normalize_reference
             and self.data_type_id
-            and self.organization_id
+            and self.object_id
             and isinstance(self.value, str)
             and self.data_type.value_type == "str"
             and (update_fields is None or "value" in update_fields)
         ):
             country = self.country_code
             if not country or country == USER_COUNTRY_CODE:
-                country = self.organization.country_code or ""
+                country = self.owner_country
             display = reference_value(
                 self.data_type.data_type,
                 country,
@@ -350,7 +389,8 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 if not dynamic_reference:
                     self.value = display
         guarded_fields = {
-            "organization",
+            "content_type",
+            "object_id",
             "data_type",
             "valid_to",
             "main",
@@ -358,7 +398,11 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             "country_code",
             "metadata",
         }
-        guarded_fields.update({"organization_id", "data_type_id"})
+        guarded_fields.update({"content_type_id", "data_type_id"}, VALIDITY_FIELDS)
+        # The rules need the real limits of uncertain dates.
+        self._normalize_validity()
+        if update_fields is not None:
+            kwargs["update_fields"] = update_fields = complete_validity_fields(update_fields)
         if update_fields is not None and not guarded_fields.intersection(update_fields):
             return super().save(*args, **kwargs)
         with transaction.atomic(using=kwargs.get("using")):
@@ -367,15 +411,30 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 candidate = type(self).objects.get(pk=self.pk)
                 for field in guarded_fields.intersection(update_fields):
                     setattr(candidate, field, getattr(self, field))
+                candidate._stated_limits.update(self._stated_limits)
+                candidate._normalize_validity()
             candidate._apply_data_rules()
             return super().save(*args, **kwargs)
 
-    def _apply_data_rules(self):
-        if not self.organization_id or not self.data_type_id:
+    def _validate_owner(self):
+        if not self.content_type_id:
             return
-        OrganizationAtlasOrganization.objects.select_for_update().get(
-            pk=self.organization_id,
-        )
+        if self.owner_model and self.content_type != ContentType.objects.get_for_model(self.owner_model):
+            raise ValidationError(_("This data belongs to another type of object."))
+        if self.object_id is not None and self._owners() is None:
+            raise ValidationError(_("The owner of this data does not exist."))
+
+    def _owners(self):
+        """Return the query of the owner, or None when it does not exist."""
+        model = self.content_type.model_class()
+        owners = model._base_manager.filter(pk=self.object_id) if model else None
+        return owners if owners is not None and owners.exists() else None
+
+    def _apply_data_rules(self):
+        if self.object_id is None or not self.data_type_id:
+            return
+        self._validate_owner()
+        self.content_type.model_class()._base_manager.select_for_update().get(pk=self.object_id)
         datatype = OrganizationAtlasDataType.objects.select_for_update().get(
             pk=self.data_type_id,
         )
@@ -399,19 +458,22 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             type(self)
             .objects.filter(
                 Q(valid_to__isnull=True) | Q(valid_to__gt=today),
-                organization_id=self.organization_id,
+                content_type_id=self.content_type_id,
+                object_id=self.object_id,
                 data_type_id=self.data_type_id,
             )
             .exclude(pk=self.pk)
         )
 
+    @staticmethod
+    def _check_can_close(row):
+        if row.valid_from and row.valid_from > timezone.localdate():
+            raise ValidationError(_("Cannot close a data period before its start date."))
+
     def _close_other_active_data(self):
         today = timezone.localdate()
         for row in self._active_data().select_for_update():
-            if row.valid_from and row.valid_from > today:
-                raise ValidationError(
-                    _("Cannot close a data period before its start date."),
-                )
+            self._check_can_close(row)
             row.valid_to = today
             row.save(update_fields=["valid_to", "updated_at"])
 
@@ -433,7 +495,8 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         duplicates = (
             type(self)
             .objects.filter(
-                organization_id=self.organization_id,
+                content_type_id=self.content_type_id,
+                object_id=self.object_id,
                 data_type_id=self.data_type_id,
                 source=source,
                 country_code=country,
@@ -455,7 +518,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             )
 
     def __str__(self):
-        return f"{self.organization.denomination} - {self.source} - {self.country_code} - {self.data_type}"
+        return f"{self.owner} - {self.source} - {self.country_code} - {self.data_type}"
 
     def data_reference(self):
         if hasattr(self, "sql_data_reference"):
@@ -468,9 +531,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             else Q(
                 category__name=category_name(self.data_type.data_type),
                 category__country_code__in=[
-                    self.organization.country_code
-                    if self.country_code in ("", USER_COUNTRY_CODE)
-                    else self.country_code,
+                    self.owner_country if self.country_code in ("", USER_COUNTRY_CODE) else self.country_code,
                     GLOBAL_COUNTRY_CODE,
                 ],
             )
@@ -484,9 +545,7 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 models.Case(
                     models.When(
                         category__country_code=(
-                            self.organization.country_code
-                            if self.country_code in ("", USER_COUNTRY_CODE)
-                            else self.country_code
+                            self.owner_country if self.country_code in ("", USER_COUNTRY_CODE) else self.country_code
                         ),
                         then=0,
                     ),
@@ -508,6 +567,40 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             return self.sql_reference_description
         first = self.reference.values_list("description", flat=True).first()
         return first or ""
+
+
+class OrganizationAtlasOrganizationData(OrganizationAtlasData):
+    """Data of organizations only."""
+
+    owner_model = OrganizationAtlasOrganization
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Organization data")
+        verbose_name_plural = _("Organization data")
+
+    objects = OrganizationAtlasOwnerDataManager()
+
+
+class OrganizationAtlasPersonData(OrganizationAtlasData):
+    """Data of people only."""
+
+    owner_model = OrganizationAtlasPerson
+
+    class Meta:
+        proxy = True
+        verbose_name = _("Person data")
+        verbose_name_plural = _("Person data")
+
+    objects = OrganizationAtlasOwnerDataManager()
+
+    @property
+    def person(self):
+        return self.owner
+
+    @person.setter
+    def person(self, value):
+        self.owner = value
 
 
 def _file_digest(uploaded) -> str:

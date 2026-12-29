@@ -306,7 +306,7 @@ def test_refresh_updates_diff_and_keeps_previous_address():
         data_type__data_type="apitrace",
         reference__display_code="source",
     )
-    assert trace.organization_id == organization.pk
+    assert trace.organization.pk == organization.pk
     assert trace.data_type.value_type == "json"
     assert trace.value == '{"siren": "917432254"}'
     previous.refresh_from_db()

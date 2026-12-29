@@ -1,7 +1,12 @@
 """Organization models."""
 
 from .address import OrganizationAtlasAddress
-from .data import OrganizationAtlasData, OrganizationAtlasDataType
+from .data import (
+    OrganizationAtlasData,
+    OrganizationAtlasDataType,
+    OrganizationAtlasOrganizationData,
+    OrganizationAtlasPersonData,
+)
 from .document import OrganizationAtlasDocument
 from .event import OrganizationAtlasEvent
 from .extraction import OrganizationAtlasExtractionProposal
@@ -15,6 +20,7 @@ from .integration import (
 from .organization import OrganizationAtlasOrganization
 from .party_role import OrganizationAtlasPartyRole
 from .person import OrganizationAtlasPerson
+from .person_match import OrganizationAtlasPersonMatch
 from .reference import (
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
@@ -34,6 +40,8 @@ __all__ = [
     "OrganizationAtlasAddress",
     "OrganizationAtlasData",
     "OrganizationAtlasDataType",
+    "OrganizationAtlasOrganizationData",
+    "OrganizationAtlasPersonData",
     "OrganizationAtlasDocument",
     "OrganizationAtlasEvent",
     "OrganizationAtlasExtractionProposal",
@@ -46,6 +54,7 @@ __all__ = [
     "OrganizationAtlasPartyRole",
     "OrganizationAtlasOrganizationRelation",
     "OrganizationAtlasPerson",
+    "OrganizationAtlasPersonMatch",
     "OrganizationAtlasProviderModel",
     "OrganizationAtlasReference",
     "OrganizationAtlasReferenceCategory",

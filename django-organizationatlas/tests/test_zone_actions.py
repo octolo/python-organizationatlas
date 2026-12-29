@@ -1,3 +1,4 @@
+from datetime import date
 from unittest.mock import patch
 
 import pytest
@@ -8,8 +9,12 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
+    OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
 )
+from django_organizationatlas.managers.party_role import party_role
+from django_organizationatlas.services.events import save_zone_action_events
+from django_organizationatlas.services.persons import save_zone_action_persons
 
 
 def _organization(country_code="FR"):
@@ -678,37 +683,39 @@ def test_officers_action_saves_people_and_updates_them():
         rows[0]["address_json"] = {"address_line1": "2 rue B", "postal_code": "75001", "city": "Paris"}
         second = client.post(url, {"action": "save_all_zone_action_results"})
 
-    people = OrganizationAtlasPerson.objects.order_by("last_name")
+    people = OrganizationAtlasPartyRole.objects.order_by("person__last_name")
     president = people.get(metadata__reference="president-1")
     holding = people.get(metadata__reference="holding-1")
-    persons_url = reverse("admin:django_organizationatlas_organizationatlasperson_changelist")
+    persons_url = reverse("admin:django_organizationatlas_organizationatlaspartyrole_changelist")
     assert first.status_code == 302
     assert second.status_code == 302
-    assert first.url == f"{persons_url}?organization_id={organization.pk}"
+    assert first.url == (
+        f"{persons_url}?subject_object_id={organization.pk}&subject_content_type__model=organizationatlasorganization"
+    )
     assert people.count() == 2
-    assert president.officer_or_owner == "officer"
-    assert president.first_name == "Alice Marie"
-    assert president.last_name == "Martin"
-    assert str(president.birth_date) == "1975-03-12"
+    assert president.kind == "officer"
+    assert president.person.first_name == "Alice Marie"
+    assert president.person.last_name == "Martin"
+    assert str(president.person.birth_date) == "1975-03-12"
     assert str(president.valid_from) == "2019-06-01"
     assert str(president.valid_to) == "2024-03-01"
     assert president.source == "inpi"
-    assert president.role == "Président de SAS"
+    assert president.title == "Président de SAS"
     assert president.metadata["role"] == "Président de SAS"
-    assert holding.role == "Gérant"
-    assert holding.person_kind == "legal"
-    assert holding.denomination == "HOLDING"
-    assert holding.first_name == ""
-    assert holding.last_name == ""
+    assert holding.title == "Gérant"
+    assert holding.person.person_kind == "legal"
+    assert holding.person.denomination == "HOLDING"
+    assert holding.person.first_name == ""
+    assert holding.person.last_name == ""
     assert holding.metadata["represented_siren"] == "123456789"
     assert holding.metadata["active"] is False
-    addresses = list(president.addresses.order_by("created_at"))
+    addresses = list(president.person.addresses.order_by("created_at"))
     assert len(addresses) == 2
     assert addresses[0].address["city"] == "Courbevoie"
     assert addresses[0].valid_to is not None
     assert addresses[1].address["city"] == "Paris"
     assert addresses[1].valid_to is None
-    assert holding.addresses.count() == 0
+    assert holding.person.addresses.count() == 0
 
 
 @pytest.mark.django_db
@@ -734,13 +741,226 @@ def test_beneficial_owners_action_saves_owners():
     ):
         response = _client().post(url, {"action": "save_all_zone_action_results"})
 
-    owner = OrganizationAtlasPerson.objects.get()
+    owner = OrganizationAtlasPartyRole.objects.get()
     assert response.status_code == 302
-    assert owner.officer_or_owner == "owner"
-    assert owner.first_name == "Jean"
-    assert owner.last_name == "Dupont"
-    assert str(owner.birth_date) == "1980-05-01"
+    assert owner.kind == "owner"
+    assert owner.person.first_name == "Jean"
+    assert owner.person.last_name == "Dupont"
+    assert str(owner.person.birth_date) == "1980-05-01"
     assert owner.metadata["birth_date"] == "1980-05"
     assert owner.metadata["percentage"] == 50
     assert owner.metadata["voting_percentage"] == 60
     assert owner.metadata["reference"] == "owner-1"
+
+
+def _import_officers(organization, *rows):
+    with patch("django_organizationatlas.services.persons.call_zone_action", return_value=rows):
+        return save_zone_action_persons(organization, "get_organization_officers")
+
+
+@pytest.mark.django_db
+def test_one_representative_can_hold_several_offices():
+    organization = _organization()
+    base = {"first_name": "Alice", "last_name": "Martin", "backend": "inpi", "reference": "1"}
+    rows = [
+        {**base, "role": "Chair", "valid_from": "2010-01-01", "valid_to": "2015-01-01"},
+        {**base, "role": "Chair", "valid_from": "2020-01-01"},
+        {**base, "role": "Manager", "valid_from": "2020-01-01"},
+    ]
+    assert _import_officers(organization, *rows) == (3, 0, 0)
+    assert _import_officers(organization, *rows) == (0, 0, 3)
+    assert OrganizationAtlasPerson.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_two_companies_of_the_same_name_stay_apart():
+    organization = _organization()
+    rows = [
+        {"entity_name": "HOLDING", "role": "Chair", "represented_siren": siren, "backend": "inpi"}
+        for siren in ("123456789", "987654321")
+    ]
+    assert _import_officers(organization, *rows) == (2, 0, 0)
+    assert _import_officers(organization, *rows) == (0, 0, 2)
+
+
+@pytest.mark.django_db
+def test_a_birth_month_completed_by_the_provider_stays_a_month():
+    row = {
+        "first_name": "Alice",
+        "last_name": "Martin",
+        "birth_date": "1980-05-01",
+        "backend": "inpi",
+        "metadata": {"individu": {"descriptionPersonne": {"dateDeNaissance": "1980-05"}}},
+    }
+    _import_officers(_organization(), row)
+    assert str(OrganizationAtlasPerson.objects.get().birth) == "1980-05"
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reference", ["", "1"])
+def test_an_import_applies_only_what_is_new_at_the_provider(reference):
+    organization = _organization()
+    row = {
+        "first_name": "Alice",
+        "last_name": "Martin",
+        "role": "Administrateur",
+        "birth_date": "1980-05",
+        "address": "1 rue A",
+        "backend": "inpi",
+        "reference": reference,
+    }
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.role = party_role("board_member")
+    office.title = "Administratrice"
+    office.valid_from = date(2020, 1, 1)
+    office.save()
+    office.person.last_name = "Durand"
+    office.person.birth_date = date(1981, 6, 9)
+    office.person.save()
+    address = office.person.addresses.get()
+    address.address = {"address_line1": "2 rue B"}
+    address.save()
+
+    # The provider only repeats itself.
+    assert _import_officers(organization, row) == (0, 0, 1)
+    assert _import_officers(organization, {**row, "valid_to": "2024-01-01"}) == (0, 1, 0)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (office.role.code, office.title) == ("BOARD_MEMBER", "Administratrice")
+    assert (office.valid_from, office.valid_to) == (date(2020, 1, 1), date(2024, 1, 1))
+    assert (office.person.last_name, str(office.person.birth)) == ("Durand", "1981-06-09")
+    assert office.person.addresses.get().address == {"address_line1": "2 rue B"}
+
+    # Without a reference, another birth date would be another person.
+    birth = {"birth_date": "1981-07"} if reference else {}
+    news = {**row, **birth, "valid_from": "2021-01-01", "valid_to": "2024-01-01"}
+    assert _import_officers(organization, news) == (0, 1, 0)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (office.title, office.valid_from) == ("Administratrice", date(2021, 1, 1))
+    assert (office.person.last_name, str(office.person.birth)) == ("Durand", "1981-07" if reference else "1981-06-09")
+
+
+@pytest.mark.django_db
+def test_an_import_leaves_a_holder_chosen_by_hand():
+    organization = _organization()
+    row = {"first_name": "Alice", "last_name": "Martin", "role": "Chair", "backend": "inpi", "reference": "1"}
+    _import_officers(organization, row)
+    chosen = OrganizationAtlasPerson.objects.create(first_name="A.", last_name="Durand", source="manual")
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.party = chosen
+    office.save()
+    _import_officers(organization, row)
+    chosen.refresh_from_db()
+    assert (OrganizationAtlasPartyRole.objects.get().person, chosen.last_name) == (chosen, "Durand")
+
+
+@pytest.mark.django_db
+def test_an_import_updates_only_what_is_new_in_an_event():
+    organization = _organization()
+    row = {"title": "Vote", "description": "One", "backend": "balo", "reference": "1"}
+    with patch("django_organizationatlas.services.events.call_zone_action", return_value=[row]):
+        save_zone_action_events(organization, "get_organization_events")
+        event = OrganizationAtlasEvent.objects.get()
+        event.title = "Annual vote"
+        event.save()
+        row["description"] = "Two"
+        assert save_zone_action_events(organization, "get_organization_events") == (0, 1, 0)
+    event.refresh_from_db()
+    assert (event.title, event.description) == ("Annual vote", "Two")
+
+
+ALICE = {"first_name": "Alice", "last_name": "Martin", "role": "Chair", "backend": "inpi"}
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reference", ["", "1"])
+def test_another_holder_from_the_same_source_is_left_alone(reference):
+    organization = _organization()
+    row = {**ALICE, "reference": reference, "address": "1 rue A"}
+    _import_officers(organization, row)
+    bob = OrganizationAtlasPerson.objects.create(first_name="Bob", last_name="Durand", source="inpi")
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.party = bob
+    office.save()
+    assert _import_officers(organization, row) == (0, 0, 1)
+    _import_officers(organization, {**row, "address": "2 rue B"})
+    bob.refresh_from_db()
+    assert (OrganizationAtlasPartyRole.objects.get().person, bob.last_name) == (bob, "Durand")
+    assert not bob.addresses.exists()
+
+
+@pytest.mark.django_db
+def test_a_new_office_updates_the_person_it_names():
+    organization = _organization()
+    _import_officers(organization, {**ALICE, "reference": "1"})
+    _import_officers(organization, {**ALICE, "reference": "1", "last_name": "Durand", "role": "Manager"})
+    assert OrganizationAtlasPerson.objects.get().last_name == "Durand"
+    assert OrganizationAtlasPartyRole.objects.count() == 2
+
+
+@pytest.mark.django_db
+def test_a_provider_can_confirm_a_corrected_title():
+    organization = _organization()
+    _import_officers(organization, ALICE)
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.title = "President"
+    office.save()
+    assert _import_officers(organization, {**ALICE, "role": "President"}) == (0, 1, 0)
+    assert OrganizationAtlasPartyRole.objects.get().title == "President"
+
+
+@pytest.mark.django_db
+def test_a_missing_siren_is_not_another_company():
+    organization = _organization()
+    row = {"entity_name": "HOLDING", "role": "Chair", "backend": "inpi"}
+    _import_officers(organization, {**row, "represented_siren": "123456789"})
+    _import_officers(organization, row)
+    assert OrganizationAtlasPerson.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_an_unchanged_import_keeps_a_corrected_percentage():
+    organization = _organization()
+    row = {**ALICE, "percentage": 50}
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.metadata["percentage"] = 40
+    office.save()
+    _import_officers(organization, row)
+    office.refresh_from_db()
+    assert office.metadata["percentage"] == 40
+    _import_officers(organization, {**row, "percentage": 60})
+    office.refresh_from_db()
+    assert office.metadata["percentage"] == 60
+
+
+@pytest.mark.django_db
+def test_an_address_entered_by_hand_is_the_only_open_one():
+    organization = _organization()
+    row = {**ALICE, "address": "1 rue A"}
+    _import_officers(organization, row)
+    person = OrganizationAtlasPerson.objects.get()
+    person.addresses.all().delete()
+    by_hand = person.addresses.create(
+        organization=organization, address={"address_line1": "2 rue B"}, source="manual", valid_from=date(2020, 1, 1)
+    )
+    _import_officers(organization, row)
+    assert person.addresses.get(valid_to__isnull=True) == by_hand
+    _import_officers(organization, {**row, "address": "3 rue C"})
+    assert person.addresses.get(valid_to__isnull=True).address == {"address_line1": "3 rue C"}
+
+
+@pytest.mark.django_db
+def test_imported_dates_keep_their_precision():
+    organization = _organization()
+    row = {**ALICE, "reference": "1", "birth_date": "1980-05", "valid_from": "2020", "valid_to": "2024-03"}
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (str(office.start), str(office.end), office.valid_to) == ("2020", "2024-03", date(2024, 3, 31))
+    _import_officers(organization, {**row, "birth_date": "1980-06", "valid_to": "2024-04"})
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (str(office.end), str(office.person.birth)) == ("2024-04", "1980-06")
+    office.person.birth_date = date(1980, 7, 9)
+    office.person.save()
+    _import_officers(organization, {**row, "birth_date": "1980-06-01"})
+    assert str(OrganizationAtlasPerson.objects.get().birth) == "1980-06-01"

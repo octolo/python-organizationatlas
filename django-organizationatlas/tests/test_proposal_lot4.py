@@ -7,7 +7,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document, extract_stored_event
 from django_organizationatlas.services.proposals import (
@@ -17,6 +17,8 @@ from django_organizationatlas.services.proposals import (
     choose_person,
     reject_proposal,
 )
+
+from tests.people import create_role
 
 
 def _organization(code="351058151"):
@@ -67,7 +69,7 @@ def test_officer_does_not_depend_on_unrelated_events(tmp_path, settings):
     assert officer.payload.get("review_status") != "blocked"
     accept_proposal(person)
     applied = accept_proposal(officer)
-    assert applied.last_name == "Dupont"
+    assert applied.person.last_name == "Dupont"
 
 
 @pytest.mark.django_db
@@ -91,7 +93,7 @@ def test_group_apply_rolls_back_when_a_dependent_proposal_fails(tmp_path, settin
     officer.refresh_from_db()
     assert person.applied is False
     assert officer.applied is False
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert not OrganizationAtlasPartyRole.objects.filter(organization=document.organization).exists()
 
 
 @pytest.mark.django_db
@@ -135,11 +137,10 @@ def test_closing_a_mandate_without_a_date_does_not_invent_one():
         source="manual",
         country_code="FR",
     )
-    president = OrganizationAtlasPerson.objects.create(
+    president = create_role(
         organization=organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="Président",
+        title="Président",
         first_name="Lionel",
         last_name="Brahami",
         source="manual",
@@ -163,7 +164,7 @@ def test_closing_a_mandate_without_a_date_does_not_invent_one():
     closing = event.extraction_proposals.get(action="close_officer")
     for person_proposal in event.extraction_proposals.filter(action="add_person"):
         if (person_proposal.payload or {}).get("identity") == "ambiguous":
-            choose_person(person_proposal, president.pk)
+            choose_person(person_proposal, president.party_object_id)
         accept_proposal(person_proposal)
     with pytest.raises(ProposalReviewError):
         accept_proposal(closing)

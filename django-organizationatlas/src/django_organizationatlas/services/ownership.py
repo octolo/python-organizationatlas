@@ -94,7 +94,7 @@ def _accumulate_organization(organization_id, stack, memo):
     if key in stack or organization_id is None:
         return {}
     stack.add(key)
-    relations = list(_open_shareholder_relations(organization_id))
+    relations = _without_repeated_reports(_open_shareholder_relations(organization_id), "stakeholder")
     derived = _derived_percentages(relations)
     totals = {}
     for relation in relations:
@@ -117,7 +117,7 @@ def _accumulate_grouping(grouping_id, stack, memo):
         return {}
     stack.add(key)
     totals = {}
-    for role in _open_member_roles(grouping_id):
+    for role in _without_repeated_reports(_open_member_roles(grouping_id), "party"):
         weight = _usable_percentage(role.percentage)
         if not weight:
             continue
@@ -129,7 +129,7 @@ def _accumulate_grouping(grouping_id, stack, memo):
 
 def _apply_holder(totals, holder, weight, stack, memo, *, direct):
     if isinstance(holder, OrganizationAtlasPerson):
-        _add(totals, holder.pk, weight, direct=direct)
+        _add(totals, holder.same_as_id or holder.pk, weight, direct=direct)
         return
     if isinstance(holder, OrganizationAtlasOrganization):
         upstream = _accumulate_organization(holder.pk, stack, memo)
@@ -139,6 +139,27 @@ def _apply_holder(totals, holder, weight, stack, memo, *, direct):
         return
     for person_id, accum in upstream.items():
         _add(totals, person_id, accum.total * weight / Decimal(100), direct=False)
+
+
+def _without_repeated_reports(holdings, holder_name: str) -> list:
+    """Keep one record of each person: its other records report the same holding from another source."""
+    holdings = list(holdings)
+    reports: dict[int, dict[int, list]] = {}
+    for holding in holdings:
+        holder = getattr(holding, holder_name)
+        if isinstance(holder, OrganizationAtlasPerson):
+            records = reports.setdefault(holder.same_as_id or holder.pk, {})
+            records.setdefault(holder.pk, []).append(holding)
+    repeated: set[int] = set()
+    for records in reports.values():
+        kept = max(records, key=lambda pk: (_reported_size(records[pk]), -pk))
+        repeated.update(holding.pk for pk, rows in records.items() if pk != kept for holding in rows)
+    return [holding for holding in holdings if holding.pk not in repeated]
+
+
+def _reported_size(holdings) -> tuple:
+    percentage = sum((_usable_percentage(row.percentage) or Decimal(0) for row in holdings), Decimal(0))
+    return percentage, sum((getattr(row, "shares_count", None) or Decimal(0) for row in holdings), Decimal(0))
 
 
 def _open_member_roles(grouping_id):

@@ -22,6 +22,8 @@ from django_organizationatlas.models import (
 )
 from django_organizationatlas.services.ownership import beneficial_owners, ownership_interests
 
+from tests.people import create_role
+
 
 def _organization(name, code):
     return OrganizationAtlasOrganization.objects.create(
@@ -33,12 +35,12 @@ def _organization(name, code):
 
 
 def _person(organization, first_name):
-    return OrganizationAtlasPerson.objects.create(
+    return create_role(
         organization=organization,
-        officer_or_owner="owner",
+        owner=True,
         first_name=first_name,
         last_name="Durand",
-    )
+    ).person
 
 
 def _reference(category_name, code):
@@ -86,18 +88,12 @@ def test_gender_is_limited_to_a_natural_person():
 
 @pytest.mark.django_db
 def test_person_form_uses_selects_and_requires_a_legal_denomination():
-    organization = _organization("Octolo", "917432254")
     form = OrganizationAtlasPersonForm()
     assert isinstance(form.fields["person_kind"].widget, forms.Select)
-    assert isinstance(form.fields["officer_or_owner"].widget, forms.Select)
     assert isinstance(form.fields["gender"].widget, forms.Select)
     assert not isinstance(form.fields["gender"].widget, forms.RadioSelect)
 
-    legal = OrganizationAtlasPerson(
-        organization=organization,
-        officer_or_owner="officer",
-        person_kind="legal",
-    )
+    legal = OrganizationAtlasPerson(person_kind="legal")
     with pytest.raises(ValidationError) as error:
         legal.full_clean()
     assert "denomination" in error.value.message_dict
@@ -108,17 +104,16 @@ def test_person_form_uses_selects_and_requires_a_legal_denomination():
 
 
 @pytest.mark.django_db
-def test_person_admin_shows_the_role_and_source_under_the_main_columns():
+def test_role_admin_shows_the_role_and_source_under_the_main_columns():
     organization = _organization("Octolo", "917432254")
     gender = _reference("Gender", "male")
     gender.description = "Male person"
     gender.save(update_fields=["description"])
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
-        officer_or_owner="officer",
         first_name="Alice",
         last_name="Martin",
-        role="Président de SAS",
+        title="Président de SAS",
         source="inpi",
         country_code="FR",
     )
@@ -126,7 +121,7 @@ def test_person_admin_shows_the_role_and_source_under_the_main_columns():
     client = Client()
     client.force_login(user)
 
-    response = client.get(reverse("admin:django_organizationatlas_organizationatlasperson_changelist"))
+    response = client.get(reverse("admin:django_organizationatlas_organizationatlaspartyrole_changelist"))
     html = response.content.decode()
 
     assert response.status_code == 200
@@ -136,8 +131,9 @@ def test_person_admin_shows_the_role_and_source_under_the_main_columns():
     assert "FR/inpi" in html
     assert html.index("Alice Martin") < html.index("Président de SAS")
     assert html.index("Octolo") < html.index("FR/inpi")
-    assert "Male person" in html
-    assert "male - Male person" not in html
+    people = client.get(reverse("admin:django_organizationatlas_organizationatlasperson_changelist")).content.decode()
+    assert "Male person" in people
+    assert "male - Male person" not in people
 
 
 @pytest.mark.django_db
@@ -171,7 +167,9 @@ def test_indivision_lists_members_and_a_representative_with_dates():
 
     assert alice_role.valid_from == date(2020, 6, 1)
     assert alice_role.valid_to is None
-    assert OrganizationAtlasPartyRole.objects.filter(subject_object_id=indivision.pk).count() == 3
+    assert (
+        OrganizationAtlasPartyRole.objects.filter(subject_content_type__model="organizationatlasgrouping").count() == 3
+    )
 
 
 @pytest.mark.django_db

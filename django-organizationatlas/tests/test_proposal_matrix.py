@@ -5,7 +5,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
@@ -13,6 +13,8 @@ from django_organizationatlas.services.proposals import (
     accept_proposal,
     change_destination,
 )
+
+from tests.people import create_role
 
 
 def _organization(code):
@@ -68,20 +70,19 @@ def test_two_meetings_of_the_same_type_on_the_same_day_stay_distinct(tmp_path, s
 @pytest.mark.django_db
 def test_apply_detects_a_business_change_made_after_the_proposal(tmp_path, settings):
     organization = _organization("p07m")
-    person = OrganizationAtlasPerson.objects.create(
+    person = create_role(
         organization=organization,
-        officer_or_owner="officer",
         person_kind="natural",
         first_name="Jean",
         last_name="Dupont",
-        role="Directeur général",
+        title="Directeur général",
         source="manual",
         country_code="FR",
     )
     document = _document(tmp_path, settings, "M. Jean Dupont, directeur général.", organization)
     extract_stored_document(document)
-    person.role = "Président"
-    person.save(update_fields=["role", "updated_at"])
+    person.title = "Président"
+    person.save(update_fields=["title", "updated_at"])
     officer = document.extraction_proposals.get(action="add_officer")
 
     with pytest.raises(ProposalReviewError):
@@ -90,7 +91,7 @@ def test_apply_detects_a_business_change_made_after_the_proposal(tmp_path, setti
 
     person.refresh_from_db()
     officer.refresh_from_db()
-    assert person.role == "Président"
+    assert person.title == "Président"
     assert officer.applied is False
 
 
@@ -115,7 +116,7 @@ def test_place_fact_cannot_be_reclassified_as_an_officer(tmp_path, settings):
 
     kept.refresh_from_db()
     assert kept.action == "keep_fact"
-    assert not OrganizationAtlasPerson.objects.filter(organization=organization).exists()
+    assert not OrganizationAtlasPartyRole.objects.filter(organization=organization).exists()
 
 
 @pytest.mark.django_db

@@ -9,6 +9,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
     OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
@@ -19,6 +20,8 @@ from django_organizationatlas.services.proposals import (
     choose_person,
     reject_proposal,
 )
+
+from tests.people import create_role
 
 
 def _document(tmp_path, settings, text: str) -> OrganizationAtlasDocument:
@@ -60,27 +63,25 @@ def test_rejected_proposal_is_not_applied(tmp_path, settings):
     assert coverage["review_ms_avg"] >= 0
     with pytest.raises(ProposalReviewError):
         accept_proposal(officer, force=True)
-    assert not OrganizationAtlasPerson.objects.filter(organization=document.organization).exists()
+    assert not OrganizationAtlasPartyRole.objects.filter(organization=document.organization).exists()
 
 
 @pytest.mark.django_db
 def test_homonyms_block_apply_until_a_person_is_chosen(tmp_path, settings):
     document = _document(tmp_path, settings, "M. Jean Dupont, directeur général.")
-    first = OrganizationAtlasPerson.objects.create(
+    first = create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="administrateur",
+        title="administrateur",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
         country_code="FR",
     )
-    second = OrganizationAtlasPerson.objects.create(
+    second = create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="gérant",
+        title="gérant",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
@@ -92,21 +93,23 @@ def test_homonyms_block_apply_until_a_person_is_chosen(tmp_path, settings):
 
     assert officer.payload["identity"] == "ambiguous"
     assert person.payload["identity"] == "ambiguous"
-    assert {item["id"] for item in officer.payload["candidates"]} == {first.pk, second.pk}
+    assert {item["id"] for item in officer.payload["candidates"]} == {first.party_object_id, second.party_object_id}
     assert officer.target_object_id is None
     with pytest.raises(ProposalReviewError):
         accept_proposal(officer)
 
-    choose_person(person, first.pk)
+    choose_person(person, first.party_object_id)
     accept_proposal(person)
-    officer.payload = {**officer.payload, "chosen_person_id": first.pk}
+    officer.payload = {**officer.payload, "chosen_person_id": first.party_object_id}
     officer.save(update_fields=["payload"])
     chosen = accept_proposal(officer)
 
-    assert chosen == first
+    assert chosen.person == first.person
+    assert chosen.title == "directeur général"
     officer.refresh_from_db()
     assert officer.applied is True
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization, last_name="Dupont").count() == 2
+    assert OrganizationAtlasPerson.objects.filter(last_name="Dupont").count() == 2
+    assert first.person.roles.count() == 2
 
 
 @pytest.mark.django_db
@@ -167,8 +170,8 @@ def test_officer_waits_for_the_event_proposal(tmp_path, settings):
     with pytest.raises(ProposalReviewError):
         accept_proposal(officer)
     accept_proposal(person_proposal)
-    person = accept_proposal(officer)
-    assert person.last_name == "Dupont"
+    role = accept_proposal(officer)
+    assert role.person.last_name == "Dupont"
 
 
 @pytest.mark.django_db
@@ -196,21 +199,19 @@ def test_rejected_event_blocks_dependent_officer(tmp_path, settings):
 @pytest.mark.django_db
 def test_choose_person_unblocks_homonym_apply(tmp_path, settings):
     document = _document(tmp_path, settings, "M. Jean Dupont, directeur général.")
-    first = OrganizationAtlasPerson.objects.create(
+    first = create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="administrateur",
+        title="administrateur",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
         country_code="FR",
     )
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=document.organization,
-        officer_or_owner="officer",
         person_kind="natural",
-        role="gérant",
+        title="gérant",
         first_name="Jean",
         last_name="Dupont",
         source="manual",
@@ -219,12 +220,12 @@ def test_choose_person_unblocks_homonym_apply(tmp_path, settings):
     extract_stored_document(document)
     officer = document.extraction_proposals.get(action="add_officer")
     person = document.extraction_proposals.get(action="add_person")
-    choose_person(person, first.pk)
-    choose_person(officer, first.pk)
+    choose_person(person, first.party_object_id)
+    choose_person(officer, first.party_object_id)
     officer.refresh_from_db()
-    assert officer.payload["chosen_person_id"] == first.pk
+    assert officer.payload["chosen_person_id"] == first.party_object_id
     accept_proposal(person)
-    assert accept_proposal(officer) == first
+    assert accept_proposal(officer).person == first.person
 
 
 @pytest.mark.django_db
@@ -281,7 +282,9 @@ def test_group_apply_respects_dependency_order(tmp_path, settings):
     coverage = document.search_data["coverage"]
     applied = document.extraction_proposals.filter(applied=True).count()
     assert document.extraction_proposals.filter(applied=False).count() == 0
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization, last_name="Dupont").exists()
+    assert OrganizationAtlasPartyRole.objects.filter(
+        organization=document.organization, person__last_name="Dupont"
+    ).exists()
     assert coverage["proposals_applied"] == applied
     assert coverage["proposals_applied_unchanged"] == applied
     assert coverage["proposals_corrected"] == 0

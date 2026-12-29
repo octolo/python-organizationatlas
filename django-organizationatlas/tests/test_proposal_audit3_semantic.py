@@ -7,7 +7,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
     OrganizationAtlasStakeholderRelation,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
@@ -19,6 +19,8 @@ from django_organizationatlas.services.proposals import (
     change_destination,
 )
 from organizationatlas.extraction import ai as extraction_ai
+
+from tests.people import create_role
 
 
 def _organization(code):
@@ -77,7 +79,7 @@ def _is_false_proposal(code, row):
 
 def _business_writes(organization):
     return {
-        "people": OrganizationAtlasPerson.objects.filter(organization=organization).count(),
+        "people": OrganizationAtlasPartyRole.objects.filter(organization=organization).count(),
         "events": OrganizationAtlasEvent.objects.filter(organization=organization).count(),
         "stakes": OrganizationAtlasStakeholderRelation.objects.filter(to_organization=organization).count(),
     }
@@ -398,7 +400,7 @@ def test_destination_change_and_group_accept_cannot_bypass_the_guard(tmp_path, s
             accept_proposals(pending)
         except ProposalReviewError:
             pass
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == 0
+    assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() == 0
 
 
 @pytest.mark.django_db
@@ -463,7 +465,7 @@ def test_legitimate_officer_event_and_holding_can_still_be_applied(tmp_path, set
     accept_proposal(stakeholder)
     if event is not None:
         accept_proposal(event)
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() >= 1
+    assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() >= 1
     assert OrganizationAtlasStakeholderRelation.objects.filter(to_organization=document.organization).count() == 1
     if event is not None:
         assert OrganizationAtlasEvent.objects.filter(organization=document.organization).exists()
@@ -609,13 +611,13 @@ def test_s14_invalid_llm_officer_is_not_promoted(tmp_path, settings, monkeypatch
         if str((proposal.payload or {}).get("name") or "") in {"{}", "17"} or (proposal.payload or {}).get("role") == 17
     ]
     assert not invalid
-    before = OrganizationAtlasPerson.objects.filter(organization=document.organization).count()
+    before = OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count()
     for proposal in document.extraction_proposals.filter(action="add_officer"):
         name = (proposal.payload or {}).get("name")
         if name in ({}, 17, "17") or not isinstance(name, str):
             with pytest.raises(ProposalReviewError):
                 accept_proposal(proposal)
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == before
+    assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() == before
 
 
 @pytest.mark.django_db
@@ -646,20 +648,19 @@ def test_unmapped_claim_is_kept_without_a_business_write(tmp_path, settings, mon
     ]
     assert kept
     assert document.extraction_proposals.filter(action__in=["add_officer", "add_event", "add_stakeholder"]).count() == 0
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == 0
+    assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() == 0
     assert OrganizationAtlasEvent.objects.filter(organization=document.organization).count() == 0
 
 
 @pytest.mark.django_db
 def test_partial_person_mention_stays_in_review(tmp_path, settings):
     organization = _organization("partial1")
-    OrganizationAtlasPerson.objects.create(
+    create_role(
         organization=organization,
-        officer_or_owner="officer",
         person_kind="natural",
         first_name="Jean",
         last_name="Dupont",
-        role="président",
+        title="président",
         source="manual",
         country_code="FR",
     )
@@ -688,16 +689,16 @@ def test_partial_person_mention_stays_in_review(tmp_path, settings):
     )
     with pytest.raises(ProposalReviewError):
         accept_proposal(proposal)
-    assert OrganizationAtlasPerson.objects.filter(organization=organization, first_name="").count() == 0
-    assert OrganizationAtlasPerson.objects.filter(organization=organization).count() == 1
+    assert OrganizationAtlasPartyRole.objects.filter(organization=organization, person__first_name="").count() == 0
+    assert OrganizationAtlasPartyRole.objects.filter(organization=organization).count() == 1
 
 
 @pytest.mark.django_db
 def test_nearby_legal_names_are_not_merged(tmp_path, settings):
     organization = _organization("legal1")
-    existing = OrganizationAtlasPerson.objects.create(
+    existing = create_role(
         organization=organization,
-        officer_or_owner="owner",
+        owner=True,
         person_kind="legal",
         denomination="HOLDING SAS",
         source="manual",
@@ -715,12 +716,12 @@ def test_nearby_legal_names_are_not_merged(tmp_path, settings):
     assert person.payload.get("name") == "HOLDING GROUP SAS"
     assert person.payload.get("person_kind") == "legal"
     assert person.payload.get("identity") == "new"
-    assert existing.pk not in {item.get("id") for item in person.payload.get("candidates") or []}
+    assert existing.party_object_id not in {item.get("id") for item in person.payload.get("candidates") or []}
     accept_proposal(person)
     accept_proposal(stakeholder)
     names = set(
-        OrganizationAtlasPerson.objects.filter(organization=organization, person_kind="legal").values_list(
-            "denomination", flat=True
+        OrganizationAtlasPartyRole.objects.filter(organization=organization, person__person_kind="legal").values_list(
+            "person__denomination", flat=True
         )
     )
     assert names == {"HOLDING SAS", "HOLDING GROUP SAS"}

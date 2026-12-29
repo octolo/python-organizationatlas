@@ -1,22 +1,17 @@
 from django import forms
 from django.utils.translation import gettext_lazy as _
 
-from ..models.person import GENDER_CATEGORIES, OrganizationAtlasPerson
+from ..models.person import GENDER_CATEGORIES, ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE, OrganizationAtlasPerson
 from ..models.reference import OrganizationAtlasReference
 
 
 class OrganizationAtlasPersonForm(forms.ModelForm):
-    """Form with select lists for the person kind, role and gender."""
+    """Form with select lists for the person kind and gender."""
 
     person_kind = forms.ChoiceField(
         choices=OrganizationAtlasPerson._meta.get_field("person_kind").choices or (),
         widget=forms.Select,
         label=_("Type"),
-    )
-    officer_or_owner = forms.ChoiceField(
-        choices=OrganizationAtlasPerson._meta.get_field("officer_or_owner").choices or (),
-        widget=forms.Select,
-        label=_("Person Type"),
     )
     gender = forms.ModelChoiceField(
         queryset=OrganizationAtlasReference.objects.filter(
@@ -31,16 +26,12 @@ class OrganizationAtlasPersonForm(forms.ModelForm):
     class Meta:
         model = OrganizationAtlasPerson
         fields = [
-            "organization",
+            "code",
             "person_kind",
-            "officer_or_owner",
-            "role",
-            "valid_from",
-            "valid_to",
             "denomination",
             "first_name",
             "last_name",
-            "birth_date",
-            "gender",
+            "usual_name",
+            *ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE,
             "metadata",
         ]

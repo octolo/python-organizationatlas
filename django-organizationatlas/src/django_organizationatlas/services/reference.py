@@ -151,7 +151,8 @@ def _reconcile_data_values(category_names):
             has_dynamic_reference=Exists(dynamic_reference),
         )
         .filter(has_dynamic_reference=False)
-        .select_related("data_type__category", "organization")
+        .select_related("data_type__category")
+        .prefetch_related("owner")
         .only(
             "pk",
             "value",
@@ -159,13 +160,14 @@ def _reconcile_data_values(category_names):
             "data_type__data_type",
             "data_type__category__name",
             "data_type__category__country_code",
-            "organization__country_code",
+            "content_type",
+            "object_id",
         )
     )
-    for row in data.iterator():
+    for row in data.iterator(chunk_size=2000):
         country = row.country_code
         if not country or country == USER_COUNTRY_CODE:
-            country = row.organization.country_code or ""
+            country = row.owner_country
         category = row.data_type.category
         key = (
             category.name if category else category_name(row.data_type.data_type),

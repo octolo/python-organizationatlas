@@ -65,7 +65,6 @@ from .timeline import (
 from .data import OrganizationAtlasDataInline
 from .feature import OrganizationAtlasFeatureManagerInline
 from .integration import OrganizationAtlasOrganizationIntegrationInline
-from .person import OrganizationAtlasPersonInline
 from .related_object import OrganizationAtlasRelatedObjectInline
 from .relation import OrganizationAtlasOrganizationRelationInline
 from .party import OrganizationAtlasPartyRoleInline
@@ -153,6 +152,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     actions = ["run_selected_organization_actions"]
     readonly_fields = [
         "named_id",
+        "uuid",
         "is_duplicate",
         "visual_identity_display",
         "preferred_data_display",
@@ -162,7 +162,6 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     inlines = [
         OrganizationAtlasDataInline,
         OrganizationAtlasAddressInline,
-        OrganizationAtlasPersonInline,
         OrganizationAtlasStakeholderRelationInline,
         OrganizationAtlasPartyRoleInline,
         OrganizationAtlasFeatureManagerInline,
@@ -267,6 +266,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             None,
             [
                 *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
+                "uuid",
                 "is_duplicate",
                 "visual_identity_display",
                 "preferred_data_display",
@@ -414,12 +414,9 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             request,
             saved_label % {"created": created, "updated": updated, "skipped": skipped},
         )
-        return redirect(
-            "{}?organization_id={}".format(
-                reverse(f"admin:django_organizationatlas_{saved_model}_changelist"),
-                obj.pk,
-            )
-        )
+        if saved_model == "organizationatlaspartyrole":
+            return redirect(self._party_role_url(obj))
+        return redirect(self._organization_list_url(saved_model, obj, "organization_id"))
 
     @admin.action(description=_("Save all"))
     def save_all_zone_action_results(self, request, queryset):
@@ -666,8 +663,8 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     @admin_boost_view("redirect", _("Data"), dropdown=_ASSOCIATED_DATA)
     def list_data(self, request, obj):
-        url = reverse("admin:django_organizationatlas_organizationatlasdata_changelist")
-        return f"{url}?organization_id={obj.pk}"
+        url = reverse("admin:django_organizationatlas_organizationatlasorganizationdata_changelist")
+        return f"{url}?object_id={obj.pk}"
 
     @admin_boost_view("redirect", _("Address"), dropdown=_ASSOCIATED_DATA)
     def list_address(self, request, obj):
@@ -689,7 +686,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     @admin_boost_view("redirect", _("Persons"), dropdown=_ASSOCIATED_DATA)
     def list_persons(self, request, obj):
-        return self._organization_list_url("organizationatlasperson", obj, "organization_id")
+        return self._party_role_url(obj)
 
     @admin_boost_view("redirect", _("Person addresses"), dropdown=_ASSOCIATED_DATA)
     def list_person_addresses(self, request, obj):
@@ -755,6 +752,10 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             params["partial"] = "1"
         encoded = params.urlencode()
         return f"?{encoded}" if encoded else "?"
+
+    def _party_role_url(self, obj):
+        url = self._organization_list_url("organizationatlaspartyrole", obj, "subject_object_id")
+        return f"{url}&subject_content_type__model=organizationatlasorganization"
 
     def _organization_list_url(self, model_name, obj, lookup):
         url = reverse(f"admin:django_organizationatlas_{model_name}_changelist")
@@ -1144,7 +1145,7 @@ def _zone_action_saver(fields):
         return (
             saver,
             _("Saved %(created)s persons. %(updated)s updated. %(skipped)s already stored."),
-            "organizationatlasperson",
+            "organizationatlaspartyrole",
         )
     return None
 

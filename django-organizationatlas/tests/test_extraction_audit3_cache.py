@@ -9,7 +9,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document, reset_document_extraction
 from django_organizationatlas.services.proposals import accept_proposal
@@ -85,7 +85,7 @@ def test_three_reextractions_keep_the_first_evidence_snapshot(tmp_path, settings
             accept_proposal(officer)
         officer.refresh_from_db()
         accept_proposal(officer)
-        assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == 1
+        assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() == 1
     reset_document_extraction(document)
     document.refresh_from_db()
     retained = document.search_data or {}

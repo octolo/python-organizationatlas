@@ -6,7 +6,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
-    OrganizationAtlasPerson,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document, reset_document_extraction
 from django_organizationatlas.services.proposals import (
@@ -107,7 +107,7 @@ def test_reset_keeps_applied_proposals_and_business_rows(tmp_path, settings):
     extract_stored_document(document)
     accept_proposals(document.extraction_proposals.all())
     applied_ids = list(document.extraction_proposals.filter(applied=True).values_list("pk", flat=True))
-    people = OrganizationAtlasPerson.objects.filter(organization=document.organization).count()
+    people = OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count()
     events = OrganizationAtlasEvent.objects.filter(organization=document.organization).count()
 
     reset_document_extraction(document)
@@ -116,7 +116,7 @@ def test_reset_keeps_applied_proposals_and_business_rows(tmp_path, settings):
     assert OrganizationAtlasExtractionProposal.objects.filter(pk__in=applied_ids, applied=True).count() == len(
         applied_ids
     )
-    assert OrganizationAtlasPerson.objects.filter(organization=document.organization).count() == people
+    assert OrganizationAtlasPartyRole.objects.filter(organization=document.organization).count() == people
     assert OrganizationAtlasEvent.objects.filter(organization=document.organization).count() == events
 
 

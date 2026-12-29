@@ -1,5 +1,6 @@
 from django import forms
 from django.contrib import admin
+from django.contrib.contenttypes.admin import GenericTabularInline
 from django.db import models
 from django.utils.formats import date_format
 from django.utils.html import format_html
@@ -9,9 +10,14 @@ from django_boosted import AdminBoostModel
 from .history import with_history
 
 from ..helpers import _TIMELINE_EXCLUDED_DATA_TYPES
-from ..models.data import OrganizationAtlasData, OrganizationAtlasDataType
+from ..models.data import (
+    OrganizationAtlasData,
+    OrganizationAtlasDataType,
+    OrganizationAtlasOrganizationData,
+    OrganizationAtlasPersonData,
+)
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
-from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL
+from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL, ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT
 
 
 @admin.display(description=_("Start date"), ordering="start_at")
@@ -20,13 +26,16 @@ def start_at_display(obj):
         return ""
     if obj.valid_from is None:
         return format_html("{} ({})", date_format(obj.start_at), _("recorded"))
+    if obj.valid_from_precision:
+        return str(obj.start)
     return obj.start_at
 
 
 @admin.register(OrganizationAtlasData)
 class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
+    owner_fields: tuple[str, ...] = ("content_type", "object_id")
     list_display = [
-        "organization",
+        "owner",
         "data_type",
         "value_display",
         "start_at_display",
@@ -35,17 +44,22 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
         "created_at",
     ]
     list_filter = ["data_type", "created_at"]
-    search_fields = ["organization__denomination", "data_type__data_type", "value"]
+    search_fields = [
+        "organization__denomination",
+        "person__last_name",
+        "person__denomination",
+        "data_type__data_type",
+        "value",
+    ]
     readonly_fields = [
         *ORGANIZATIONATLAS_FIELDS_AUDIT,
-        *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
+        "owner",
         "source_label",
         "value_type",
         "data_reference",
         "start_at_display",
     ]
     start_at_display = staticmethod(start_at_display)
-    raw_id_fields = ["organization"]
 
     @admin.display(description=_("Value"))
     def value_display(self, obj):
@@ -74,25 +88,37 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
         return super().lookup_allowed(lookup, value, request)
 
     def get_queryset(self, request):
-        return super().get_queryset(request).with_data_reference().with_start_at()
+        return super().get_queryset(request).prefetch_related("owner").with_data_reference().with_start_at()
 
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
             (
-                "organization",
+                "owner",
+                *self.owner_fields,
                 "data_type",
                 "value_type",
                 "value",
                 "file",
                 "main",
-                "valid_from",
+                *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
                 "start_at_display",
-                "valid_to",
                 "data_reference",
             ),
         )
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
+
+
+@admin.register(OrganizationAtlasOrganizationData)
+class OrganizationAtlasOrganizationDataAdmin(OrganizationAtlasDataAdmin):
+    owner_fields = ("object_id",)
+    search_fields = ["organization__denomination", "data_type__data_type", "value"]
+
+
+@admin.register(OrganizationAtlasPersonData)
+class OrganizationAtlasPersonDataAdmin(OrganizationAtlasDataAdmin):
+    owner_fields = ("object_id",)
+    search_fields = ["person__last_name", "person__denomination", "data_type__data_type", "value"]
 
 
 @admin.register(OrganizationAtlasDataType)
@@ -105,7 +131,7 @@ class OrganizationAtlasDataTypeAdmin(with_history(AdminBoostModel)):
         self.add_to_fieldset(None, ("data_type", "value_type", "category"))
 
 
-class OrganizationAtlasDataInline(admin.TabularInline):
+class OrganizationAtlasDataInline(GenericTabularInline):
     model = OrganizationAtlasData
     formfield_overrides = {
         models.TextField: {"widget": forms.Textarea(attrs={"rows": 1})},
@@ -117,6 +143,7 @@ class OrganizationAtlasDataInline(admin.TabularInline):
         "value",
         "file",
         "main",
+        *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "start_at_display",
         "data_reference",
         "older_count",

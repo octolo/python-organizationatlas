@@ -36,7 +36,7 @@ class OrganizationAtlasAddressAdmin(with_history(AdminBoostModel)):
         "organization__denomination",
         "organization__to_organizationatlasdata__value",
     ]
-    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, *ORGANIZATIONATLAS_FIELDS_TEMPORAL, "source_label"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
     raw_id_fields = ["organization"]
 
     def lookup_allowed(self, lookup, value, request=None):
@@ -74,8 +74,9 @@ class OrganizationAtlasPersonAddressInline(GenericTabularInline):
     ct_fk_field = "object_id"
     show_change_link = True
     extra = 1
-    fields = ["address", "valid_from", "valid_to", "source_label"]
+    fields = ["organization", "address", "valid_from", "valid_to", "source_label"]
     readonly_fields = ["source_label"]
+    raw_id_fields = ["organization"]
 
     def get_queryset(self, request):
         return super().get_queryset(request).person_owned()

@@ -19,7 +19,7 @@ from ..helpers import (
 )
 from ..models import OrganizationAtlasData, OrganizationAtlasOrganization
 from .refresh_address import upsert_address
-from .refresh_common import DATE_KEY, DATE_VALUE_KEY, HEADQUARTERS_KEY, OBSERVATIONS_KEY
+from .refresh_common import DATE_KEY, HEADQUARTERS_KEY, OBSERVATIONS_KEY, known_date
 from .refresh_merge import (
     apply_provider_history as _apply_provider_history_rows,
     upsert_merged_data,
@@ -105,10 +105,8 @@ def _provider_source(organization, provider):
 
 
 def _rank(row, priorities):
-    value = (row.metadata or {}).get(DATE_KEY)
     current = row.value if isinstance(row, OrganizationAtlasData) else _address_items(row.address)
-    if (row.metadata or {}).get(DATE_VALUE_KEY) != current:
-        value = None
+    value = known_date(row, current)
     start = _as_date(value, field=DATE_KEY) if value else None
     return (
         start is not None,
