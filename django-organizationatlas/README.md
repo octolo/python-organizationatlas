@@ -337,6 +337,41 @@ Birth, death, birth place and gender tell namesakes apart. Leave what
 `ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE` (`models.person`) list out of any public
 output.
 
+### Persons from the sources
+
+`python-organizationatlas` finds persons in Wikidata and in the open data of the French
+National Assembly. An API described in the admin (`ApiSource` of django-providerkit) that
+offers the same services is used too. None of them is needed: they only fill the tables
+that people also fill by hand.
+
+```python
+from django_organizationatlas.services.person_sources import import_person, refresh_person, search_persons
+
+search_persons("Yaël Braun-Pivet")              # nothing is stored
+result = import_person("wikidata", "Q30339422")  # follows its identifiers to the other sources
+refresh_person(alice)                            # reads again every source that knows one of her codes
+```
+
+The admin does the same from "Persons of the sources" and from the page of a person, and
+so does `python manage.py import_person` (`--search`, `--refresh`, or a source and codes).
+
+- Every role is kept with its dates. For a deputy the role starts on the election day given
+  by the Assembly, and `metadata["took_office_on"]` has the day of taking office.
+- "Offices of the sources" holds what each code of a source means. Choose the role, and the
+  organization when the source does not give it: the roles already imported follow, except
+  those corrected by hand. An office without a role gives `officer`.
+- `office.is_main` tells the main roles from committees and study groups.
+  `role.office` is empty for a role entered by hand.
+- A role without a clear organization is not guessed. It waits in "Roles to complete"
+  until somebody chooses the organization.
+- What a source no longer gives is never deleted: `metadata["not_given_since"]` says since
+  when.
+- When a source or one of its services fails, the others are still stored and
+  `result.errors` says what is missing.
+
+An import runs while the page waits. The first one from the Assembly downloads its whole
+archive (about 14 MB), kept for a day in `ORGANIZATIONATLAS_CACHE_DIR`.
+
 ### Records of the same organization
 
 Organizations follow the same scheme. Each source can keep its own record, and

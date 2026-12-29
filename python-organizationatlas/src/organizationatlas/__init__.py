@@ -162,6 +162,73 @@ ORGANIZATIONATLAS_GET_ORGANIZATION_HISTORY_FIELDS = {
     "backend_name": _f("Simple backend name (e.g., insee)"),
 }
 
+_PERSON_SOURCE_FIELDS = {
+    "metadata": _f("Metadata", "json", "Everything else that the source says"),
+    "country_code": _f("Country code"),
+    "backend": _f("Backend display name"),
+    "backend_name": _f("Simple backend name (e.g., insee)"),
+}
+_PERIOD_FIELDS = {
+    "valid_from": _f("Valid from", "date", "First day. Empty when the source does not know it"),
+    "valid_from_precision": _f(
+        "Start precision", description="day, month, year, decade or century. Empty means an exact day"
+    ),
+    "valid_to": _f("Valid to", "date", "Last day, included. Empty while it is current"),
+    "valid_to_precision": _f(
+        "End precision", description="Like the start precision, or unknown when it ended on an unknown day"
+    ),
+}
+ORGANIZATIONATLAS_SEARCH_PERSON_FIELDS = {
+    "reference": _f("Reference", description="Code of the person in the source"),
+    "usual_name": _f("Usual name"),
+    "first_name": _f("First name"),
+    "last_name": _f("Last name"),
+    "description": _f("Description", description="Short text that helps to choose between namesakes"),
+    "gender": _f("Gender", description="Code of the Gender references, such as female"),
+    "birth_date": _f("Birth date", "date"),
+    "birth_date_precision": _f("Birth date precision", description="day, month or year. Empty means an exact day"),
+    "birth_place": _f("Birth place"),
+    "death_date": _f("Death date", "date"),
+    "death_date_precision": _f("Death date precision", description="day, month or year. Empty means an exact day"),
+    "url": _f("URL", description="Public page of the person"),
+    "organizationatlas_id": _ID_FIELD,
+    **_PERSON_SOURCE_FIELDS,
+}
+ORGANIZATIONATLAS_GET_PERSON_ROLES_FIELDS = {
+    "reference": _f("Reference", description="Code of the role in the source"),
+    "title": _f("Title", description="Exact title given by the source"),
+    "role": _f("Role", description="Suggested code of the Party role references, such as minister"),
+    "role_code": _f("Role code", description="Code of the office in the source"),
+    "body_type": _f("Body type", description="Kind of body, such as committee or party"),
+    "is_main": _f("Main role", "bool", "Whether to show this role before the others"),
+    "organization_code": _f("Organization code", description="Code of the organization in the source"),
+    "organization_name": _f("Organization name"),
+    "organization_identifiers": _f(
+        "Organization identifiers", "json", "Codes of the organization in other registers, by register"
+    ),
+    "organization_choices": _f(
+        "Possible organizations", "json", "Codes and names, when the source does not name only one"
+    ),
+    **_PERIOD_FIELDS,
+    "took_office_on": _f("Took office on", "date", "Day the person started to act, when it is not the first day"),
+    "end_reason": _f("End reason"),
+    **_PERSON_SOURCE_FIELDS,
+}
+ORGANIZATIONATLAS_GET_PERSON_DATA_FIELDS = {
+    "field": _f("Field", description="Kind of data, such as occupation or citizenship"),
+    "value": _f("Value"),
+    "value_code": _f("Value code", description="Code of the value in the source"),
+    **_PERIOD_FIELDS,
+    **_PERSON_SOURCE_FIELDS,
+}
+ORGANIZATIONATLAS_GET_PERSON_IDENTIFIERS_FIELDS = {
+    "identifier_type": _f("Identifier type", description="Register, such as wikidata"),
+    "code": _f("Code", description="Code of the person in the register"),
+    "label": _f("Label", description="Name of the register"),
+    "url": _f("URL", description="Public page of the person in the register"),
+    **_PERSON_SOURCE_FIELDS,
+}
+
 ORGANIZATIONATLAS_SEARCH_COMPANY_FIELDS = ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS
 ORGANIZATIONATLAS_GET_COMPANY_DOCUMENTS_FIELDS = ORGANIZATIONATLAS_GET_ORGANIZATION_DOCUMENTS_FIELDS
 ORGANIZATIONATLAS_GET_COMPANY_EVENT_FIELDS = ORGANIZATIONATLAS_GET_ORGANIZATION_EVENT_FIELDS

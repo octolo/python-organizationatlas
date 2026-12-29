@@ -14,6 +14,35 @@ pip install python-organizationatlas
 
 Python 3.11+.
 
+## Persons
+
+Two sources describe persons: `wikidata`, and `assemblee_nationale` (members of the French
+parliament and government since 1997).
+
+```python
+from organizationatlas.helpers import get_person_roles, search_person
+
+search_person("Yaël Braun-Pivet")
+get_person_roles("721908")
+```
+
+`search_person_by_reference`, `get_person_data` and `get_person_identifiers` complete them.
+As for organizations, the answer has one entry for each provider, with its `result` or its
+`error`; `attribute_search={"name": "wikidata"}` asks only one. Each role has its dates, the
+precision of these dates, the code of the office in the source and, when it is known, a
+suggested role such as `minister`. `is_main` tells the main roles from committees and study
+groups.
+
+Accounts on social networks, and what Wikidata says of religion, family or private life, are
+left out.
+
+- `ORGANIZATIONATLAS_USER_AGENT` names your project to the sites. Wikidata asks for a name and a
+  way to contact you.
+- `ORGANIZATIONATLAS_CACHE_DIR` is where the archive of the Assembly is kept for a day, by default
+  `~/.cache/organizationatlas`. An older copy is used when the site does not answer.
+
+A provider is a JSON description next to a small Python class: see `providers/world/wikidata.json`.
+
 ## Document extraction
 
 Install the PDF reader with `pip install "python-organizationatlas[extraction]"`.

@@ -23,7 +23,30 @@ class OrganizationAtlasPartyRoleFormSet(BaseGenericInlineFormSet):
         return roles
 
 
-class OrganizationAtlasPartyRoleInline(GenericTabularInline):
+# Django refuses a form of more than 1000 fields, and a role has twelve.
+MAX_EDITABLE_ROWS = 50
+
+
+class LargeInlineMixin:
+    """Show a long list without fields. Each row still opens its own page."""
+
+    count_relation = ""
+
+    def _is_editable(self, obj):
+        return obj is None or not obj.pk or getattr(obj, self.count_relation).count() <= MAX_EDITABLE_ROWS
+
+    def has_add_permission(self, request, obj=None):
+        return super().has_add_permission(request, obj) and self._is_editable(obj)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._is_editable(obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and self._is_editable(obj)
+
+
+class OrganizationAtlasPartyRoleInline(LargeInlineMixin, GenericTabularInline):
+    count_relation = "party_roles"
     model = OrganizationAtlasPartyRole
     ct_field = "subject_content_type"
     ct_fk_field = "subject_object_id"
@@ -70,7 +93,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "source_label",
         "created_at",
     ]
-    list_filter = ["source", "role", "valid_from", "created_at"]
+    list_filter = ["source", "role", "office__is_main", "office__body_type", "valid_from", "created_at"]
     search_fields = [
         "title",
         "source",
@@ -81,7 +104,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "party_organization__denomination",
         "organization__denomination",
     ]
-    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "office"]
     raw_id_fields = ["role"]
 
     def get_queryset(self, request):
@@ -108,6 +131,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
                 "party_object_id",
                 "role",
                 "title",
+                "office",
                 "percentage",
                 *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
             ],

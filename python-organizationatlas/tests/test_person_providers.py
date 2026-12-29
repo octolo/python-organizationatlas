@@ -1,0 +1,253 @@
+import json
+import zipfile
+from urllib.parse import unquote
+
+import pytest
+from providerkit.api import DescriptionError
+from providerkit.api import client as client_module
+
+from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
+from organizationatlas.providers import PERSON_SERVICES
+from organizationatlas.providers._archive import kept_file
+from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider
+from organizationatlas.providers.world.wikidata import WikidataProvider
+
+
+def answer(*rows):
+    """Return lines as Wikidata gives them."""
+    lines = [{name: {"type": "literal", "value": value} for name, value in row.items()} for row in rows]
+    return {"results": {"bindings": lines}}
+
+
+@pytest.fixture
+def wikidata(monkeypatch):
+    """Provider whose next answer is given with ``give``. The queries sent are in ``asked``."""
+    provider = WikidataProvider()
+    provider.asked = []
+    rows = []
+
+    def send(client, url, headers, query):
+        provider.asked.append((unquote(url), headers))
+        return client_module.Answer(200, json.dumps(answer(*rows)).encode(), url), None
+
+    monkeypatch.setattr(client_module.Client, "_send", send)
+    monkeypatch.setattr("time.sleep", lambda _seconds: None)
+
+    def give(*new):
+        rows[:] = new
+
+    provider.give = give
+    return provider
+
+
+def test_persons_are_described_by_both_sources():
+    providers = {provider.name: provider for provider in get_organizationatlas_providers(format="python")}
+    for name in ("wikidata", "assemblee_nationale"):
+        assert all(providers[name].is_service_implemented(service) for service in PERSON_SERVICES)
+        assert not providers[name].is_service_implemented("search_organization")
+
+
+# Wikidata
+
+PERSON = {
+    "reference": "Q42",
+    "usual_name": "Zoé Bérard",
+    "gender": "Q6581072",
+    "birth_date": "1970-01-01T00:00:00Z",
+    "birth_date_precision": "9",
+}
+
+
+def test_wikidata_gives_a_person_with_the_precision_of_its_dates(wikidata):
+    wikidata.give(PERSON, {**PERSON, "birth_date": "1971-02-03T00:00:00Z"})
+
+    (person,) = call_person_service(wikidata, "search_person", "Zoé Bérard")
+
+    assert (person["reference"], person["gender"]) == ("Q42", "female")
+    assert (person["birth_date"], person["birth_date_precision"]) == ("1970-01-01", "year")
+    assert person["url"] == "https://www.wikidata.org/wiki/Q42"
+
+
+def test_wikidata_cannot_be_given_another_query(wikidata):
+    wikidata.give()
+    call_person_service(wikidata, "search_person", 'x" } SELECT ?a WHERE { ?a ?b "\\')
+    query, headers = wikidata.asked[0]
+    assert 'mwapi:search "x } SELECT ?a WHERE { ?a ?b"' in query
+    assert "organizationatlas" in headers["User-Agent"]
+    for code in ("Q42 } #", "P31", "", "Q042"):
+        with pytest.raises(DescriptionError):
+            call_person_service(wikidata, "get_person_roles", code)
+
+
+ROLE = {
+    "reference": "Q42-1",
+    "title": "president",
+    "role": "chair",
+    "role_code": "Q9",
+    "body_type": "office",
+    "valid_from": "2022-06-28T00:00:00Z",
+    "valid_from_precision": "11",
+}
+
+
+def test_wikidata_gives_one_role_for_several_lines(wikidata):
+    first = {**ROLE, "organization_code": "Q1", "organization_name": "Assembly"}
+    wikidata.give({**first, "role": "member"}, first, {**first, "ended": "true", "jurisdiction": "France"})
+
+    (role,) = call_person_service(wikidata, "get_person_roles", "Q42")
+
+    assert (role["role"], role["organization_code"]) == ("chair", "Q1")
+    assert (role["valid_from"], role["valid_from_precision"]) == ("2022-06-28", "day")
+    # It has ended, on a day that nobody has given.
+    assert not role.get("valid_to") and role["valid_to_precision"] == "unknown"
+    assert role["metadata"] == {"jurisdiction": "France"}
+
+
+def test_wikidata_does_not_choose_between_several_organizations(wikidata):
+    wikidata.give(
+        *({**ROLE, "organization_code": code, "organization_name": name} for code, name in (("Q1", "A"), ("Q2", "B")))
+    )
+
+    (role,) = call_person_service(wikidata, "get_person_roles", "Q42")
+
+    assert not role.get("organization_code")
+    assert role["organization_choices"] == [{"code": "Q1", "name": "A"}, {"code": "Q2", "name": "B"}]
+
+
+def test_wikidata_names_the_registers_it_knows(wikidata):
+    wikidata.give(
+        {"identifier_type": "P4123", "code": "12", "label": "Assemblée", "formatter": "https://example.org/$1"},
+        {"identifier_type": "P9999", "code": "abc"},
+    )
+
+    known, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
+
+    assert (known["identifier_type"], known["url"]) == ("assemblee_nationale", "https://example.org/12")
+    assert other["identifier_type"] == "wikidata_p9999"
+
+
+# National Assembly
+
+
+def archive(path):
+    actor = {
+        "uid": {"#text": "PA12"},
+        "etatCivil": {
+            "ident": {"civ": "Mme", "prenom": "Zoé", "nom": "Bérard"},
+            "infoNaissance": {"dateNais": "1970-12-07", "villeNais": "Nancy"},
+            "dateDeces": {"@xsi:nil": "true"},
+        },
+        "profession": {"libelleCourant": "Avocate"},
+        "uri_hatvp": "https://www.hatvp.fr/pages_nominatives/berard-zoe",
+        "adresses": {
+            "adresse": [
+                {"uid": "AD1", "type": "15", "typeLibelle": "Mèl", "valElec": "zoe@example.org"},
+                {"uid": "AD2", "type": "24", "typeLibelle": "Twitter", "valElec": "@zoe"},
+            ]
+        },
+        "mandats": {
+            "mandat": [
+                {
+                    "uid": "PM1",
+                    "typeOrgane": "ASSEMBLEE",
+                    "legislature": "16",
+                    "dateDebut": "2022-06-19",
+                    "dateFin": "2024-06-09",
+                    "infosQualite": {"codeQualite": "membre", "libQualiteSex": "membre"},
+                    "organes": {"organeRef": "PO1"},
+                    "mandature": {"datePriseFonction": "2022-06-22", "causeFin": "Dissolution"},
+                    "election": {"lieu": {"departement": "Yvelines", "numCirco": "5"}},
+                },
+                {
+                    "uid": "PM2",
+                    "typeOrgane": "COMPER",
+                    "dateDebut": "2022-06-30",
+                    "infosQualite": {"codeQualite": "Président", "libQualiteSex": "Présidente de la"},
+                    "organes": {"organeRef": ["PO2", "PO3"]},
+                },
+            ]
+        },
+    }
+    bodies = {"PO1": "16e législature", "PO2": "Commission des lois", "PO3": "Commission des finances"}
+    with zipfile.ZipFile(path, "w") as file:
+        file.writestr("json/acteur/PA12.json", json.dumps({"acteur": actor}))
+        for uid, name in bodies.items():
+            file.writestr(f"json/organe/{uid}.json", json.dumps({"organe": {"uid": uid, "libelle": name}}))
+
+
+@pytest.fixture
+def assembly(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORGANIZATIONATLAS_CACHE_DIR", str(tmp_path))
+    provider = AssembleeNationaleProvider()
+    monkeypatch.setattr(provider, "fetch", archive)
+    return provider
+
+
+@pytest.mark.parametrize("query", ["berard", "ZOÉ BÉRARD", "Bérard Zoé"])
+def test_the_assembly_finds_a_name_without_accents_or_order(assembly, query):
+    (person,) = call_person_service(assembly, "search_person", query)
+    assert (person["reference"], person["birth_date"], person["gender"]) == ("12", "1970-12-07", "female")
+    assert not person.get("death_date")
+    assert call_person_service(assembly, "search_person", "nobody") == []
+
+
+def test_the_assembly_gives_every_role_with_its_dates(assembly):
+    deputy, laws, finances = call_person_service(assembly, "get_person_roles", "PA12")
+
+    assert (deputy["title"], deputy["role"], deputy["is_main"]) == ("Députée", "member_of_parliament", True)
+    assert (deputy["valid_from"], deputy["took_office_on"]) == ("2022-06-19", "2022-06-22")
+    assert (deputy["valid_to"], deputy["end_reason"]) == ("2024-06-09", "Dissolution")
+    # One organization for every legislature.
+    assert (deputy["organization_code"], deputy["organization_name"]) == ("ASSEMBLEE", "Assemblée nationale")
+    assert deputy["organization_identifiers"] == {"wikidata": "Q193582"}
+    assert deputy["metadata"]["legislature"] == "16"
+    assert deputy["metadata"]["constituency_department"] == "Yvelines"
+
+    assert (laws["title"], laws["role"], laws["is_main"]) == ("Présidente", "chair", False)
+    assert (laws["organization_name"], finances["organization_name"]) == (
+        "Commission des lois",
+        "Commission des finances",
+    )
+    assert laws["reference"] != finances["reference"]
+    assert not laws.get("valid_to")
+
+
+def test_the_assembly_leaves_social_networks_out(assembly):
+    data = call_person_service(assembly, "get_person_data", "12")
+    assert {(row["field"], row["value"]) for row in data} == {
+        ("occupation", "Avocate"),
+        ("birth_place", "Nancy"),
+        ("email", "zoe@example.org"),
+    }
+    identifiers = call_person_service(assembly, "get_person_identifiers", "12")
+    assert {row["identifier_type"]: row["code"] for row in identifiers} == {
+        "assemblee_nationale": "12",
+        "hatvp": "berard-zoe",
+    }
+
+
+def test_the_assembly_refuses_what_is_not_a_code(assembly):
+    assert call_person_service(assembly, "search_person_by_reference", "99") == []
+    with pytest.raises(DescriptionError):
+        call_person_service(assembly, "get_person_roles", "../12")
+
+
+def test_an_older_file_is_used_when_the_source_does_not_answer(tmp_path, monkeypatch):
+    monkeypatch.setenv("ORGANIZATIONATLAS_CACHE_DIR", str(tmp_path))
+    calls = []
+
+    def fetch(path):
+        calls.append(path)
+        path.write_text("first")
+
+    def fail(path):
+        path.write_text("half")
+        raise OSError("down")
+
+    assert kept_file("a.zip", fetch).read_text() == "first"
+    kept_file("a.zip", fetch)
+    assert len(calls) == 1
+    assert kept_file("a.zip", fail, max_age=0).read_text() == "first"
+    with pytest.raises(OSError):
+        kept_file("b.zip", fail)
+    assert [path.name for path in tmp_path.iterdir()] == ["a.zip"]

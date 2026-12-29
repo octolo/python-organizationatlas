@@ -70,6 +70,16 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         verbose_name=_("Role"),
         help_text=_("Role of the party toward the subject, for example member or representative"),
     )
+    office = models.ForeignKey(
+        "django_organizationatlas.OrganizationAtlasOffice",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="party_roles",
+        verbose_name=_("Office"),
+        help_text=_("Office of the source that this role comes from"),
+    )
     title = models.CharField(
         max_length=255,
         blank=True,

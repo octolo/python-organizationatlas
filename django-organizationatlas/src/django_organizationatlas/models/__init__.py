@@ -17,6 +17,7 @@ from .integration import (
     OrganizationAtlasOrganizationIntegration,
     OrganizationAtlasOrganizationIntegrationValue,
 )
+from .office import OrganizationAtlasOffice, OrganizationAtlasRoleDraft
 from .organization import OrganizationAtlasOrganization
 from .party_role import OrganizationAtlasPartyRole
 from .person import OrganizationAtlasPerson
@@ -35,6 +36,7 @@ from .virtuals import (
     OrganizationAtlasProviderModel,
     OrganizationAtlasReferenceFixture,
     OrganizationAtlasVirtualOrganization,
+    OrganizationAtlasVirtualPerson,
 )
 
 __all__ = [
@@ -65,5 +67,8 @@ __all__ = [
     "OrganizationAtlasRelatedObject",
     "OrganizationAtlasStakeholderRelation",
     "OrganizationAtlasTimeline",
+    "OrganizationAtlasOffice",
+    "OrganizationAtlasRoleDraft",
     "OrganizationAtlasVirtualOrganization",
+    "OrganizationAtlasVirtualPerson",
 ]
