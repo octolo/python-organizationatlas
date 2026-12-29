@@ -2,7 +2,7 @@ category,code,description,country_code,source,characteristics,priority,variants
 Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10,Membre | Titulaire | Suppléant | Suppléante
 Party role,representative,Party that acts for the subject,XG,organizationatlas,"A mandate, with a start and an end date",9,
 Party role,officer,Officer of the organization when the source does not say more,XG,organizationatlas,Used for the officers that registers return,8,
-Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7,Président | Présidente | Co-président | Co-présidente | President | Chairman | Chairwoman | Chairperson
+Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7,Président | Présidente | Co-président | Co-présidente | President | Président de droit | Présidente de droit | Président ou présidente | assemblee_nationale:CONFPT:Président de l'Assemblée nationale | Chairman | Chairwoman | Chairperson
 Party role,chief_executive,Person who runs the organization,XG,organizationatlas,Chief executive or managing director,7,Directeur général | Directrice générale | CEO | Managing director
 Party role,manager,Manager of a company,XG,organizationatlas,"For example the gérant of a French SARL",7,Gérant | Gérante
 Party role,board_member,Member of the board of directors or supervisory board,XG,organizationatlas,,6,Administrateur | Administratrice

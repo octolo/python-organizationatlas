@@ -12,7 +12,7 @@ from django_organizationatlas.models import (
 )
 from django_organizationatlas.services.imports import imported_metadata
 from django_organizationatlas.services.reference import import_library_fixture, resolve_fixture
-from django_organizationatlas.services.role_variants import RoleTranslator, apply_role_variants
+from django_organizationatlas.services.role_variants import RoleTranslator, apply_role_variants, find_reference
 
 pytestmark = pytest.mark.django_db
 
@@ -53,6 +53,19 @@ def test_the_most_precise_translation_wins():
     # The provider has nothing to say when it answers officer.
     assert find("b", "X1", "PRESIDENT", "officer").code == "CHAIR"
     assert find("b", "X1", "Juge", "").code == "OFFICER"
+
+
+def test_a_title_leads_to_its_reference():
+    load_library()
+    for title in ("Présidente de droit", "PRESIDENT DE DROIT", "chair"):
+        assert find_reference(title).display_code == "chair"
+    assert find_reference("vice-chair") == find_reference("VICE_CHAIR") == party_role("vice_chair")
+    assert find_reference("Juge") is None
+
+    variants("mayor", "a:Président")
+    assert find_reference("Président", source="a").code == "MAYOR"
+    assert find_reference("Président", source="b").code == "CHAIR"
+    assert find_reference("Président", "Gender") is None
 
 
 def test_two_references_cannot_have_the_same_variant():

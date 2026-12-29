@@ -6,22 +6,44 @@ codes and words that sources use for it, and anybody can add some in the admin.
 
 from django.db import IntegrityError, transaction
 
+from ..category_names import category_name
 from ..managers.party_role import OFFICER, PARTY_ROLE_CATEGORY, party_role
 from ..models import OrganizationAtlasPartyRole, OrganizationAtlasReference
 from ..reference_codes import normalize_reference_code, normalize_variant
 from .imports import IMPORTED, imported_values
 
 
+class VariantIndex:
+    """Finds the references of a category from the codes and words of the sources."""
+
+    def __init__(self, category: str) -> None:
+        self.codes: dict[str, OrganizationAtlasReference] = {}
+        self._words: dict[str, OrganizationAtlasReference] = {}
+        for reference in OrganizationAtlasReference.objects.filter(category__name=category_name(category)):
+            self.codes[reference.code] = reference
+            for variant in reference.variant_list:
+                self._words.setdefault(normalize_variant(variant), reference)
+        for code, reference in self.codes.items():
+            self._words.setdefault(normalize_variant(code.replace("_", " ")), reference)
+
+    def of_source(self, source: str, word: str) -> OrganizationAtlasReference | None:
+        return self._words.get(normalize_variant(f"{source}:{word}")) if source and word else None
+
+    def anywhere(self, word: str) -> OrganizationAtlasReference | None:
+        return self._words.get(normalize_variant(word.replace("_", " ")))
+
+
+def find_reference(word: str, category: str = PARTY_ROLE_CATEGORY, *, source: str = ""):
+    """Return the reference that a word stands for, or nothing when no code nor variant is known for it."""
+    index = VariantIndex(category)
+    return index.of_source(source, word) or index.anywhere(word)
+
+
 class RoleTranslator:
     """Translates the roles of sources with the references as they are now."""
 
     def __init__(self) -> None:
-        self._variants: dict[str, OrganizationAtlasReference] = {}
-        self._codes: dict[str, OrganizationAtlasReference] = {}
-        for reference in OrganizationAtlasReference.objects.filter(category__name=PARTY_ROLE_CATEGORY):
-            self._codes[reference.code] = reference
-            for variant in reference.variant_list:
-                self._variants.setdefault(normalize_variant(variant), reference)
+        self._index = VariantIndex(PARTY_ROLE_CATEGORY)
 
     def find(self, source: str, code: str, title: str, suggested: str) -> OrganizationAtlasReference:
         """Return the most precise translation known, and ``officer`` when there is none.
@@ -29,21 +51,18 @@ class RoleTranslator:
         A variant written for this source comes first, then what the provider suggests, since it
         knows the context, then a variant that holds for every source.
         """
-        found = self._variants.get(normalize_variant(f"{source}:{code}")) if code else None
+        found = self._index.of_source(source, code) or self._index.of_source(source, title)
         if found is None and suggested and normalize_reference_code(suggested) != OFFICER:
             found = self._reference(suggested)
-        if found is None:
-            words = (code, code.rpartition(":")[2], title)
-            found = next(
-                (self._variants[word] for word in map(normalize_variant, words) if word in self._variants), None
-            )
+        for word in (code, code.rpartition(":")[2], title):
+            found = found or self._index.anywhere(word)
         return found or self._reference(OFFICER)
 
     def _reference(self, code: str) -> OrganizationAtlasReference:
         code = normalize_reference_code(code)
-        if code not in self._codes:
-            self._codes[code] = party_role(code)
-        return self._codes[code]
+        if code not in self._index.codes:
+            self._index.codes[code] = party_role(code)
+        return self._index.codes[code]
 
 
 def set_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:

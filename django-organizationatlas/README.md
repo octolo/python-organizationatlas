@@ -460,10 +460,21 @@ A variant that starts with a source holds only there. Without a source, it holds
 Case, accents and hyphens do not matter, and a category cannot have the same variant twice.
 Imported roles use the first answer among:
 
-1. the variant written for this source and its code;
+1. the variant written for this source, with its code or its title;
 2. the role that the provider suggests, since it knows the context;
 3. a variant that holds everywhere, looked for in the code then in the title;
 4. `officer`, when nothing is known.
+
+A title or a code can also be looked up on its own. The answer is `None` when no code nor
+variant matches:
+
+```python
+from django_organizationatlas.services.role_variants import find_reference
+
+find_reference("Présidente de droit").display_code  # "chair"
+find_reference("BUREAU:Président", source="assemblee_nationale")  # variants of this source first
+find_reference("Présidente", "Another category")
+```
 
 Saving other variants for a party role translates again the roles already imported, except
 those corrected by hand; `services.role_variants.apply_role_variants()` does the same.
