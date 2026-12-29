@@ -14,6 +14,9 @@ from ..helpers import (
     _save_api_history_trace,
     _sync_provider_reference,
     apply_organization_history,
+    WRITTEN_DATE_KEY,
+    write_date,
+    written_date,
 )
 from ..models import OrganizationAtlasData
 from ..models.data import reference_value
@@ -50,12 +53,14 @@ def _create_merged_data(organization, datatype, country, source, winner, metadat
     }
     if valid_from is not None:
         kwargs["valid_from"] = valid_from
+    metadata[WRITTEN_DATE_KEY] = written_date(valid_from)
     current = OrganizationAtlasData.objects.create(**kwargs)
     _sync_provider_reference(current)
     return current
 
 
 def _update_merged_row(current, source, winner, metadata):
+    metadata[WRITTEN_DATE_KEY] = written_date(current.valid_from)
     changed = current.value != winner["value"] or current.source != source or (current.metadata or {}) != metadata
     if not changed:
         _sync_provider_reference(current)
@@ -129,6 +134,16 @@ def _provider_value(field, country, datatype, rows, raw_value):
     return value
 
 
+def _without_past_entries(observation_map, provider_priorities):
+    """Leave out what people entered: a value that has just changed at a provider is more recent."""
+    today = date.today().isoformat()
+    return {
+        source: observation
+        for source, observation in observation_map.items()
+        if source in provider_priorities or (observation.get("valid_from") or "") > today
+    }
+
+
 def _merge_field(organization, country, field, incoming, provider_priorities, rank):
     lookup_country = organization.country_code or "" if country in ("", USER_COUNTRY_CODE) else country
     datatype = _data_type(field, country=lookup_country)
@@ -155,6 +170,8 @@ def _merge_field(organization, country, field, incoming, provider_priorities, ra
         valid_from = history_date_for_value(field, value, lookup_country, datatype, dates)
         if not valid_from and previous.get("value") == value:
             valid_from = previous.get("valid_from")
+        if not valid_from and previous and previous.get("value") != value:
+            observation_map = _without_past_entries(observation_map, provider_priorities)
         observation_map[source] = {"value": value, "valid_from": valid_from}
     save_merged_data(
         organization,
@@ -378,8 +395,8 @@ def _align_current_with_history(current, row, country):
             raise ValidationError(f"History conflicts with current {row['field']} data.")
         return
     if start is not None and current.valid_from and start < current.valid_from:
-        current.valid_from = start
-        current.save(update_fields=["valid_from", "updated_at"])
+        write_date(current, start)
+        current.save(update_fields=["valid_from", "metadata", "updated_at"])
 
 
 def _apply_history_row(organization, source, row, provider_priorities, skipped):

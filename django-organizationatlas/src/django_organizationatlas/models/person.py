@@ -4,6 +4,7 @@ from django.contrib.contenttypes.fields import GenericRelation
 from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
+from django.db.models.functions import Upper
 from django.utils.translation import gettext_lazy as _
 
 from ..fields import OwnedRelation
@@ -173,6 +174,8 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
         verbose_name_plural = _("Persons")
         indexes = [
             models.Index(fields=["last_name", "first_name"], name="oa_person_name"),
+            models.Index(Upper("last_name"), Upper("first_name"), name="oa_person_upper_name"),
+            models.Index(Upper("usual_name"), name="oa_person_upper_usual_name"),
             models.Index(fields=["code"], name="oa_person_code"),
         ]
         ordering = ["last_name", "first_name", "denomination", "pk"]
@@ -250,6 +253,10 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
     def _stated_dates(self) -> set[str]:
         """Dates given along with their precision since the record was loaded."""
         return self.__dict__.setdefault("_stated_date_names", set())
+
+    def state_precision(self, field: str) -> None:
+        """Say that a date is given along with its precision."""
+        self._stated_dates.add(field.removesuffix("_date"))
 
     def _remember_dates(self, fields=None) -> None:
         """Remember the stored dates, to notice code that changes a date without its precision."""

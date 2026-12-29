@@ -6,6 +6,7 @@ import simple_history.models
 import uuid
 from django.conf import settings
 from django.db import migrations, models
+from django.db.models.functions import Upper
 
 
 class Migration(migrations.Migration):
@@ -550,6 +551,14 @@ class Migration(migrations.Migration):
         migrations.AddIndex(
             model_name="organizationatlasperson",
             index=models.Index(fields=["code"], name="oa_person_code"),
+        ),
+        migrations.AddIndex(
+            model_name="organizationatlasperson",
+            index=models.Index(Upper("last_name"), Upper("first_name"), name="oa_person_upper_name"),
+        ),
+        migrations.AddIndex(
+            model_name="organizationatlasperson",
+            index=models.Index(Upper("usual_name"), name="oa_person_upper_usual_name"),
         ),
         migrations.AddField(
             model_name="historicalorganizationatlaspersonmatch",

@@ -17,7 +17,7 @@ from ..models.data import (
     OrganizationAtlasPersonData,
 )
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
-from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL
+from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL, ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT
 
 
 @admin.display(description=_("Start date"), ordering="start_at")
@@ -53,7 +53,6 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
     ]
     readonly_fields = [
         *ORGANIZATIONATLAS_FIELDS_AUDIT,
-        *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
         "owner",
         "source_label",
         "value_type",
@@ -102,11 +101,8 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
                 "value",
                 "file",
                 "main",
-                "valid_from",
-                "valid_from_precision",
+                *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
                 "start_at_display",
-                "valid_to",
-                "valid_to_precision",
                 "data_reference",
             ),
         )
@@ -147,6 +143,7 @@ class OrganizationAtlasDataInline(GenericTabularInline):
         "value",
         "file",
         "main",
+        *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "start_at_display",
         "data_reference",
         "older_count",

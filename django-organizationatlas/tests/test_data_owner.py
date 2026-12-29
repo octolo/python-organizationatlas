@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 
 import pytest
 from django.contrib.auth import get_user_model
@@ -18,6 +18,7 @@ from django_organizationatlas.models import (
     OrganizationAtlasOrganizationData,
     OrganizationAtlasPerson,
     OrganizationAtlasPersonData,
+    OrganizationAtlasReferenceCategory,
 )
 
 APP = "django_organizationatlas"
@@ -171,3 +172,32 @@ def test_migration_gives_their_owner_to_existing_data():
         new.get_model(APP, "HistoricalOrganizationAtlasData").objects.all().delete()
     finally:
         MigrationExecutor(connection).migrate(latest)
+
+
+@pytest.mark.django_db
+def test_a_long_identifier_is_compared_whole():
+    acme = OrganizationAtlasOrganization.objects.create(denomination="A", code="1", source="s", country_code="FR")
+    OrganizationAtlasData.objects.create(
+        owner=acme, data_type=OrganizationAtlasDataType.for_key("long"), value="x" * 300, source="s"
+    )
+    assert OrganizationAtlasOrganization.objects.with_code("long", "x" * 300).exists()
+    assert not OrganizationAtlasOrganization.objects.with_code("long", "x" * 299 + "y").exists()
+
+
+@pytest.mark.django_db
+def test_a_main_code_written_with_spaces_is_found():
+    OrganizationAtlasOrganization.objects.create(denomination="A", code="552 032 534", source="s", country_code="FR")
+    assert OrganizationAtlasOrganization.objects.with_code("siren", "552032534").exists()
+
+
+@pytest.mark.django_db
+def test_an_uncertain_end_is_completed_before_the_rules_apply():
+    acme = OrganizationAtlasOrganization.objects.create(denomination="A", code="1", source="s", country_code="FR")
+    category = OrganizationAtlasReferenceCategory.objects.create(name="One", country_code="XG", unique=True)
+    data_type = OrganizationAtlasDataType.for_key("one", category=category)
+    first = OrganizationAtlasData.objects.create(owner=acme, data_type=data_type, value="1", source="s")
+    OrganizationAtlasData.objects.create(
+        owner=acme, data_type=data_type, value="2", source="s", valid_to=date(2001, 1, 1), valid_to_precision="century"
+    )
+    first.refresh_from_db()
+    assert first.valid_to is not None

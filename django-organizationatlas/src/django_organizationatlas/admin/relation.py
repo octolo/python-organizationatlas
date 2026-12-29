@@ -43,7 +43,7 @@ class OrganizationAtlasOrganizationRelationAdmin(with_history(AdminBoostModel)):
         "to_organization__code",
         "other",
     ]
-    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, *ORGANIZATIONATLAS_FIELDS_TEMPORAL, "source_label"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
     raw_id_fields = ["from_organization", "to_organization"]
 
     def change_fieldsets(self):

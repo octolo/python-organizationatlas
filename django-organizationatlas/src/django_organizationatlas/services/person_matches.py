@@ -7,8 +7,8 @@ a suggestion to review.
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Q, Value
-from django.db.models.functions import Concat
+from django.db.models import Q
+from django.utils import timezone
 
 from ..models import (
     OrganizationAtlasDataType,
@@ -19,10 +19,11 @@ from ..models import (
     OrganizationAtlasReferenceCategory,
 )
 from ..models.person import BIRTH_PLACE_DATA_TYPE
-from ..models.person_match import connected_persons, link_persons, lock_matches, reopen_matches
+from ..models.person_match import connected_persons, link_persons, lock_matches
 from ..managers.data import normalize_code
 from ..managers.reference import IDENTIFIER_CATEGORY
 from ..partial_dates import DatePrecision, PartialDate
+from ..validity import possibly_valid_on
 
 Status = OrganizationAtlasPersonMatch.Status
 _SOURCE = "organizationatlas"
@@ -49,19 +50,13 @@ def add_person_code(person, scheme: str, code: str, *, source: str, country_code
 
 def person_codes(person) -> set[tuple[str, str]]:
     """Codes that registers give to a person: its own one, and its data of the Identifier category."""
-    rows = person.data.active().filter(data_type__category__name=IDENTIFIER_CATEGORY)
+    rows = person.data.filter(possibly_valid_on(timezone.localdate()), data_type__category__name=IDENTIFIER_CATEGORY)
     codes = {
         (scheme.lower(), normalize_code(code)) for scheme, code in rows.values_list("data_type__data_type", "value")
     }
     if person.source and person.code:
         codes.add((person.source.lower(), person.code))
     return codes
-
-
-def conflicting_codes(person, scheme: str, code: str) -> bool:
-    """Whether a register already gives another identifier to a person."""
-    codes = {known for known_scheme, known in person_codes(person) if known_scheme == scheme}
-    return bool(codes) and normalize_code(code) not in codes
 
 
 def birth_place(person) -> str:
@@ -83,14 +78,8 @@ def match_person(person) -> list[OrganizationAtlasPersonMatch]:
         )
         if is_new:
             created.append(match)
-        if "code" in reasons and match.status == Status.SUGGESTED and not _contradicted(person, other):
-            match.reasons = reasons
-            try:
-                match.confirm(automatic=True)
-            except ValidationError:
-                # A rejected match between their other records wins: leave it to review.
-                match.status = Status.SUGGESTED
-                match.automatic = False
+        if "code" in reasons and match.status == Status.SUGGESTED:
+            _confirm_automatically(match, reasons)
     return created
 
 
@@ -116,10 +105,35 @@ def contradictions(person, other) -> list[str]:
     return found
 
 
+def _confirm_automatically(match, reasons=None) -> None:
+    """Link two records that share an identifier, unless something excludes it or a person answered."""
+    with transaction.atomic():
+        lock_matches()
+        match.refresh_from_db()
+        if match.status != Status.SUGGESTED or _contradicted(match.first, match.second):
+            return
+        match.reasons = reasons or match.reasons
+        try:
+            match.confirm(automatic=True)
+        except ValidationError:
+            # A rejected match between their other records wins: leave it to review.
+            pass
+
+
 def _contradicted(person, other) -> bool:
     """Whether two records, or the records already linked to them, exclude each other."""
-    others = _linked_records(other)
-    return any(contradictions(record, item) for record in _linked_records(person) for item in others)
+    others = [(item, person_codes(item)) for item in _linked_records(other)]
+    return any(
+        contradictions(record, item) or _exclusive_codes(codes, item_codes)
+        for record, codes in ((record, person_codes(record)) for record in _linked_records(person))
+        for item, item_codes in others
+    )
+
+
+def _exclusive_codes(codes, others) -> bool:
+    """Whether a register gives only different identifiers to two records."""
+    shared = {scheme for scheme, _code in codes} & {scheme for scheme, _code in others}
+    return any(not {item for item in codes & others if item[0] == scheme} for scheme in shared)
 
 
 def _linked_records(person) -> list[OrganizationAtlasPerson]:
@@ -127,12 +141,24 @@ def _linked_records(person) -> list[OrganizationAtlasPerson]:
 
 
 def _review_contradicted_links(person) -> None:
-    """Send the automatic links of a person back to review when newer facts rule them out."""
-    if not any(contradictions(person, other) for other in _linked_records(person)):
+    """Send back to review the automatic links that newer facts about a person rule out."""
+    codes = person_codes(person)
+    group = _linked_records(person)
+    if not any(contradictions(person, other) or _exclusive_codes(codes, person_codes(other)) for other in group):
         return
     with transaction.atomic():
         lock_matches()
-        link_persons(reopen_matches(person.pk, automatic=True))
+        ids = [record.pk for record in group]
+        reopened = list(
+            OrganizationAtlasPersonMatch.objects.filter(
+                first__in=ids, second__in=ids, status=Status.CONFIRMED, automatic=True
+            ).order_by("pk")
+        )
+        for match in reopened:
+            match.reopen()
+        link_persons(ids)
+        for match in reopened:
+            _confirm_automatically(match)
     person.refresh_from_db(fields=["same_as"])
 
 
@@ -158,11 +184,15 @@ def _candidates(person):
         yield other, ["code", *_common_points(person, other)]
     if person.person_kind != "natural":
         return
-    same_name = Q(usual_name__iexact=person.full_name) | Q(composed_name__iexact=person.full_name)
+    same_name = Q(usual_name__iexact=person.full_name)
+    words = person.full_name.split()
+    for count in range(1, len(words)):
+        same_name |= Q(first_name__iexact=" ".join(words[:count]), last_name__iexact=" ".join(words[count:]))
     if person.first_name and person.last_name:
         same_name |= Q(first_name__iexact=person.first_name, last_name__iexact=person.last_name)
-    people = OrganizationAtlasPerson.objects.alias(composed_name=Concat("first_name", Value(" "), "last_name"))
-    namesakes = people.filter(same_name, person_kind="natural").exclude(pk__in=linked | same_code)
+    namesakes = OrganizationAtlasPerson.objects.filter(same_name, person_kind="natural").exclude(
+        pk__in=linked | same_code
+    )
     for other in namesakes.order_by("pk"):
         if contradictions(person, other) or _other_code(codes, other):
             continue

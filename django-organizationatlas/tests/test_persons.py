@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
 
@@ -392,6 +392,46 @@ def test_deleting_a_record_keeps_the_links_of_the_others(removed):
     OrganizationAtlasPerson.objects.filter(pk=people.pop(removed).pk).delete()
     # The middle record was the only link between the two others.
     assert same(*people) is (removed == 0)
+
+
+@pytest.mark.django_db
+def test_an_automatic_link_waits_when_another_register_disagrees():
+    first, other = person(), person()
+    add_person_code(first, "isni", "X", source="a")
+    add_person_code(other, "isni", "Y", source="a")
+    add_person_code(first, "wikidata", "Q1", source="a")
+    add_person_code(other, "wikidata", "Q1", source="a")
+    assert not same(first, other)
+    assert OrganizationAtlasPersonMatch.objects.get().status == Status.SUGGESTED
+
+
+@pytest.mark.django_db
+def test_an_identifier_of_the_future_links_nobody_yet():
+    first, other = person(), person()
+    add_person_code(first, "wikidata", "Q1", source="a")
+    OrganizationAtlasPersonData.objects.create(
+        person=other,
+        data_type=first.data.get().data_type,
+        value="Q1",
+        valid_from=timezone.localdate() + timedelta(days=9),
+        source="a",
+    )
+    assert match_person(other) == []
+
+
+@pytest.mark.django_db
+def test_a_contradiction_reopens_the_automatic_links_of_the_whole_group():
+    first, middle, last = person(), person(), person(birth="1981")
+    OrganizationAtlasPersonMatch.objects.create(first=first, second=middle).confirm()
+    for row in (middle, last):
+        add_person_code(row, "wikidata", "Q1", source="a")
+    assert same(first, middle, last)
+    first.refresh_from_db()
+    first.birth = PartialDate.parse("1980")
+    first.save()
+    match_person(first)
+    assert same(first, middle)
+    assert not same(middle, last)
 
 
 @pytest.mark.django_db

@@ -22,7 +22,7 @@ ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT = ["valid_from", "valid_from_precision",
 
 # The other limit of each date, when the date is uncertain.
 _INNER_LIMITS = {"valid_from": "valid_from_latest", "valid_to": "valid_to_earliest"}
-_VALIDITY_FIELDS = frozenset(
+VALIDITY_FIELDS = frozenset(
     {
         *_INNER_LIMITS,
         *_INNER_LIMITS.values(),
@@ -39,6 +39,15 @@ def _to_python(record: models.Model, name: str):
 
 def _limit_fields(name: str) -> tuple[str, str, str]:
     return name, _INNER_LIMITS[name], f"{name}_precision"
+
+
+def complete_validity_fields(update_fields) -> list[str]:
+    """Add to the fields to store those that go along with a date: its precision and its other limit."""
+    fields = list(update_fields)
+    for names in map(_limit_fields, _INNER_LIMITS):
+        if not set(names).isdisjoint(fields):
+            fields = list(dict.fromkeys([*fields, *names]))
+    return fields
 
 
 class TemporalValidityMixin(models.Model):
@@ -154,10 +163,14 @@ class TemporalValidityMixin(models.Model):
         """Dates given along with their precision since the record was loaded."""
         return self.__dict__.setdefault("_stated_limit_names", set())
 
+    def state_precision(self, field: str) -> None:
+        """Say that a date is given along with its precision."""
+        self._stated_limits.add(field)
+
     def _remember_validity(self, fields=None) -> None:
         """Remember the stored dates, to notice code that changes a date without its precision."""
         loaded = self.__dict__.setdefault("_loaded_validity", {})
-        names = _VALIDITY_FIELDS if fields is None else _VALIDITY_FIELDS.intersection(fields)
+        names = VALIDITY_FIELDS if fields is None else VALIDITY_FIELDS.intersection(fields)
         loaded.update({name: self.__dict__[name] for name in names if name in self.__dict__})
         if fields is None:
             self._stated_limits.clear()
@@ -206,11 +219,7 @@ class TemporalValidityMixin(models.Model):
         self._normalize_validity()
         update_fields = kwargs.get("update_fields")
         if update_fields is not None:
-            # A date is always stored along with its precision.
-            for names in map(_limit_fields, _INNER_LIMITS):
-                if not set(names).isdisjoint(update_fields):
-                    update_fields = list(dict.fromkeys([*update_fields, *names]))
-            kwargs["update_fields"] = update_fields
+            kwargs["update_fields"] = complete_validity_fields(update_fields)
         super().save(*args, **kwargs)
         self._remember_validity()
 

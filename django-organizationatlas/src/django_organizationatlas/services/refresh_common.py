@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from ..helpers import _as_date
+from ..helpers import WRITTEN_DATE_KEY, _as_date, written_date
 from ..models.data import reference_value
 
 DATE_KEY = "provider_valid_from"
@@ -18,17 +18,20 @@ def known_date(row, value) -> str | None:
     A refresh writes the day it noticed a value in ``valid_from``: that day is not used.
     """
     metadata = row.metadata or {}
-    if metadata.get(DATE_KEY) and metadata.get(DATE_VALUE_KEY) == value:
-        return metadata[DATE_KEY]
     refreshed = OBSERVATIONS_KEY in metadata or HEADQUARTERS_KEY in metadata
-    if refreshed and not _corrected(row, value):
-        return None
-    return row.valid_from.isoformat() if row.valid_from else None
+    if not _corrected(row, value):
+        if metadata.get(DATE_KEY) and metadata.get(DATE_VALUE_KEY) == value:
+            return metadata[DATE_KEY]
+        if refreshed:
+            return None
+    return written_date(row.valid_from) or None
 
 
 def _corrected(row, value) -> bool:
-    """Whether a refreshed value was changed by hand since."""
+    """Whether a refreshed value, or its date, was changed by hand since."""
     metadata = row.metadata or {}
+    if WRITTEN_DATE_KEY in metadata and metadata[WRITTEN_DATE_KEY] != written_date(row.valid_from):
+        return True
     observation = metadata.get(OBSERVATIONS_KEY, {}).get(row.source)
     if observation:
         return observation.get("value") != value

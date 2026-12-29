@@ -49,6 +49,10 @@ _TRACE_METADATA = "trace"
 _TIMELINE_EXCLUDED_DATA_TYPES = (_API_TRACE, _API_HISTORY_TRACE)
 
 
+# The ``valid_from`` that a refresh wrote, to notice a date corrected by hand.
+WRITTEN_DATE_KEY = "refreshed_valid_from"
+
+
 def catalog(*data_types, country=None):
     """Return the reference catalog for one or more data types, combined with OR."""
     return OrganizationAtlasReference.objects.catalog(*data_types, country=country)
@@ -532,6 +536,17 @@ def _history_dates_open_snapshot(open_record, valid_from: date | None) -> bool:
     return valid_from <= open_record.valid_from and open_record.valid_from == _recorded_on(open_record)
 
 
+def written_date(value: date | None) -> str:
+    return value.isoformat() if value else ""
+
+
+def write_date(row, valid_from: date | None) -> None:
+    """Set the start given by a provider: only a refreshed row that differs from it was corrected by hand."""
+    row.valid_from = valid_from
+    if WRITTEN_DATE_KEY in (row.metadata or {}):
+        row.metadata = {**row.metadata, WRITTEN_DATE_KEY: written_date(valid_from)}
+
+
 def _transition_open_history_record(existing, *, value: str, valid_from: date | None) -> bool:
     open_record = existing.select_for_update(of=("self",)).filter(valid_to__isnull=True).first()
     if open_record is None:
@@ -539,8 +554,8 @@ def _transition_open_history_record(existing, *, value: str, valid_from: date | 
     if _history_dates_open_snapshot(open_record, valid_from):
         previous_value = open_record.value
         open_record.value = value
-        open_record.valid_from = valid_from
-        open_record.save(update_fields=["value", "valid_from", "updated_at"])
+        write_date(open_record, valid_from)
+        open_record.save(update_fields=["value", "valid_from", "metadata", "updated_at"])
         _sync_provider_reference(open_record, previous_value)
         return True
     if valid_from is None or (open_record.valid_from is not None and valid_from <= open_record.valid_from):
@@ -594,9 +609,9 @@ def _save_history_row(organization, row: dict, *, source: str) -> None:
         return
     previous_value = current.value
     current.value = history_value
-    current.valid_from = valid_from
+    write_date(current, valid_from)
     current.valid_to = valid_to
-    current.save(update_fields=["value", "valid_from", "valid_to", "updated_at"])
+    current.save(update_fields=["value", "valid_from", "valid_to", "metadata", "updated_at"])
     _sync_provider_reference(current, previous_value)
 
 

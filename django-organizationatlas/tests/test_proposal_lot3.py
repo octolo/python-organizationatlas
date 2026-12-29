@@ -5,6 +5,7 @@ from django.core.files.base import ContentFile
 
 from django_organizationatlas.models import (
     OrganizationAtlasDocument,
+    OrganizationAtlasExtractionProposal,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
 )
@@ -13,6 +14,7 @@ from django_organizationatlas.services.proposals import (
     ProposalReviewError,
     accept_proposal,
     choose_person,
+    _matched_person_changed,
     _matching_officer,
     _person_role,
 )
@@ -194,3 +196,17 @@ def test_an_accepted_identity_gets_only_the_accepted_roles(tmp_path, settings):
     assert [role.kind for role in person.roles.all()] == ["owner"]
     accept_proposal(document.extraction_proposals.get(action="add_officer"))
     assert sorted(role.kind for role in person.roles.all()) == ["officer", "owner"]
+
+
+@pytest.mark.django_db
+def test_a_matched_person_can_get_another_office():
+    held = create_role(
+        organization=_organization("another"), title="Chair", first_name="Jean", last_name="Dupont", source="manual"
+    )
+    payload = {"identity": "matched", "matched_person_id": held.party_object_id, "role": "Director"}
+    proposal = OrganizationAtlasExtractionProposal(
+        organization=held.organization, action="add_officer", payload=payload
+    )
+    assert not _matched_person_changed(proposal)
+    proposal.target = held
+    assert _matched_person_changed(proposal)

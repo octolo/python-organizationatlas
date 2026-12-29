@@ -31,7 +31,7 @@ from .organization import OrganizationAtlasOrganization
 from .person import OrganizationAtlasPerson
 from .reference import OrganizationAtlasReference, OrganizationAtlasReferenceCategory
 from .source import OrganizationAtlasSourceBase, USER_COUNTRY_CODE
-from .temporal import TemporalValidityMixin
+from .temporal import TemporalValidityMixin, VALIDITY_FIELDS, complete_validity_fields
 
 VALUE_TYPE_CHOICES = [
     ("str", _("String")),
@@ -343,6 +343,9 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
         if self.data_type.data_type in {"apitrace", "apihistorytrace"}:
             return
         duplicates = self._active_data()
+        if self.data_type.category.unique:
+            for row in duplicates:
+                self._check_can_close(row)
         if self.data_type.value_type in {"image", "file"}:
             digest = _file_digest(self.file)
             if digest and any(row.file and _file_digest(row.file) == digest for row in duplicates):
@@ -395,7 +398,11 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             "country_code",
             "metadata",
         }
-        guarded_fields.update({"content_type_id", "data_type_id"})
+        guarded_fields.update({"content_type_id", "data_type_id"}, VALIDITY_FIELDS)
+        # The rules need the real limits of uncertain dates.
+        self._normalize_validity()
+        if update_fields is not None:
+            kwargs["update_fields"] = update_fields = complete_validity_fields(update_fields)
         if update_fields is not None and not guarded_fields.intersection(update_fields):
             return super().save(*args, **kwargs)
         with transaction.atomic(using=kwargs.get("using")):
@@ -404,16 +411,27 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
                 candidate = type(self).objects.get(pk=self.pk)
                 for field in guarded_fields.intersection(update_fields):
                     setattr(candidate, field, getattr(self, field))
+                candidate._stated_limits.update(self._stated_limits)
+                candidate._normalize_validity()
             candidate._apply_data_rules()
             return super().save(*args, **kwargs)
 
     def _validate_owner(self):
-        if self.owner_model and self.content_type_id:
-            if self.content_type != ContentType.objects.get_for_model(self.owner_model):
-                raise ValidationError(_("This data belongs to another type of object."))
+        if not self.content_type_id:
+            return
+        if self.owner_model and self.content_type != ContentType.objects.get_for_model(self.owner_model):
+            raise ValidationError(_("This data belongs to another type of object."))
+        if self.object_id is not None and self._owners() is None:
+            raise ValidationError(_("The owner of this data does not exist."))
+
+    def _owners(self):
+        """Return the query of the owner, or None when it does not exist."""
+        model = self.content_type.model_class()
+        owners = model._base_manager.filter(pk=self.object_id) if model else None
+        return owners if owners is not None and owners.exists() else None
 
     def _apply_data_rules(self):
-        if not self.object_id or not self.data_type_id:
+        if self.object_id is None or not self.data_type_id:
             return
         self._validate_owner()
         self.content_type.model_class()._base_manager.select_for_update().get(pk=self.object_id)
@@ -447,13 +465,15 @@ class OrganizationAtlasData(TemporalValidityMixin, OrganizationAtlasSourceBase):
             .exclude(pk=self.pk)
         )
 
+    @staticmethod
+    def _check_can_close(row):
+        if row.valid_from and row.valid_from > timezone.localdate():
+            raise ValidationError(_("Cannot close a data period before its start date."))
+
     def _close_other_active_data(self):
         today = timezone.localdate()
         for row in self._active_data().select_for_update():
-            if row.valid_from and row.valid_from > today:
-                raise ValidationError(
-                    _("Cannot close a data period before its start date."),
-                )
+            self._check_can_close(row)
             row.valid_to = today
             row.save(update_fields=["valid_to", "updated_at"])
 

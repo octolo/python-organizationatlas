@@ -157,17 +157,19 @@ def document_start_at_expression():
 
 
 def code_key(field):
-    """Return a code without the spaces used to display it, short enough to be indexed."""
+    """Return a code without spaces, short enough to be indexed."""
     return Left(Replace(field, Value(" "), Value("")), CODE_LENGTH)
 
 
 class OrganizationAtlasDataQuerySet(models.QuerySet):
     def with_code(self, scheme: str, code: str):
         """Current rows that hold this code of a register, whatever its spaces."""
+        code = normalize_code(code)
+        whole_code = Replace("value", Value(" "), Value(""), output_field=models.TextField())
         return (
             self.filter(possibly_valid_on(timezone.localdate()), data_type__data_type=scheme.strip().lower())
-            .alias(code_key=code_key("value"))
-            .filter(code_key=normalize_code(code)[:CODE_LENGTH])
+            .alias(code_key=code_key("value"), whole_code=whole_code)
+            .filter(code_key=code[:CODE_LENGTH], whole_code=code)
         )
 
     def active(self):
@@ -233,7 +235,7 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
                 "data_type__data_type",
             ),
             reference_country=Case(
-                When(country_code__in=["", "XX"], then=F("organization__country_code")),
+                When(country_code__in=["", "XX"], then=Coalesce("organization__country_code", "person__country_code")),
                 default=F("country_code"),
             ),
         ).annotate(

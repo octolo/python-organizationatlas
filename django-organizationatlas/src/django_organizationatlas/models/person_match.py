@@ -107,6 +107,12 @@ class OrganizationAtlasPersonMatch(OrganizationAtlasSourceBase):
                 persons |= reopen_matches(self.second_id)
             link_persons(persons)
 
+    def reopen(self) -> None:
+        """Send a confirmed match back to review. The caller links the records again."""
+        self.status = self.Status.SUGGESTED
+        self.automatic = False
+        self.save()
+
 
 def lock_matches() -> None:
     """Let one transaction at a time change the matches: each change can touch a whole group of records."""
@@ -116,15 +122,13 @@ def lock_matches() -> None:
     rows.get(pk=content_type.pk)
 
 
-def reopen_matches(person_id: int, **filters) -> set[int]:
+def reopen_matches(person_id: int) -> set[int]:
     """Send the confirmed matches of a record back to review, and return the records they linked."""
     persons = {person_id}
     for match in OrganizationAtlasPersonMatch.objects.filter(
-        Q(first=person_id) | Q(second=person_id), status=OrganizationAtlasPersonMatch.Status.CONFIRMED, **filters
+        Q(first=person_id) | Q(second=person_id), status=OrganizationAtlasPersonMatch.Status.CONFIRMED
     ):
-        match.status = match.Status.SUGGESTED
-        match.automatic = False
-        match.save()
+        match.reopen()
         persons |= {match.first_id, match.second_id}
     return persons
 

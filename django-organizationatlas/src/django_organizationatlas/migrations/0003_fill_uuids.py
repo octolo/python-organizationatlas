@@ -1,6 +1,7 @@
 import uuid
 
 from django.db import migrations
+from django.db.models import OuterRef, Subquery
 
 _BATCH = 500
 
@@ -21,10 +22,11 @@ def fill(apps, schema_editor):
     Organization.objects.using(using).bulk_update(organizations, ["uuid"])
 
     # Past states get the UUID of their organization, deleted ones included.
-    known = dict(Organization.objects.using(using).values_list("pk", "uuid"))
+    current = Organization.objects.using(using).filter(pk=OuterRef("id")).values("uuid")
+    History.objects.using(using).filter(uuid__isnull=True).update(uuid=Subquery(current))
     past = History.objects.using(using).filter(uuid__isnull=True).order_by("id").values_list("id", flat=True).distinct()
     for pk in list(past):
-        History.objects.using(using).filter(id=pk).update(uuid=known.get(pk) or uuid.uuid4())
+        History.objects.using(using).filter(id=pk).update(uuid=uuid.uuid4())
 
 
 class Migration(migrations.Migration):

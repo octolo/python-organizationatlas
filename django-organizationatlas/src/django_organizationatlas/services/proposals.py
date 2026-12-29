@@ -1201,9 +1201,14 @@ def _matched_person_changed(proposal: OrganizationAtlasExtractionProposal) -> bo
     person = _organization_person(proposal.organization, matched_id)
     if person is None:
         return True
+    if proposal.target_object_id is None:
+        # A new office, whatever the person already holds.
+        return False
+    office = proposal.target
+    if not isinstance(office, OrganizationAtlasPartyRole) or office.party_object_id != person.pk:
+        return True
     role = str(payload.get("role") or "").strip().casefold()
-    held = {item.title.casefold() for item in person.roles.filter(organization=proposal.organization)}
-    return bool(role) and held.isdisjoint({"", role})
+    return bool(role) and office.title.casefold() not in ("", role)
 
 
 def _birth_date_conflict(person: OrganizationAtlasPerson, payload: dict) -> bool:

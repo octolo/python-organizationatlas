@@ -19,7 +19,8 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         code = normalize_code(code)
         pattern = _FRENCH_CODES.get(scheme.strip().lower())
         if pattern and re.fullmatch(pattern, code.upper()):
-            found |= Q(country_code="FR", code=code)
+            spaced = re.sub(r"^(\d{3})(\d{3})(\d{3})", r"\1 \2 \3 ", code).strip()
+            found |= Q(country_code="FR", code__in=[code, spaced])
         return self.filter(found)
 
     def with_same_code_count(self):

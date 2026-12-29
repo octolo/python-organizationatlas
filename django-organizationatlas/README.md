@@ -137,6 +137,7 @@ row's `source` is the winning provider; `metadata["provider_observations"]`
 retains each provider's value and known validity date. The winner is selected
 by the most recent known provider validity date, then provider priority.
 A value entered by hand competes with its own `valid_from`, like any provider.
+When a provider then changes its value without a date, that change is more recent.
 Missing dates remain unknown; missing fields and failed providers do not
 delete previous observations. Changes on the same day replace that day's
 value. Existing duplicate rows are not deleted or closed automatically; if

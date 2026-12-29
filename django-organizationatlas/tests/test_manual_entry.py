@@ -107,3 +107,47 @@ def test_everything_can_be_entered_without_any_provider(client, monkeypatch):
     refresh_from_providers(organization)
     organization.refresh_from_db()
     assert organization.denomination == "Old"
+
+
+@pytest.mark.django_db
+def test_a_date_corrected_by_hand_counts_even_if_the_value_is_the_same():
+    organization = _organization()
+    _refresh(organization, "Provider", "2010-01-01")
+    row = organization.to_organizationatlasdata.active().get(data_type__data_type="denomination")
+    row.valid_from = date(2020, 1, 1)
+    row.save()
+    _refresh(organization, "Provider again", "2015-01-01")
+    assert organization.denomination == "Provider"
+
+
+@pytest.mark.django_db
+def test_an_undated_change_at_the_provider_is_more_recent_than_a_correction():
+    organization = _organization()
+    _refresh(organization, "Provider", "")
+    row = organization.to_organizationatlasdata.active().get(data_type__data_type="denomination")
+    row.value, row.valid_from = "By hand", date(2020, 1, 1)
+    row.save()
+    _refresh(organization, "Provider", "")
+    assert organization.denomination == "By hand"
+    _refresh(organization, "Provider again", "")
+    assert organization.denomination == "Provider again"
+
+
+@pytest.mark.django_db
+def test_the_dates_of_a_data_row_are_entered_in_the_admin(client):
+    client.force_login(get_user_model().objects.create_superuser("root", "root@example.com", "root"))
+    organization = _organization()
+    url = reverse("admin:django_organizationatlas_organizationatlasorganizationdata_add")
+    values = {
+        "object_id": organization.pk,
+        "data_type": OrganizationAtlasDataType.for_key("denomination").pk,
+        "value": "By hand",
+        "valid_from": "2020-01-01",
+        "valid_from_precision": "year",
+        "source": "manual",
+        "metadata": "{}",
+    }
+    assert client.post(url, {**values, "object_id": 999999}).status_code == 200
+    response = client.post(url, values)
+    assert response.status_code == 302
+    assert str(organization.to_organizationatlasdata.get().start) == "2020"
