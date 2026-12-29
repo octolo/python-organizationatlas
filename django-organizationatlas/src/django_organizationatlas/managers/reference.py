@@ -21,6 +21,7 @@ INTEGRATION_CATEGORY = "Integration"
 INTEGRATION_FIELD_CATEGORY = "Integration field"
 ACCESS_OPTION_CATEGORY = "Access option"
 DOMAIN_CATEGORY = "Domain"
+IDENTIFIER_CATEGORY = "Identifier"
 
 
 class OrganizationAtlasReferenceCategoryQuerySet(models.QuerySet):

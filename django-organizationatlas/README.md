@@ -219,6 +219,51 @@ makes that date exact again.
 `organization.uuid` is a stable public identifier. The migrations give one to
 each existing organization.
 
+## Data owners and identifiers
+
+`OrganizationAtlasData` belongs to any object, through a content type. A proxy
+narrows it to one kind of owner:
+
+```python
+OrganizationAtlasOrganizationData.objects.filter(organization=organization)
+OrganizationAtlasPersonData.objects.create(person=person, data_type=data_type, value="...")
+```
+
+To store data on another model, give it a relation, and a proxy if you need one:
+
+```python
+from django_organizationatlas.fields import OwnedRelation
+
+class Place(models.Model):
+    data = OwnedRelation("django_organizationatlas.OrganizationAtlasData", related_query_name="place")
+
+class PlaceData(OrganizationAtlasData):
+    owner_model = Place
+    objects = OrganizationAtlasOwnerDataManager()  # from managers.data
+
+    class Meta:
+        proxy = True
+```
+
+Use `ProtectedGenericRelation` instead to forbid deleting an object that has data.
+
+The code of an organization in another register is a data row whose type is the
+register. Give that type the "Identifier" category when an organization can have
+several codes from one source. `OrganizationAtlasOrganization.objects.with_code("lei",
+"969500KMUQ2B6CBAF162")` looks in the data and, for a French code, in
+`organization.code`.
+
+### Upgrading from data tied to an organization
+
+Back up the database first: once data is stored, the migrations cannot be reversed.
+
+- `OrganizationAtlasData(organization=...)`, `filter(organization=...)`,
+  `filter(organization__...=...)` and `organization.to_organizationatlasdata` still work.
+- `data.organization_id`, `filter(organization_id=...)` and `values("organization_id")`
+  become `object_id`, on `OrganizationAtlasOrganizationData`.
+- `select_related("organization")` becomes `prefetch_related("owner")`.
+- `update(organization=...)` stays forbidden. Raw SQL has to use `content_type_id` and `object_id`.
+
 ## Catalog JSON
 
 `/organizations/catalog/?type=ape` returns the reference catalog as JSON.

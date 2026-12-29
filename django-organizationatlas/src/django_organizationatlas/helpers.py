@@ -151,7 +151,7 @@ def _sync_provider_reference(data, previous_value=None):
         return
     country = data.country_code
     if not country or country == USER_COUNTRY_CODE:
-        country = data.organization.country_code or ""
+        country = data.owner_country
     lookup = {
         "data_type": data.data_type.data_type,
         "country": country,
@@ -277,7 +277,7 @@ def _upsert_data(organization, obj) -> None:
         current.valid_to = today - timedelta(days=1)
         current.save(update_fields=["valid_to", "updated_at"])
         current = OrganizationAtlasData.objects.create(
-            organization=organization,
+            owner=organization,
             source=source,
             country_code=country,
             data_type=datatype,
@@ -346,7 +346,7 @@ def _save_open_json_data(
     )
     if current is None:
         current = OrganizationAtlasData(
-            organization=organization,
+            owner=organization,
             source=source,
             country_code=country,
             data_type=datatype,
@@ -571,7 +571,7 @@ def _save_history_row(organization, row: dict, *, source: str) -> None:
         ):
             return
         current = OrganizationAtlasData.objects.create(
-            organization=organization,
+            owner=organization,
             source=source,
             country_code=country,
             data_type=datatype,

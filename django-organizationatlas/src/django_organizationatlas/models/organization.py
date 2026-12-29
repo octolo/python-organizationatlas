@@ -12,7 +12,7 @@ from namedid.fields import NamedIDField
 from ..category_names import category_name
 from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..domain import email_domain, normalize_domain, website_domain
-from ..fields import RichTextField
+from ..fields import ProtectedGenericRelation, RichTextField
 from ..managers.organization import OrganizationAtlasOrganizationManager
 from ..managers.reference import ACCESS_OPTION_CATEGORY
 from ..reference_codes import normalize_reference_code
@@ -141,6 +141,10 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         verbose_name=_("Manager access"),
         help_text=_("Authentication options required for administrators and managers. Empty means login is enough."),
     )
+    to_organizationatlasdata = ProtectedGenericRelation(
+        "django_organizationatlas.OrganizationAtlasData",
+        related_query_name="organization",
+    )
     stakeholder_relations_as_holder = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",
         related_query_name="holder_organization",
@@ -202,12 +206,13 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
     def domain_values(self) -> list[str]:
         """Current organization domains, or the website domain when none are stored."""
         from ..domain import DOMAIN_DATA_TYPE
+        from .data import OrganizationAtlasData
 
         stored = []
         seen = set()
         rows = (
-            self.to_organizationatlasdata.filter(data_type__data_type=DOMAIN_DATA_TYPE)
-            .active()
+            OrganizationAtlasData.objects.active()
+            .filter(organization=self, data_type__data_type=DOMAIN_DATA_TYPE)
             .order_by("-main", "-created_at", "-pk")
             .values_list("value", flat=True)
         )
@@ -228,6 +233,7 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
 
     def rule_value(self, category: str, code: str) -> str:
         """Current value of an organization rule, or the reference default when none is set."""
+        from .data import OrganizationAtlasData
         from .reference import OrganizationAtlasReference
 
         reference = (
@@ -240,8 +246,8 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         if reference is None:
             return ""
         current = (
-            self.to_organizationatlasdata.filter(reference=reference)
-            .active()
+            OrganizationAtlasData.objects.active()
+            .filter(organization=self, reference=reference)
             .order_by("-created_at", "-pk")
             .values_list("value", flat=True)
             .first()

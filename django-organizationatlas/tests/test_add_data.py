@@ -196,7 +196,7 @@ def test_data_inline_value_has_one_row():
 
     assert response.status_code == 200
     textarea = re.search(
-        r'<textarea\b(?=[^>]*name="to_organizationatlasdata-0-value")'
+        r'<textarea\b(?=[^>]*name="django_organizationatlas-organizationatlasdata-content_type-object_id-0-value")'
         r'(?=[^>]*rows="1")[^>]*>(.*?)</textarea>',
         response.content.decode(),
         re.DOTALL,
@@ -432,7 +432,7 @@ def test_list_data_opens_data_admin_for_the_organization():
 
     response = client.get(_url("list_data", organization))
     assert response.status_code == 302
-    assert response.url.endswith(f"?organization_id={organization.pk}")
+    assert response.url.endswith(f"?object_id={organization.pk}")
 
     page = client.get(response.url)
     html = page.content.decode()
@@ -844,7 +844,7 @@ def test_admin_orders_start_date_and_marks_recorded_dates():
         valid_from=date(2021, 1, 1),
     )
     client, _user = _client()
-    url = reverse("admin:django_organizationatlas_organizationatlasdata_changelist")
+    url = reverse("admin:django_organizationatlas_organizationatlasorganizationdata_changelist")
     response = client.get(url, {"o": "4"})
     assert response.status_code == 200
     assert [row.pk for row in response.context["cl"].result_list] == [

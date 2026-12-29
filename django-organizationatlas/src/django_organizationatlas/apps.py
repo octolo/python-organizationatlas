@@ -2,7 +2,7 @@
 
 from django.apps import AppConfig
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models.signals import post_migrate
+from django.db.models.signals import post_delete, post_migrate, post_save, pre_delete
 
 
 class DjangoOrganizationatlasConfig(AppConfig):
@@ -24,8 +24,12 @@ class DjangoOrganizationatlasConfig(AppConfig):
             raise ImproperlyConfigured("django-simple-history is required. Install django-organizationatlas.") from exc
         if not self.apps.is_installed("simple_history"):
             raise ImproperlyConfigured("Add 'simple_history' to INSTALLED_APPS.")
-        for model in list(self.get_models()):
-            if not model._meta.managed or model._meta.proxy:
+        # A proxy comes after its concrete model.
+        for model in sorted(self.get_models(), key=lambda model: model._meta.proxy):
+            if model._meta.proxy:
+                _relay_signals(model)
+                continue
+            if not model._meta.managed:
                 continue
             if getattr(model._meta, "simple_history_manager_attribute", None):
                 continue
@@ -34,6 +38,18 @@ class DjangoOrganizationatlasConfig(AppConfig):
                 app=self.name,
                 table_name=f"oa_hist_{model._meta.model_name}",
             )
+
+
+def _relay_signals(proxy):
+    """Let what listens to a model, such as its history, see the changes made through a proxy."""
+    concrete = proxy._meta.concrete_model
+    proxy._meta.simple_history_manager_attribute = concrete._meta.simple_history_manager_attribute
+
+    def relay(sender, signal, **kwargs):
+        signal.send(sender=concrete, **kwargs)
+
+    for signal in (post_save, pre_delete, post_delete):
+        signal.connect(relay, sender=proxy, weak=False)
 
 
 def _load_default_references(sender, **kwargs):

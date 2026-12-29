@@ -4,6 +4,7 @@ from django.db import models
 from django.db.models import Q
 from django.utils.translation import gettext_lazy as _
 
+from ..fields import OwnedRelation
 from .organization import OrganizationAtlasOrganization
 from .source import OrganizationAtlasSourceBase
 from .temporal import TemporalValidityMixin
@@ -86,6 +87,10 @@ class OrganizationAtlasPerson(TemporalValidityMixin, OrganizationAtlasSourceBase
         limit_choices_to=Q(category__name__in=GENDER_CATEGORIES),
         verbose_name=_("Gender"),
         help_text=_("Gender of the natural person."),
+    )
+    data = OwnedRelation(
+        "django_organizationatlas.OrganizationAtlasData",
+        related_query_name="person",
     )
     stakeholder_relations = GenericRelation(
         "django_organizationatlas.OrganizationAtlasStakeholderRelation",

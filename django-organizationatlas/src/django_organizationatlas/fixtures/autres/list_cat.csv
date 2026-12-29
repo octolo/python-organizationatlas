@@ -22,3 +22,4 @@ Integration,External services an organization can configure.,XG,false
 Integration field,Configuration keys required by an integration.,XG,false
 Access option,Authentication options an organization can require.,XG,true
 Domain,Mail and website domains of an organization.,XG,false
+Identifier,"Data types that hold the code of an object in a register, such as Wikidata.",XG,false

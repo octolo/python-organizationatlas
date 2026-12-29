@@ -668,8 +668,8 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     @admin_boost_view("redirect", _("Data"), dropdown=_ASSOCIATED_DATA)
     def list_data(self, request, obj):
-        url = reverse("admin:django_organizationatlas_organizationatlasdata_changelist")
-        return f"{url}?organization_id={obj.pk}"
+        url = reverse("admin:django_organizationatlas_organizationatlasorganizationdata_changelist")
+        return f"{url}?object_id={obj.pk}"
 
     @admin_boost_view("redirect", _("Address"), dropdown=_ASSOCIATED_DATA)
     def list_address(self, request, obj):

@@ -1,8 +1,27 @@
+import re
+
 from django.db import models
-from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
+from django.db.models import Count, IntegerField, OuterRef, Prefetch, Q, Subquery
+
+
+# Registers whose code can be the main code of a French organization.
+_FRENCH_CODES = {"siren": r"\d{9}", "siret": r"\d{14}", "rna": r"W[0-9A-Z]{9}"}
 
 
 class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
+    def with_code(self, scheme: str, code: str):
+        """Organizations that a register identifies by this code, main code included."""
+        from ..models.data import OrganizationAtlasOrganizationData
+        from .data import normalize_code
+
+        rows = OrganizationAtlasOrganizationData.objects.using(self.db).with_code(scheme, code)
+        found = Q(pk__in=rows.values("object_id"))
+        code = normalize_code(code)
+        pattern = _FRENCH_CODES.get(scheme.strip().lower())
+        if pattern and re.fullmatch(pattern, code.upper()):
+            found |= Q(country_code="FR", code=code)
+        return self.filter(found)
+
     def with_same_code_count(self):
         """Count all organizations with the same code, including this one."""
         counts = (
@@ -32,6 +51,4 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         )
 
 
-class OrganizationAtlasOrganizationManager(models.Manager):
-    def get_queryset(self):
-        return OrganizationAtlasOrganizationQuerySet(self.model, using=self._db)
+OrganizationAtlasOrganizationManager = models.Manager.from_queryset(OrganizationAtlasOrganizationQuerySet)

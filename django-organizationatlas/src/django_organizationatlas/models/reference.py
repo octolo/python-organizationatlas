@@ -10,6 +10,7 @@ from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..reference_codes import normalize_reference_code
 from ..managers.reference import (
     DOMAIN_CATEGORY,
+    IDENTIFIER_CATEGORY,
     INTEGRATION_CATEGORY,
     INTEGRATION_FIELD_CATEGORY,
     OrganizationAtlasReferenceCategoryManager,
@@ -27,6 +28,7 @@ def category_default_unique(name):
         INTEGRATION_CATEGORY,
         INTEGRATION_FIELD_CATEGORY,
         DOMAIN_CATEGORY,
+        IDENTIFIER_CATEGORY,
     }
 
 
@@ -87,7 +89,7 @@ class OrganizationAtlasReferenceCategory(models.Model):
                 Q(valid_to__isnull=True) | Q(valid_to__gt=timezone.localdate()),
                 data_type__category_id=self.pk,
             )
-            .values("organization_id", "data_type_id")
+            .values("content_type_id", "object_id", "data_type_id")
             .annotate(total=Count("pk"))
             .filter(total__gt=1)
         )

@@ -1,7 +1,12 @@
 """Organization models."""
 
 from .address import OrganizationAtlasAddress
-from .data import OrganizationAtlasData, OrganizationAtlasDataType
+from .data import (
+    OrganizationAtlasData,
+    OrganizationAtlasDataType,
+    OrganizationAtlasOrganizationData,
+    OrganizationAtlasPersonData,
+)
 from .document import OrganizationAtlasDocument
 from .event import OrganizationAtlasEvent
 from .extraction import OrganizationAtlasExtractionProposal
@@ -34,6 +39,8 @@ __all__ = [
     "OrganizationAtlasAddress",
     "OrganizationAtlasData",
     "OrganizationAtlasDataType",
+    "OrganizationAtlasOrganizationData",
+    "OrganizationAtlasPersonData",
     "OrganizationAtlasDocument",
     "OrganizationAtlasEvent",
     "OrganizationAtlasExtractionProposal",

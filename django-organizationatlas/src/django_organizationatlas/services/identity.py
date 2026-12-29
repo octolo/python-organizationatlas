@@ -544,7 +544,7 @@ def _save_identity_file(organization, code: str, content: bytes, image_url: str,
     data_type = OrganizationAtlasDataType.objects.for_reference(reference)
     filename = _image_filename(image_url, code.lower(), content)
     row = OrganizationAtlasData(
-        organization=organization,
+        owner=organization,
         data_type=data_type,
         source=IDENTITY_SOURCE,
         country_code=organization.country_code,
@@ -565,7 +565,7 @@ def _save_identity_color(organization, code: str, value: str) -> None:
     reference = _visual_identity_reference(code)
     data_type = OrganizationAtlasDataType.objects.for_reference(reference)
     row = OrganizationAtlasData(
-        organization=organization,
+        owner=organization,
         data_type=data_type,
         value=color,
         source=IDENTITY_SOURCE,

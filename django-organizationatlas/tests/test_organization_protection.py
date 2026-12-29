@@ -2,7 +2,6 @@ from django.db import models
 
 from django_organizationatlas.models import (
     OrganizationAtlasAddress,
-    OrganizationAtlasData,
     OrganizationAtlasDocument,
     OrganizationAtlasEvent,
     OrganizationAtlasOrganizationRelation,
@@ -14,7 +13,6 @@ from django_organizationatlas.models import (
 
 def test_organization_facts_are_protected_from_deletion():
     protected = [
-        OrganizationAtlasData,
         OrganizationAtlasAddress,
         OrganizationAtlasDocument,
         OrganizationAtlasEvent,

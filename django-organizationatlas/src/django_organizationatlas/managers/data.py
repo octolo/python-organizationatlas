@@ -1,7 +1,8 @@
+from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
 from django.db import NotSupportedError, models, transaction
 from django.db.models import Case, Count, F, IntegerField, OuterRef, Q, Subquery, Value, When
-from django.db.models.functions import Coalesce, TruncDate
+from django.db.models.functions import Coalesce, Left, Replace, TruncDate
 from django.db.models.lookups import IsNull
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
@@ -12,7 +13,15 @@ from ..models.reference import (
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
 )
+from ..validity import possibly_valid_on
 from ..visual_identity import visual_identity_data_type
+
+CODE_LENGTH = 255
+
+
+def normalize_code(value: str) -> str:
+    """Return a code without the spaces used to display it."""
+    return "".join((value or "").split())
 
 
 class OrganizationAtlasDataTypeQuerySet(models.QuerySet):
@@ -147,7 +156,20 @@ def document_start_at_expression():
     return Coalesce("valid_from", "date", TruncDate("created_at"))
 
 
+def code_key(field):
+    """Return a code without the spaces used to display it, short enough to be indexed."""
+    return Left(Replace(field, Value(" "), Value("")), CODE_LENGTH)
+
+
 class OrganizationAtlasDataQuerySet(models.QuerySet):
+    def with_code(self, scheme: str, code: str):
+        """Current rows that hold this code of a register, whatever its spaces."""
+        return (
+            self.filter(possibly_valid_on(timezone.localdate()), data_type__data_type=scheme.strip().lower())
+            .alias(code_key=code_key("value"))
+            .filter(code_key=normalize_code(code)[:CODE_LENGTH])
+        )
+
     def active(self):
         return self.filter(
             Q(valid_to__isnull=True) | Q(valid_to__gt=timezone.localdate()),
@@ -155,8 +177,10 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
 
     def update(self, **kwargs):
         guarded = {
-            "organization",
-            "organization_id",
+            "owner",
+            "content_type",
+            "content_type_id",
+            "object_id",
             "data_type",
             "data_type_id",
             "valid_to",
@@ -217,10 +241,11 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
         )
 
     def with_older_count(self):
-        """Number of closed records of the same data type on the same organization."""
+        """Number of closed records of the same data type on the same owner."""
         older = (
             self.model.objects.filter(
-                organization_id=OuterRef("organization_id"),
+                content_type_id=OuterRef("content_type_id"),
+                object_id=OuterRef("object_id"),
                 data_type_id=OuterRef("data_type_id"),
                 valid_to__lte=timezone.localdate(),
             )
@@ -238,3 +263,10 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
 
 
 OrganizationAtlasDataManager = models.Manager.from_queryset(OrganizationAtlasDataQuerySet)
+
+
+class OrganizationAtlasOwnerDataManager(OrganizationAtlasDataManager):
+    """Rows of the owners accepted by a proxy."""
+
+    def get_queryset(self):
+        return super().get_queryset().filter(content_type=ContentType.objects.get_for_model(self.model.owner_model))

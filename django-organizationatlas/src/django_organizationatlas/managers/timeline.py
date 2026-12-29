@@ -129,14 +129,15 @@ class TimelineQuerySet:
     def _union(self):
         from ..helpers import _TIMELINE_EXCLUDED_DATA_TYPES
         from ..models.address import OrganizationAtlasAddress
-        from ..models.data import OrganizationAtlasData
+        from ..models.data import OrganizationAtlasOrganizationData
         from ..models.document import OrganizationAtlasDocument
         from ..models.event import OrganizationAtlasEvent
         from ..models.person import OrganizationAtlasPerson
 
         org_filter = self._organization_filter()
         data = (
-            OrganizationAtlasData.objects.filter(**org_filter)
+            OrganizationAtlasOrganizationData.objects.annotate(organization_id=F("object_id"))
+            .filter(**org_filter)
             .exclude(data_type__data_type__in=_TIMELINE_EXCLUDED_DATA_TYPES)
             .with_data_reference()
             .filter(
@@ -247,7 +248,8 @@ class TimelineQuerySet:
         data = {
             item.pk: item
             for item in OrganizationAtlasData.objects.filter(pk__in=ids["data"])
-            .select_related("data_type__category", "organization")
+            .select_related("data_type__category")
+            .prefetch_related("owner")
             .with_data_reference()
         }
         addresses = {item.pk: item for item in OrganizationAtlasAddress.objects.filter(pk__in=ids["address"])}
