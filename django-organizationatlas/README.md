@@ -362,6 +362,9 @@ so does `python manage.py import_person` (`--search`, `--refresh`, or a source a
   on the role. Correct a role by hand like any other: the next import keeps the correction.
 - `role.is_main` tells the main roles from committees and study groups, and
   `metadata["body_type"]` has the kind of body.
+- Studies are roles of the person in a school, with the reference `student`. The title gives
+  the degree and the field. Add the reference with the fixture `autres/party_role_ref.csv`, or
+  let the first import create it.
 - A role without a clear organization is not guessed. It is stored with its dates and an
   empty organization, until somebody chooses it: `role.subject` can be `None`. Find these
   roles with `OrganizationAtlasPartyRole.objects.to_complete()`, or with the filter "To

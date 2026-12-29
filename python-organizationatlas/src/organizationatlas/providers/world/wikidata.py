@@ -28,6 +28,7 @@ _ROLES = (
     "chief_executive",
     "member_of_parliament",
     "member",
+    "student",
 )
 # These say what the organization is, not what the person does there.
 _UNTITLED = {"party", "membership"}
@@ -42,6 +43,7 @@ IDENTIFIER_TYPES = {
     "P345": "imdb",
     "P496": "orcid",
     "P1045": "sycomore",
+    "P1808": "senat",
     "P4123": "assemblee_nationale",
     "P4703": "hatvp",
 }
@@ -133,17 +135,29 @@ def _persons(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return persons
 
 
+def _title(record: dict[str, list[str]], body_type: str) -> str | None:
+    if body_type == "education":
+        # Two studies in one school differ by what was learnt there.
+        return ", ".join(record.get("degree", []) + record.get("field_of_study", []))
+    return "" if body_type in _UNTITLED else _first(record, "title")
+
+
 def _role(record: dict[str, list[str]]) -> dict[str, Any]:
     body_type = _first(record, "body_type") or ""
     organizations = list(zip(record["organization_code"], record["organization_name"], strict=False))
     known = {
-        "title": "" if body_type in _UNTITLED else _first(record, "title"),
+        "title": _title(record, body_type),
         "role": next((role for role in _ROLES if role in record["role"]), None),
         "body_type": body_type,
-        "is_main": body_type != "membership",
+        "is_main": body_type not in ("membership", "education"),
     }
     only = organizations[0] if len(organizations) == 1 else (None, None)
     skipped = {"reference", "role_code", "organization_code", "organization_name", "ended", "end_reason", *known}
+    skipped |= {"graduated_on", "graduated_on_precision"}
+    period = _period(record)
+    if not period["valid_to_precision"]:
+        graduated = _date(record, "graduated_on")
+        period |= {"valid_to": graduated["graduated_on"], "valid_to_precision": graduated["graduated_on_precision"]}
     details = {
         name: ", ".join(values)
         for name, values in record.items()
@@ -157,7 +171,7 @@ def _role(record: dict[str, list[str]]) -> dict[str, Any]:
         "organization_name": only[1],
         "organization_choices": [{"code": code, "name": name} for code, name in organizations] if not only[0] else [],
         "end_reason": _first(record, "end_reason"),
-        **_period(record),
+        **period,
         "metadata": details,
     }
 
@@ -180,6 +194,12 @@ def _data(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     ]
 
 
+def _own_code(number: str, code: str) -> str:
+    """Return a code as its register writes it: Wikidata stores the page of a senator, which ends with the code."""
+    senator = re.search(r"[0-9a-z]{6}$", code) if number == "P1808" else None
+    return senator[0].upper() if senator else code
+
+
 def _identifiers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     found: dict[tuple[str, str], dict[str, Any]] = {}
     for row in map(_flat, rows):
@@ -189,7 +209,7 @@ def _identifiers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             (number, code),
             {
                 "identifier_type": IDENTIFIER_TYPES.get(number, f"wikidata_{number.lower()}"),
-                "code": code,
+                "code": _own_code(number, code),
                 "label": row.get("label"),
                 "url": formatter.replace("$1", code) if formatter.startswith("http") else None,
                 "metadata": {"wikidata_property": number} if _PROPERTY.fullmatch(number) else {},

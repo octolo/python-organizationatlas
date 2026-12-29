@@ -103,6 +103,35 @@ def test_wikidata_gives_one_role_for_several_lines(wikidata):
     assert role["metadata"] == {"jurisdiction": "France"}
 
 
+def test_wikidata_gives_studies_as_roles(wikidata):
+    study = {
+        "reference": "Q42-2",
+        "title": "educated at",
+        "role": "student",
+        "role_code": "P69",
+        "body_type": "education",
+        "organization_code": "Q5",
+        "organization_name": "University",
+        "degree": "master",
+        "graduated_on": "1994-01-01T00:00:00Z",
+        "graduated_on_precision": "9",
+    }
+    bare = {name: study[name] for name in ("title", "role", "role_code", "body_type")}
+    school = {**bare, "reference": "Q42-3", "organization_code": "Q6", "organization_name": "School"}
+    wikidata.give(study, {**study, "field_of_study": "law", "class_name": "Class of 1994"}, school)
+
+    university, other = call_person_service(wikidata, "get_person_roles", "Q42")
+
+    assert (university["title"], university["role"], university["is_main"]) == ("master, law", "student", False)
+    # The day of the degree is the end of the studies.
+    assert not university.get("valid_from")
+    assert (university["valid_to"], university["valid_to_precision"]) == ("1994-01-01", "year")
+    assert university["metadata"] == {"degree": "master", "field_of_study": "law", "class_name": "Class of 1994"}
+    # Without a date, nothing is said of the end.
+    assert (other["organization_name"], other.get("title") or "") == ("School", "")
+    assert not other.get("valid_to") and not other.get("valid_to_precision")
+
+
 def test_wikidata_does_not_choose_between_several_organizations(wikidata):
     wikidata.give(
         *({**ROLE, "organization_code": code, "organization_name": name} for code, name in (("Q1", "A"), ("Q2", "B")))
@@ -117,12 +146,14 @@ def test_wikidata_does_not_choose_between_several_organizations(wikidata):
 def test_wikidata_names_the_registers_it_knows(wikidata):
     wikidata.give(
         {"identifier_type": "P4123", "code": "12", "label": "Assemblée", "formatter": "https://example.org/$1"},
+        {"identifier_type": "P1808", "code": "exemple_anne83008p"},
         {"identifier_type": "P9999", "code": "abc"},
     )
 
-    known, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
+    known, senator, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
 
     assert (known["identifier_type"], known["url"]) == ("assemblee_nationale", "https://example.org/12")
+    assert (senator["identifier_type"], senator["code"]) == ("senat", "83008P")
     assert other["identifier_type"] == "wikidata_p9999"
 
 

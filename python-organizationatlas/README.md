@@ -33,6 +33,10 @@ precision of these dates, the code of the office in the source and, when it is k
 suggested role such as `minister`. `is_main` tells the main roles from committees and study
 groups.
 
+The studies that Wikidata knows are roles too, with `student` as suggested role and the school
+as organization. The title gives the degree and the field, and `metadata` has them apart, with
+the name of the class. Few studies have dates: a missing end does not mean that they go on.
+
 Accounts on social networks, and what Wikidata says of religion, family or private life, are
 left out.
 
