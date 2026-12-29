@@ -64,6 +64,18 @@ get_organization_events = _make_provider_call("get_organization_events", "code")
 get_organization_officers = _make_provider_call("get_organization_officers", "code")
 get_ultimate_beneficial_owners = _make_provider_call("get_ultimate_beneficial_owners", "code")
 get_organization_history = _make_provider_call("get_organization_history", "code")
+search_person = _make_provider_call("search_person", "query")
+search_person_by_reference = _make_provider_call("search_person_by_reference", "code")
+get_person_roles = _make_provider_call("get_person_roles", "code")
+get_person_data = _make_provider_call("get_person_data", "code")
+get_person_identifiers = _make_provider_call("get_person_identifiers", "code")
+
+
+def call_person_service(provider: Any, service: str, value: str) -> list[dict[str, Any]]:
+    """Call one service about a person and return its normalized rows. Raises what the provider raises."""
+    provider.call_service(service, value)
+    rows = provider.get_service_normalize(service) or []
+    return [row for row in ([rows] if isinstance(rows, dict) else rows) if isinstance(row, dict)]
 
 
 def call_zone_action(service: str, code: str, country_code: str, **kwargs: Any) -> list[dict[str, Any]]:

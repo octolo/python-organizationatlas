@@ -7,7 +7,7 @@ from django_boosted import AuditMixin, get_current_user
 
 from ..category_names import category_name, data_type_name
 from ..country_codes import GLOBAL_COUNTRY_CODE
-from ..reference_codes import normalize_reference_code
+from ..reference_codes import normalize_reference_code, normalize_variant
 from ..managers.reference import (
     DOMAIN_CATEGORY,
     IDENTIFIER_CATEGORY,
@@ -178,6 +178,15 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
         verbose_name=_("Default value"),
         help_text=_("Optional default value. Empty when the reference has none, for example 50% for a majority."),
     )
+    variants = models.TextField(
+        blank=True,
+        default="",
+        verbose_name=_("Variants"),
+        help_text=_(
+            "Codes and words that sources use for this reference, one per line. Case and accents do not matter. "
+            "Start with a source for a variant that only holds there, for example wikidata:Q30185."
+        ),
+    )
     requirements = models.ManyToManyField(
         "self",
         through="OrganizationAtlasReferenceRequirement",
@@ -220,10 +229,47 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
         if normalize_reference_code(self.display_code) != self.code:
             raise ValidationError({"display_code": _("Display code must match the reference code.")})
 
+    @property
+    def variant_list(self) -> list[str]:
+        """Variants without empty lines nor repetitions."""
+        variants: dict[str, str] = {}
+        for line in self.variants.splitlines():
+            if line.strip():
+                variants.setdefault(normalize_variant(line), " ".join(line.split()))
+        return list(variants.values())
+
+    def variants_used_elsewhere(self) -> dict[str, "OrganizationAtlasReference"]:
+        """Variants of this reference that are already a variant or the code of another one of its category."""
+        if not self.variants or not self.category_id:
+            return {}
+        others = type(self).objects.filter(category_id=self.category_id).exclude(pk=self.pk)
+        # The code of a reference is a word for it too.
+        owners = {
+            normalize_variant(word): other
+            for other in others
+            for word in (*other.variant_list, other.code.replace("_", " "))
+        }
+        return {
+            variant: owners[normalize_variant(variant)]
+            for variant in self.variant_list
+            if normalize_variant(variant) in owners
+        }
+
     def clean(self):
         super().clean()
         self._normalize_code()
         self._validate_code_change()
+        used = self.variants_used_elsewhere()
+        if used:
+            raise ValidationError(
+                {
+                    "variants": [
+                        _("“%(variant)s” already stands for %(reference)s.")
+                        % {"variant": variant, "reference": reference.display_code}
+                        for variant, reference in used.items()
+                    ]
+                }
+            )
 
     def _validate_code_change(self):
         if not self.pk:
@@ -264,6 +310,7 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
                     "country_code",
                 }
         self._normalize_code()
+        self.variants = "\n".join(self.variant_list)
         self._validate_code_change()
         update_fields = kwargs.get("update_fields")
         if update_fields is not None and "code" in update_fields:

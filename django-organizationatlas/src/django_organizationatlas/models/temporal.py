@@ -190,30 +190,42 @@ class TemporalValidityMixin(models.Model):
         names = _limit_fields(name)
         _name, inner_name, precision_name = names
         loaded = self.__dict__.get("_loaded_validity", {})
-        if self.get_deferred_fields().intersection(names) and not any(
-            field in self.__dict__ and (field not in loaded or self.__dict__[field] != loaded[field]) for field in names
-        ):
+        if self._is_untouched(names, loaded):
             return
         outer, inner, precision = (_to_python(self, field) for field in names)
         if precision and name in loaded and outer != loaded[name] and name not in self._stated_limits:
             if (inner, precision) == (loaded.get(inner_name), loaded.get(precision_name)):
                 # Code that knows nothing of precisions gave an exact day.
                 inner, precision = None, ""
-        if not precision:
-            inner = None
-        elif precision in UNDATED_PRECISIONS:
-            if outer is not None:
-                raise ValidationError({precision_name: _("This precision cannot be used with a date.")})
-            inner = None
-        elif outer is None:
-            raise ValidationError({name: _("This precision needs a date.")})
-        elif precision != DatePrecision.APPROXIMATE:
-            earliest, latest = precision_limits(outer, precision)
-            outer, inner = (earliest, latest) if name == "valid_from" else (latest, earliest)
-        elif inner is None or (inner < outer if name == "valid_from" else inner > outer):
-            raise ValidationError({precision_name: _("An approximate date needs two limits in order.")})
+        outer, inner = self._agreed_limits(name, outer, inner, precision)
         for field, value in zip(names, (outer, inner, precision)):
             setattr(self, field, value)
+
+    def _is_untouched(self, names, loaded: dict) -> bool:
+        """Whether some of these fields are deferred, and none of the others has changed."""
+        if not self.get_deferred_fields().intersection(names):
+            return False
+        present = [field for field in names if field in self.__dict__]
+        return all(field in loaded and self.__dict__[field] == loaded[field] for field in present)
+
+    @staticmethod
+    def _agreed_limits(name: str, outer, inner, precision: str) -> tuple:
+        """Return the two limits of a date as its precision wants them."""
+        precision_name = f"{name}_precision"
+        if not precision:
+            return outer, None
+        if precision in UNDATED_PRECISIONS:
+            if outer is not None:
+                raise ValidationError({precision_name: _("This precision cannot be used with a date.")})
+            return None, None
+        if outer is None:
+            raise ValidationError({name: _("This precision needs a date.")})
+        if precision != DatePrecision.APPROXIMATE:
+            earliest, latest = precision_limits(outer, precision)
+            return (earliest, latest) if name == "valid_from" else (latest, earliest)
+        if inner is None or (inner < outer if name == "valid_from" else inner > outer):
+            raise ValidationError({precision_name: _("An approximate date needs two limits in order.")})
+        return outer, inner
 
     def save(self, *args, **kwargs):
         self._normalize_validity()

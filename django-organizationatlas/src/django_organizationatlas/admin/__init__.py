@@ -17,6 +17,7 @@ from .related_object import OrganizationAtlasRelatedObjectAdmin
 from .relation import OrganizationAtlasOrganizationRelationAdmin
 from .stakeholder import OrganizationAtlasStakeholderRelationAdmin
 from .virtuals.organization import OrganizationAtlasVirtualOrganizationAdmin
+from .virtuals.person import OrganizationAtlasVirtualPersonAdmin
 from .virtuals.provider import OrganizationAtlasProviderModel
 from .virtuals.reference import OrganizationAtlasReferenceFixtureAdmin
 
@@ -26,6 +27,7 @@ __all__ = [
     "OrganizationAtlasDataTypeAdmin",
     "OrganizationAtlasFeatureManagerAdmin",
     "OrganizationAtlasGroupingAdmin",
+    "OrganizationAtlasVirtualPersonAdmin",
     "OrganizationAtlasOrganizationAdmin",
     "OrganizationAtlasOrganizationIntegrationAdmin",
     "OrganizationAtlasOrganizationIntegrationValueAdmin",

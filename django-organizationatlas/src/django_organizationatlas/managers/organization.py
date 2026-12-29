@@ -21,8 +21,8 @@ class OrganizationAtlasOrganizationQuerySet(models.QuerySet):
         from .data import normalize_code
 
         rows = OrganizationAtlasOrganizationData.objects.using(self.db).with_code(scheme, code)
-        found = Q(pk__in=rows.values("object_id"))
         code = normalize_code(code)
+        found = Q(pk__in=rows.values("object_id")) | Q(source__iexact=scheme.strip(), code=code)
         if french_code(scheme.strip().lower(), code):
             spaced = re.sub(r"^(\d{3})(\d{3})(\d{3})", r"\1 \2 \3 ", code).strip()
             found |= Q(country_code="FR", code__in=[code, spaced])

@@ -80,7 +80,7 @@ class OrganizationAtlasPersonMatchAdmin(OrganizationAtlasMatchAdmin):
 
     def details(self, person):
         birth = [str(birth_date_label(person)), birth_place(person)]
-        roles = [f"{role.title or role.role.display_code} ({role.subject})" for role in person.roles.all()]
+        roles = [f"{role.title or role.role.display_code} ({role.subject or '?'})" for role in person.roles.all()]
         return [*(item for item in birth if item and item != "-"), *roles]
 
 

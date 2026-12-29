@@ -20,8 +20,8 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
     """Dated role of one party toward another.
 
     The subject is the person, legal entity, or grouping in which the role is held:
-    a company, a state, an indivision. The party is who holds that role. Roles are
-    references in the Party role category.
+    a company, a state, an indivision. It stays empty while nobody knows it. The party is
+    who holds that role. Roles are references in the Party role category.
     """
 
     temporal_key_fields = (
@@ -36,6 +36,8 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
 
     subject_content_type = models.ForeignKey(
         ContentType,
+        null=True,
+        blank=True,
         on_delete=models.CASCADE,
         related_name="party_role_subjects",
         limit_choices_to=Q(app_label="django_organizationatlas", model__in=PARTY_MODELS),
@@ -43,8 +45,10 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         help_text=_("Type of the person, legal entity, or grouping that has this role"),
     )
     subject_object_id = models.PositiveBigIntegerField(
+        null=True,
+        blank=True,
         verbose_name=_("Subject ID"),
-        help_text=_("ID of the subject"),
+        help_text=_("ID of the subject. Leave the type and the ID empty while it is not known."),
     )
     subject = GenericForeignKey("subject_content_type", "subject_object_id")
 
@@ -69,6 +73,11 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         limit_choices_to={"category__name": "Party role"},
         verbose_name=_("Role"),
         help_text=_("Role of the party toward the subject, for example member or representative"),
+    )
+    is_main = models.BooleanField(
+        default=True,
+        verbose_name=_("Main role"),
+        help_text=_("Shown before the others. Uncheck it for a committee or a study group, for example."),
     )
     title = models.CharField(
         max_length=255,
@@ -111,6 +120,11 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
                 condition=Q(valid_to__isnull=True),
                 name="unique_open_party_role",
             ),
+            models.CheckConstraint(
+                condition=Q(subject_content_type__isnull=True, subject_object_id__isnull=True)
+                | Q(subject_content_type__isnull=False, subject_object_id__isnull=False),
+                name="party_role_whole_subject",
+            ),
         ]
 
     @property
@@ -137,6 +151,8 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
 
     def clean(self):
         super().clean()
+        if (self.subject_content_type_id is None) != (self.subject_object_id is None):
+            raise ValidationError({"subject_object_id": _("Give both the type and the ID of the subject, or neither.")})
         self._validate_party(self.subject_content_type, "subject_content_type")
         self._validate_party(self.party_content_type, "party_content_type")
         if (
@@ -149,6 +165,11 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
         if self.role_id and self.role.category.name != "Party role":
             raise ValidationError({"role": _("Reference must belong to the 'Party role' category.")})
 
+    def _validate_single_open_record(self):
+        # Two roles whose subject is not known may well be held in different places.
+        if self.subject_object_id is not None:
+            super()._validate_single_open_record()
+
     def _validate_party(self, content_type, field):
         if content_type is None:
             return
@@ -157,4 +178,4 @@ class OrganizationAtlasPartyRole(TemporalValidityMixin, OrganizationAtlasSourceB
 
     def __str__(self):
         role_label = self.title or (self.role.code if self.role_id else "?")
-        return f"{self.party} → {role_label} → {self.subject}"
+        return f"{self.party} → {role_label} → {self.subject or '?'}"

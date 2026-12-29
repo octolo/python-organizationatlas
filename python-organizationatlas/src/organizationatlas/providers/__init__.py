@@ -16,8 +16,12 @@ from .. import (
     ORGANIZATIONATLAS_GET_ORGANIZATION_OFFICERS_FIELDS,
     ORGANIZATIONATLAS_GET_ULTIMATE_BENEFICIAL_OWNERS_FIELDS,
     ORGANIZATIONATLAS_GET_ORGANIZATION_HISTORY_FIELDS,
+    ORGANIZATIONATLAS_GET_PERSON_DATA_FIELDS,
+    ORGANIZATIONATLAS_GET_PERSON_IDENTIFIERS_FIELDS,
+    ORGANIZATIONATLAS_GET_PERSON_ROLES_FIELDS,
     ORGANIZATIONATLAS_GET_REFERENTIEL_FIELDS,
     ORGANIZATIONATLAS_SEARCH_ORGANIZATION_FIELDS,
+    ORGANIZATIONATLAS_SEARCH_PERSON_FIELDS,
 )
 
 # Lookups are reused for a short time so a later service can read the same
@@ -137,6 +141,36 @@ class OrganizationAtlasProvider(ProviderBase):
             "format": "list",
             "fields": ORGANIZATIONATLAS_GET_ADMINISTRATIVE_DATA_FIELDS,
         },
+        "search_person": {
+            "label": "Search person",
+            "description": "Search a person by name",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_SEARCH_PERSON_FIELDS,
+        },
+        "search_person_by_reference": {
+            "label": "Search person by reference",
+            "description": "Get a person from its code in the source",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_SEARCH_PERSON_FIELDS,
+        },
+        "get_person_roles": {
+            "label": "Roles of a person",
+            "description": "Get the dated roles and mandates of a person",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_PERSON_ROLES_FIELDS,
+        },
+        "get_person_data": {
+            "label": "Data of a person",
+            "description": "Get what the source says of a person, such as an occupation",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_PERSON_DATA_FIELDS,
+        },
+        "get_person_identifiers": {
+            "label": "Identifiers of a person",
+            "description": "Get the codes of a person in other registers",
+            "format": "list",
+            "fields": ORGANIZATIONATLAS_GET_PERSON_IDENTIFIERS_FIELDS,
+        },
     }
 
     @property
@@ -177,15 +211,26 @@ class OrganizationAtlasProvider(ProviderBase):
         return super().response(*args, **kwargs)
 
 
+#: Services that describe a person. A provider may offer only some of them.
+PERSON_SERVICES = (
+    "search_person",
+    "search_person_by_reference",
+    "get_person_roles",
+    "get_person_data",
+    "get_person_identifiers",
+)
+
+
 def _import_geo_providers() -> None:
     import importlib
     import pkgutil
 
-    from . import europe
+    from . import europe, world
 
     # Concrete providers must be imported so implemented services can be discovered.
-    for module in pkgutil.walk_packages(europe.__path__, europe.__name__ + "."):
-        importlib.import_module(module.name)
+    for package in (europe, world):
+        for module in pkgutil.walk_packages(package.__path__, package.__name__ + "."):
+            importlib.import_module(module.name)
 
 
 def _provider_classes() -> list[type[OrganizationAtlasProvider]]:
@@ -289,6 +334,7 @@ def _country_implements(country_code: str, service: str) -> bool:
 
 
 __all__ = [
+    "PERSON_SERVICES",
     "OrganizationAtlasProvider",
     "get_search_organization_fields",
     "get_zone_actions",

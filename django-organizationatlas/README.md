@@ -337,6 +337,43 @@ Birth, death, birth place and gender tell namesakes apart. Leave what
 `ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE` (`models.person`) list out of any public
 output.
 
+### Persons from the sources
+
+`python-organizationatlas` finds persons in Wikidata and in the open data of the French
+National Assembly. An API described in the admin (`ApiSource` of django-providerkit) that
+offers the same services is used too. None of them is needed: they only fill the tables
+that people also fill by hand.
+
+```python
+from django_organizationatlas.services.person_sources import import_person, refresh_person, search_persons
+
+search_persons("Yaël Braun-Pivet")              # nothing is stored
+result = import_person("wikidata", "Q30339422")  # follows its identifiers to the other sources
+refresh_person(alice)                            # reads again every source that knows one of her codes
+```
+
+The admin does the same from "Persons of the sources" and from the page of a person, and
+so does `python manage.py import_person` (`--search`, `--refresh`, or a source and codes).
+
+- Every role is kept with its dates. For a deputy the role starts on the election day given
+  by the Assembly, and `metadata["took_office_on"]` has the day of taking office.
+- The role is a reference of the "Party role" category, found with its variants (see
+  [Variants](#variants)). The title and the code (`metadata["role_code"]`) of the source stay
+  on the role. Correct a role by hand like any other: the next import keeps the correction.
+- `role.is_main` tells the main roles from committees and study groups, and
+  `metadata["body_type"]` has the kind of body.
+- A role without a clear organization is not guessed. It is stored with its dates and an
+  empty organization, until somebody chooses it: `role.subject` can be `None`. Find these
+  roles with `OrganizationAtlasPartyRole.objects.to_complete()`, or with the filter "To
+  complete" of the party roles in the admin.
+- What a source no longer gives is never deleted: `metadata["not_given_since"]` says since
+  when.
+- When a source or one of its services fails, the others are still stored and
+  `result.errors` says what is missing.
+
+An import runs while the page waits. The first one from the Assembly downloads its whole
+archive (about 14 MB), kept for a day in `ORGANIZATIONATLAS_CACHE_DIR`.
+
 ### Records of the same organization
 
 Organizations follow the same scheme. Each source can keep its own record, and
@@ -407,6 +444,43 @@ does not update those databases.
 External CSV imports keep their existing behavior: the management command
 identifies categories by their columns, and the reference admin upload imports
 references regardless of filename.
+
+### Variants
+
+The code of a reference is one stable English word, such as `chair`. Its `variants` are the
+codes and words that sources use for it, one per line, and are edited in the admin:
+
+```text
+Président
+Présidente
+assemblee_nationale:BUREAU:Président
+```
+
+A variant that starts with a source holds only there. Without a source, it holds everywhere.
+Case, accents and hyphens do not matter, and a category cannot have the same variant twice.
+Imported roles use the first answer among:
+
+1. the variant written for this source, with its code or its title;
+2. the role that the provider suggests, since it knows the context;
+3. a variant that holds everywhere, looked for in the code then in the title;
+4. `officer`, when nothing is known.
+
+A title or a code can also be looked up on its own. The answer is `None` when no code nor
+variant matches:
+
+```python
+from django_organizationatlas.services.role_variants import find_reference
+
+find_reference("Présidente de droit").display_code  # "chair"
+find_reference("BUREAU:Président", source="assemblee_nationale")  # variants of this source first
+find_reference("Présidente", "Another category")
+```
+
+Saving other variants for a party role translates again the roles already imported, except
+those corrected by hand; `services.role_variants.apply_role_variants()` does the same.
+Library files have a `variants` column, separated by `|`. Loading one again adds to the
+variants already there and removes none; a variant that you moved to another reference stays
+where you put it.
 
 ### Visual identity and files
 

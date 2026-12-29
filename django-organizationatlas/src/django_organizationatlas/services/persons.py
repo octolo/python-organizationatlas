@@ -59,15 +59,13 @@ def _save_person(organization, kind: str, item: dict) -> str:
     person_kind, denomination, first_name, last_name = _person_identity(item)
     if not first_name and not last_name and not denomination:
         return "skipped"
-    birth = _partial_date(_recorded_birth(item))
     metadata = _person_metadata(item, reference)
     identity = {
         "person_kind": person_kind,
         "denomination": denomination,
         "first_name": first_name,
         "last_name": last_name,
-        "birth_date": birth.earliest,
-        "birth_date_precision": "" if birth.precision in {"day", "unknown"} else str(birth.precision),
+        **_birth_fields(item),
     }
     values = {
         "title": str(item.get("role") or "")[:255],
@@ -87,14 +85,7 @@ def _save_person(organization, kind: str, item: dict) -> str:
                 "country_code": organization.country_code,
             }
             holder = _known_holder(organization, source, kind, reference)
-            if holder is None:
-                role = OrganizationAtlasPartyRole.objects.create_with_person(
-                    person={**identity, "metadata": imported_metadata(identity, recorded)}, **values
-                )
-            else:
-                apply_fields(holder, {**identity, "metadata": recorded})
-                values["role"] = party_role(values["role"])
-                role = OrganizationAtlasPartyRole.objects.create(party=holder, **values)
+            role = _new_role(holder, identity, recorded, values)
             role.metadata[_HOLDER] = {**described, "id": role.party_object_id}
             role.metadata.update(_known_address(role))
             role.save(update_fields=["metadata", "updated_at"])
@@ -105,13 +96,37 @@ def _save_person(organization, kind: str, item: dict) -> str:
             changed = apply_fields(role, {**values, "metadata": metadata})
         # What the provider says of a person does not concern another holder chosen by hand.
         if role.person.source == source and _imported_holder(role)["id"] == role.party_object_id:
-            changed = apply_fields(role.person, {**identity, "metadata": recorded}) or changed
-            changed = _save_person_address(role, item) or changed
-            if changed:
-                _identify(role.person, item)
+            changed = _update_holder(role, item, {**identity, "metadata": recorded}, changed)
     if created:
         return "created"
     return "updated" if changed else "skipped"
+
+
+def _update_holder(role, item: dict, values: dict, changed: bool) -> bool:
+    changed = apply_fields(role.person, values) or changed
+    changed = _save_person_address(role, item) or changed
+    if changed:
+        _identify(role.person, item)
+    return changed
+
+
+def _birth_fields(item: dict) -> dict:
+    birth = _partial_date(_recorded_birth(item))
+    return {
+        "birth_date": birth.earliest,
+        "birth_date_precision": "" if birth.precision in {"day", "unknown"} else str(birth.precision),
+    }
+
+
+def _new_role(holder, identity: dict, recorded: dict, values: dict) -> OrganizationAtlasPartyRole:
+    """Create a role, along with the person who holds it when the provider has not named it yet."""
+    if holder is None:
+        return OrganizationAtlasPartyRole.objects.create_with_person(
+            person={**identity, "metadata": imported_metadata(identity, recorded)}, **values
+        )
+    apply_fields(holder, {**identity, "metadata": recorded})
+    values["role"] = party_role(values["role"])
+    return OrganizationAtlasPartyRole.objects.create(party=holder, **values)
 
 
 def _identify(person, item: dict) -> None:

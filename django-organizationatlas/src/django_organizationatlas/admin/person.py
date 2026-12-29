@@ -1,5 +1,8 @@
-from django.contrib import admin
+from django.contrib import admin, messages
 from django.contrib.contenttypes.admin import GenericTabularInline
+from django.core.exceptions import PermissionDenied
+from django.db.models import F
+from django.shortcuts import get_object_or_404
 from django.utils.translation import gettext_lazy as _
 from django_boosted import AdminBoostModel
 
@@ -7,7 +10,7 @@ from .history import with_history
 
 from .address import OrganizationAtlasPersonAddressInline
 from .data import OrganizationAtlasDataInline
-from .party import OrganizationAtlasPartyRoleInline
+from .party import LargeInlineMixin, OrganizationAtlasPartyRoleInline
 from ..forms.person import OrganizationAtlasPersonForm
 from ..models.person import GENDER_CATEGORIES, ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE, OrganizationAtlasPerson
 from ..models.party_role import OrganizationAtlasPartyRole
@@ -15,6 +18,7 @@ from ..models.reference import OrganizationAtlasReference
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT
 from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT
 from ..services.person_matches import match_person
+from ..services.person_sources import refresh_person
 
 
 class GenderListFilter(admin.SimpleListFilter):
@@ -47,7 +51,26 @@ def birth_date_label(obj):
     return recorded or "-"
 
 
-class OrganizationAtlasHeldRoleInline(GenericTabularInline):
+def show_person_import(request, result):
+    """Say what an import has done."""
+    messages.success(
+        request,
+        _("%(created)s created and %(updated)s updated records.")
+        % {"created": result.created, "updated": result.updated},
+    )
+    if result.to_complete:
+        messages.warning(
+            request,
+            _(
+                "%(count)s roles have no clear organization. Find them in the party roles, with the filter “To complete”."
+            )
+            % {"count": result.to_complete},
+        )
+    for error in result.errors:
+        messages.error(request, error)
+
+
+class OrganizationAtlasHeldRoleInline(LargeInlineMixin, GenericTabularInline):
     """Roles that a person holds."""
 
     model = OrganizationAtlasPartyRole
@@ -63,11 +86,21 @@ class OrganizationAtlasHeldRoleInline(GenericTabularInline):
         "subject_object_id",
         "role",
         "title",
+        "is_main",
         *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "source_label",
     ]
     readonly_fields = ["subject", "source_label"]
     raw_id_fields = ["role"]
+    ordering = ["-is_main", F("valid_from").desc(nulls_last=True), "pk"]
+
+    def get_queryset(self, request):
+        return (
+            super()
+            .get_queryset(request)
+            .select_related("role", "subject_content_type")
+            .prefetch_related("subject", "party")
+        )
 
 
 @admin.register(OrganizationAtlasPerson)
@@ -86,6 +119,7 @@ class OrganizationAtlasPersonAdmin(with_history(AdminBoostModel)):
         "roles__title",
         "source",
     ]
+    changeform_actions = {"refresh_person": _("Refresh from sources")}
     readonly_fields = ["uuid", "same_as", *ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "birth_date_label"]
     inlines = [
         OrganizationAtlasHeldRoleInline,
@@ -122,6 +156,23 @@ class OrganizationAtlasPersonAdmin(with_history(AdminBoostModel)):
             classes=("collapse",),
         )
 
+    def has_refresh_person_permission(self, request, obj=None):
+        return obj is not None and self.has_change_permission(request, obj)
+
+    def handle_refresh_person(self, request, object_id):
+        person = get_object_or_404(OrganizationAtlasPerson, pk=object_id)
+        if not self.has_refresh_person_permission(request, person):
+            raise PermissionDenied
+        result = refresh_person(person)
+        if result.person is None and not result.errors:
+            messages.warning(
+                request,
+                _("No source knows this person. Add an identifier, such as its Wikidata code, to the data."),
+            )
+        else:
+            show_person_import(request, result)
+        return None
+
     def save_related(self, request, form, formsets, change):
         super().save_related(request, form, formsets, change)
         match_person(form.instance)
@@ -132,7 +183,7 @@ class OrganizationAtlasPersonAdmin(with_history(AdminBoostModel)):
 
     @admin.display(description=_("Organizations"))
     def roles_display(self, obj):
-        names = dict.fromkeys(str(role.subject) for role in obj.roles.all())
+        names = dict.fromkeys(str(role.subject) for role in obj.roles.all() if role.subject)
         return ", ".join(names) or "-"
 
     @admin.display(description=_("Birth date"))

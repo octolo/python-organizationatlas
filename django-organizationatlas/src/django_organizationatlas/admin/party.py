@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.admin import GenericTabularInline
 from django.contrib.contenttypes.forms import BaseGenericInlineFormSet
 from django.utils.html import escape
@@ -23,7 +24,43 @@ class OrganizationAtlasPartyRoleFormSet(BaseGenericInlineFormSet):
         return roles
 
 
-class OrganizationAtlasPartyRoleInline(GenericTabularInline):
+class KnownSubjectFilter(admin.SimpleListFilter):
+    title = _("Organization")
+    parameter_name = "subject"
+
+    def lookups(self, request, model_admin):
+        return (("to_complete", _("To complete")), ("known", _("Known")))
+
+    def queryset(self, request, queryset):
+        if self.value() in ("to_complete", "known"):
+            return queryset.filter(subject_object_id__isnull=self.value() == "to_complete")
+        return queryset
+
+
+# Django refuses a form of more than 1000 fields, and a role has twelve.
+MAX_EDITABLE_ROWS = 50
+
+
+class LargeInlineMixin:
+    """Show a long list without fields. Each row still opens its own page."""
+
+    def _is_editable(self, obj):
+        if obj is None or not obj.pk:
+            return True
+        owner = {self.ct_field: ContentType.objects.get_for_model(obj), self.ct_fk_field: obj.pk}
+        return self.model._base_manager.filter(**owner).count() <= MAX_EDITABLE_ROWS
+
+    def has_add_permission(self, request, obj=None):
+        return super().has_add_permission(request, obj) and self._is_editable(obj)
+
+    def has_change_permission(self, request, obj=None):
+        return super().has_change_permission(request, obj) and self._is_editable(obj)
+
+    def has_delete_permission(self, request, obj=None):
+        return super().has_delete_permission(request, obj) and self._is_editable(obj)
+
+
+class OrganizationAtlasPartyRoleInline(LargeInlineMixin, GenericTabularInline):
     model = OrganizationAtlasPartyRole
     ct_field = "subject_content_type"
     ct_fk_field = "subject_object_id"
@@ -70,7 +107,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "source_label",
         "created_at",
     ]
-    list_filter = ["source", "role", "valid_from", "created_at"]
+    list_filter = [KnownSubjectFilter, "source", "role", "is_main", "valid_from", "created_at"]
     search_fields = [
         "title",
         "source",
@@ -81,7 +118,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "party_organization__denomination",
         "organization__denomination",
     ]
-    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "subject_clues"]
     raw_id_fields = ["role"]
 
     def get_queryset(self, request):
@@ -98,16 +135,24 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
     def party_display(self, obj):
         return format_with_help_text(escape(str(obj.party)), obj.title)
 
+    @admin.display(description=_("What the source says of the place"))
+    def subject_clues(self, obj):
+        details = obj.metadata or {}
+        names = [str(choice.get("name") or "") for choice in details.get("organization_choices") or []]
+        return ", ".join(filter(None, [*names, str(details.get("jurisdiction") or "")])) or "-"
+
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
             [
                 "subject_content_type",
                 "subject_object_id",
+                "subject_clues",
                 "party_content_type",
                 "party_object_id",
                 "role",
                 "title",
+                "is_main",
                 "percentage",
                 *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
             ],

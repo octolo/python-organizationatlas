@@ -35,6 +35,7 @@ from .virtuals import (
     OrganizationAtlasProviderModel,
     OrganizationAtlasReferenceFixture,
     OrganizationAtlasVirtualOrganization,
+    OrganizationAtlasVirtualPerson,
 )
 
 __all__ = [
@@ -66,4 +67,5 @@ __all__ = [
     "OrganizationAtlasStakeholderRelation",
     "OrganizationAtlasTimeline",
     "OrganizationAtlasVirtualOrganization",
+    "OrganizationAtlasVirtualPerson",
 ]
