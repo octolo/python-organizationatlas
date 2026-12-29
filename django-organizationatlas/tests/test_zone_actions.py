@@ -964,3 +964,54 @@ def test_imported_dates_keep_their_precision():
     office.person.save()
     _import_officers(organization, {**row, "birth_date": "1980-06-01"})
     assert str(OrganizationAtlasPerson.objects.get().birth) == "1980-06-01"
+
+
+@pytest.mark.django_db
+def test_another_office_does_not_undo_a_corrected_address():
+    organization = _organization()
+    row = {**ALICE, "reference": "1", "address": "1 rue A"}
+    _import_officers(organization, row)
+    address = OrganizationAtlasPerson.objects.get().addresses.get()
+    address.address = {"address_line1": "2 rue B"}
+    address.save()
+    _import_officers(organization, {**row, "role": "Manager"})
+    assert OrganizationAtlasPerson.objects.get().addresses.get().address == {"address_line1": "2 rue B"}
+
+
+@pytest.mark.django_db
+def test_an_owner_and_an_officer_with_the_same_reference_are_two_people():
+    organization = _organization()
+    _import_officers(organization, {**ALICE, "reference": "1"})
+    owner = {"first_name": "Bob", "last_name": "Durand", "backend": "inpi", "reference": "1"}
+    with patch("django_organizationatlas.services.persons.call_zone_action", return_value=[owner]):
+        save_zone_action_persons(organization, "get_ultimate_beneficial_owners")
+    assert set(OrganizationAtlasPerson.objects.values_list("first_name", flat=True)) == {"Alice", "Bob"}
+
+
+@pytest.mark.django_db
+def test_a_deleted_holder_is_not_replaced_by_the_one_chosen_by_hand():
+    organization = _organization()
+    _import_officers(organization, {**ALICE, "reference": "1"})
+    alice = OrganizationAtlasPerson.objects.get()
+    bob = OrganizationAtlasPerson.objects.create(first_name="Bob", last_name="Durand", source="inpi")
+    office = OrganizationAtlasPartyRole.objects.get()
+    office.party = bob
+    office.save()
+    alice.delete()
+    _import_officers(organization, {**ALICE, "reference": "1", "role": "Manager"})
+    bob.refresh_from_db()
+    assert bob.last_name == "Durand"
+    assert bob.roles.count() == 1
+
+
+@pytest.mark.django_db
+def test_the_precision_of_a_start_does_not_change_the_end():
+    row = {
+        **ALICE,
+        "valid_from": "2020-01-01",
+        "valid_to": "2020-01-01",
+        "metadata": {"dateEffet": "2020", "dateFin": "2020-01-01"},
+    }
+    _import_officers(_organization(), row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (str(office.start), str(office.end)) == ("2020", "2020-01-01")

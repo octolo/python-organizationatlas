@@ -50,7 +50,9 @@ def add_person_code(person, scheme: str, code: str, *, source: str, country_code
 
 def person_codes(person) -> set[tuple[str, str]]:
     """Codes that registers give to a person: its own one, and its data of the Identifier category."""
-    rows = person.data.filter(possibly_valid_on(timezone.localdate()), data_type__category__name=IDENTIFIER_CATEGORY)
+    rows = person.data.active().filter(
+        possibly_valid_on(timezone.localdate()), data_type__category__name=IDENTIFIER_CATEGORY
+    )
     codes = {
         (scheme.lower(), normalize_code(code)) for scheme, code in rows.values_list("data_type__data_type", "value")
     }

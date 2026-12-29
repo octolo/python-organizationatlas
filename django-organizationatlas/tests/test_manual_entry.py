@@ -134,6 +134,40 @@ def test_an_undated_change_at_the_provider_is_more_recent_than_a_correction():
 
 
 @pytest.mark.django_db
+def test_an_undated_change_at_the_provider_outranks_an_older_separate_entry():
+    organization = _organization()
+    _refresh(organization, "Provider", "")
+    row = OrganizationAtlasData.objects.create(
+        organization=organization,
+        data_type=OrganizationAtlasDataType.for_key("denomination"),
+        value="By hand",
+        valid_from=date(2020, 1, 1),
+        source="1",
+        country_code="XX",
+    )
+    _refresh(organization, "Provider", "")
+    assert organization.denomination == "By hand"
+    _refresh(organization, "Provider again", "")
+    _refresh(organization, "Provider again", "")
+    assert organization.denomination == "Provider again"
+    row.value = "By hand again"
+    row.save()
+    _refresh(organization, "Provider again", "")
+    assert organization.denomination == "By hand again"
+
+
+@pytest.mark.django_db
+def test_an_undated_change_keeps_the_observation_of_an_unavailable_provider():
+    organization = _organization()
+    _refresh(organization, "Provider", "")
+    row = organization.to_organizationatlasdata.active().get(data_type__data_type="denomination")
+    row.metadata["provider_observations"]["GONE"] = {"value": "Dated", "valid_from": "2020-01-01"}
+    row.save()
+    _refresh(organization, "Provider again", "")
+    assert organization.denomination == "Dated"
+
+
+@pytest.mark.django_db
 def test_the_dates_of_a_data_row_are_entered_in_the_admin(client):
     client.force_login(get_user_model().objects.create_superuser("root", "root@example.com", "root"))
     organization = _organization()

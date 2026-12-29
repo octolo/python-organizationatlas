@@ -201,3 +201,12 @@ def test_an_uncertain_end_is_completed_before_the_rules_apply():
     )
     first.refresh_from_db()
     assert first.valid_to is not None
+
+
+@pytest.mark.django_db
+def test_a_code_replaced_today_is_no_longer_found():
+    acme = organization()
+    OrganizationAtlasData.objects.create(
+        owner=acme, data_type=key("lei"), value="OLD", source="s", valid_to=timezone.localdate()
+    )
+    assert not OrganizationAtlasOrganization.objects.with_code("lei", "OLD").exists()
