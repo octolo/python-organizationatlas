@@ -414,7 +414,7 @@ def _refresh_address(organization, obj) -> None:
     if not _is_headquarters(obj):
         open_rows = (
             organization.to_organizationatlasaddress.organization_owned()
-            .select_for_update()
+            .select_for_update(of=("self",))
             .filter(
                 valid_to__isnull=True,
             )
@@ -437,7 +437,7 @@ def _refresh_address(organization, obj) -> None:
         return
     headquarters = list(
         organization.to_organizationatlasaddress.organization_owned()
-        .select_for_update()
+        .select_for_update(of=("self",))
         .filter(
             is_headquarters=True,
             valid_to__isnull=True,
@@ -533,7 +533,7 @@ def _history_dates_open_snapshot(open_record, valid_from: date | None) -> bool:
 
 
 def _transition_open_history_record(existing, *, value: str, valid_from: date | None) -> bool:
-    open_record = existing.select_for_update().filter(valid_to__isnull=True).first()
+    open_record = existing.select_for_update(of=("self",)).filter(valid_to__isnull=True).first()
     if open_record is None:
         return False
     if _history_dates_open_snapshot(open_record, valid_from):

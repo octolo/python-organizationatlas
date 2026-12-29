@@ -118,7 +118,7 @@ def _save_person_address(role, item: dict) -> bool:
     if not incoming:
         return False
     current = (
-        person.addresses.select_for_update()
+        person.addresses.select_for_update(of=("self",))
         .filter(organization=role.subject_object_id, source=role.source, valid_to__isnull=True)
         .order_by("-created_at")
         .first()

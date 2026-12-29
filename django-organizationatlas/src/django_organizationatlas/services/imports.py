@@ -1,4 +1,4 @@
-"""Update stored records from a provider without undoing what people corrected by hand."""
+"""Update stored records with what is new from a provider."""
 
 from datetime import date
 
@@ -18,18 +18,21 @@ def imported_values(instance) -> dict:
 
 
 def apply_fields(instance, values: dict) -> bool:
-    """Apply the values of a provider, except to the fields corrected by hand since the last import.
+    """Apply the values of a provider.
 
-    A record imported before these values were remembered takes every value, but an empty one.
+    A value that only repeats the last import is not news: it does not undo a correction made since.
+    A value that has changed at the provider is applied, whoever wrote the stored one.
     """
     values = dict(values)
     metadata = {**(instance.metadata or {}), **values.pop("metadata", {})}
     known = imported_values(instance)
     corrected = {field for field in values if field in known and _as_text(getattr(instance, field)) != known[field]}
+    news = {field for field, value in values.items() if value not in (None, "") and _as_text(value) != known.get(field)}
     changed = []
     for field, value in values.items():
-        # A date and its precision are corrected together.
-        if corrected & {field, f"{field}_precision", field.removesuffix("_precision")}:
+        # A date goes along with its precision.
+        related = {field, f"{field}_precision", field.removesuffix("_precision")}
+        if corrected & related and not news & related:
             continue
         if field not in known and value in (None, ""):
             continue

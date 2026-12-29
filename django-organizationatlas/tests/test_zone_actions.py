@@ -798,7 +798,7 @@ def test_a_birth_month_completed_by_the_provider_stays_a_month():
 
 @pytest.mark.django_db
 @pytest.mark.parametrize("reference", ["", "1"])
-def test_an_import_keeps_what_was_corrected_by_hand(reference):
+def test_an_import_applies_only_what_is_new_at_the_provider(reference):
     organization = _organization()
     row = {
         "first_name": "Alice",
@@ -822,14 +822,22 @@ def test_an_import_keeps_what_was_corrected_by_hand(reference):
     address.address = {"address_line1": "2 rue B"}
     address.save()
 
+    # The provider only repeats itself.
     assert _import_officers(organization, row) == (0, 0, 1)
-    # What was not corrected still follows the provider.
     assert _import_officers(organization, {**row, "valid_to": "2024-01-01"}) == (0, 1, 0)
     office = OrganizationAtlasPartyRole.objects.get()
     assert (office.role.code, office.title) == ("BOARD_MEMBER", "Administratrice")
     assert (office.valid_from, office.valid_to) == (date(2020, 1, 1), date(2024, 1, 1))
     assert (office.person.last_name, str(office.person.birth)) == ("Durand", "1981-06-09")
     assert office.person.addresses.get().address == {"address_line1": "2 rue B"}
+
+    # Without a reference, another birth date would be another person.
+    birth = {"birth_date": "1981-07"} if reference else {}
+    news = {**row, **birth, "valid_from": "2021-01-01", "valid_to": "2024-01-01"}
+    assert _import_officers(organization, news) == (0, 1, 0)
+    office = OrganizationAtlasPartyRole.objects.get()
+    assert (office.title, office.valid_from) == ("Administratrice", date(2021, 1, 1))
+    assert (office.person.last_name, str(office.person.birth)) == ("Durand", "1981-07" if reference else "1981-06-09")
 
 
 @pytest.mark.django_db
@@ -847,7 +855,7 @@ def test_an_import_leaves_a_holder_chosen_by_hand():
 
 
 @pytest.mark.django_db
-def test_an_import_keeps_the_title_of_an_event_corrected_by_hand():
+def test_an_import_updates_only_what_is_new_in_an_event():
     organization = _organization()
     row = {"title": "Vote", "description": "One", "backend": "balo", "reference": "1"}
     with patch("django_organizationatlas.services.events.call_zone_action", return_value=[row]):

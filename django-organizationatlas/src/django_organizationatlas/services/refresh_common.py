@@ -9,6 +9,30 @@ DATE_KEY = "provider_valid_from"
 DATE_VALUE_KEY = "provider_valid_value"
 HEADQUARTERS_KEY = "provider_headquarters"
 OBSERVATIONS_KEY = "provider_observations"
+MANUAL_SOURCE = "manual"
+
+
+def known_date(row, value) -> str | None:
+    """Return the date from which a stored value is known to be valid, whoever gave it.
+
+    A refresh writes the day it noticed a value in ``valid_from``: that day is not used.
+    """
+    metadata = row.metadata or {}
+    if metadata.get(DATE_KEY) and metadata.get(DATE_VALUE_KEY) == value:
+        return metadata[DATE_KEY]
+    refreshed = OBSERVATIONS_KEY in metadata or HEADQUARTERS_KEY in metadata
+    if refreshed and not _corrected(row, value):
+        return None
+    return row.valid_from.isoformat() if row.valid_from else None
+
+
+def _corrected(row, value) -> bool:
+    """Whether a refreshed value was changed by hand since."""
+    metadata = row.metadata or {}
+    observation = metadata.get(OBSERVATIONS_KEY, {}).get(row.source)
+    if observation:
+        return observation.get("value") != value
+    return DATE_VALUE_KEY in metadata and metadata[DATE_VALUE_KEY] != value
 
 
 def observation_rank(item, priorities):
@@ -25,13 +49,13 @@ def observation_rank(item, priorities):
 def observations(current, rows):
     result = dict((current.metadata or {}).get(OBSERVATIONS_KEY, {}))
     if result:
+        if _corrected(current, current.value):
+            result[MANUAL_SOURCE] = {"value": current.value, "valid_from": known_date(current, current.value)}
         return result
     for row in rows:
-        metadata = row.metadata or {}
-        valid_from = metadata.get(DATE_KEY) if metadata.get(DATE_VALUE_KEY) == row.value else None
         result[row.source] = {
             "value": row.value,
-            "valid_from": valid_from,
+            "valid_from": known_date(row, row.value),
         }
     return result
 

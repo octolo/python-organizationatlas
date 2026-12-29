@@ -136,6 +136,7 @@ provider observations into one current data row per type and country. The
 row's `source` is the winning provider; `metadata["provider_observations"]`
 retains each provider's value and known validity date. The winner is selected
 by the most recent known provider validity date, then provider priority.
+A value entered by hand competes with its own `valid_from`, like any provider.
 Missing dates remain unknown; missing fields and failed providers do not
 delete previous observations. Changes on the same day replace that day's
 value. Existing duplicate rows are not deleted or closed automatically; if
@@ -286,13 +287,15 @@ library fixture `autres/party_role_ref.csv` has the usual ones, from `chair` to
 the title. `OrganizationAtlasPartyRole.objects.create_with_person(person={...},
 subject=..., role="officer")` creates a person and its role at once.
 
-Everything can be entered and corrected by hand in the admin, without any provider.
-Importing officers, beneficial owners, events or documents again keeps the fields
-corrected by hand, and only updates the others. An import never changes the reference
-of a role once it is stored. Records imported before this version have no trace of what
-the provider gave: their first import updates them all, but never erases a value. To
-remove a wrong role for good, close it rather than delete it: the next import would
-create a deleted one again.
+Nothing here needs a provider: people, roles, dates and data can be entered and changed
+by hand in the admin. Providers and people fill the same fields, and what is known can
+change over time, whoever gave it first.
+
+Importing officers, beneficial owners, events or documents again applies what is new at
+the provider. A provider that only repeats its last answer does not undo a correction
+made since. A new title gives a new role, with its own dates. Records imported before
+this version have no trace of that last answer: their first import applies every value
+given, but never erases one.
 
 `person.uuid` is a stable public identifier. `person.code` is the code of the person
 in the source of the record; codes of other registers are data of the "Identifier"
