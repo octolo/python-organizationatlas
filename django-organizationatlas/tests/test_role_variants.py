@@ -72,8 +72,15 @@ def test_two_references_cannot_have_the_same_variant():
     chair = variants("chair", "Président", " president ", "", "Vice-président")
     assert chair.variant_list == ["Président", "Vice-président"]
     assert chair.variants == "Président\nVice-président"
-    with pytest.raises(ValidationError, match="already a variant of chair"):
+    with pytest.raises(ValidationError, match="already stands for chair"):
         variants("mayor", "PRÉSIDENT")
+    party_role("vice_chair")
+    with pytest.raises(ValidationError, match="already stands for vice_chair"):
+        variants("mayor", "Vice-chair")
+    # A reference created later under a word that was a variant has the last word.
+    variants("chair", "Head")
+    assert find_reference("head") == chair
+    assert party_role("head") == find_reference("head")
     # Two sources may give it two meanings.
     variants("mayor", "a:Président")
 
@@ -124,7 +131,7 @@ def test_the_admin_edits_variants(client):
     form |= {"metadata": "{}", "requirement_links-TOTAL_FORMS": 0, "requirement_links-INITIAL_FORMS": 0}
 
     refused = client.post(url, {**form, "variants": "maire"})
-    assert "already a variant of mayor" in refused.content.decode()
+    assert "already stands for mayor" in refused.content.decode()
 
     answer = client.post(url, {**form, "variants": "Whip"}, follow=True)
     assert "1 roles follow the new variants" in answer.content.decode()

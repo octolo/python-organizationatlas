@@ -24,7 +24,8 @@ class VariantIndex:
             for variant in reference.variant_list:
                 self._words.setdefault(normalize_variant(variant), reference)
         for code, reference in self.codes.items():
-            self._words.setdefault(normalize_variant(code.replace("_", " ")), reference)
+            # A code always stands for its own reference.
+            self._words[normalize_variant(code.replace("_", " "))] = reference
 
     def of_source(self, source: str, word: str) -> OrganizationAtlasReference | None:
         return self._words.get(normalize_variant(f"{source}:{word}")) if source and word else None

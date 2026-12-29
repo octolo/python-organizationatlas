@@ -239,11 +239,16 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
         return list(variants.values())
 
     def variants_used_elsewhere(self) -> dict[str, "OrganizationAtlasReference"]:
-        """Variants of this reference that another one of its category already has."""
+        """Variants of this reference that are already a variant or the code of another one of its category."""
         if not self.variants or not self.category_id:
             return {}
-        others = type(self).objects.filter(category_id=self.category_id).exclude(pk=self.pk).exclude(variants="")
-        owners = {normalize_variant(variant): other for other in others for variant in other.variant_list}
+        others = type(self).objects.filter(category_id=self.category_id).exclude(pk=self.pk)
+        # The code of a reference is a word for it too.
+        owners = {
+            normalize_variant(word): other
+            for other in others
+            for word in (*other.variant_list, other.code.replace("_", " "))
+        }
         return {
             variant: owners[normalize_variant(variant)]
             for variant in self.variant_list
@@ -259,7 +264,7 @@ class OrganizationAtlasReference(OrganizationAtlasSourceBase):
             raise ValidationError(
                 {
                     "variants": [
-                        _("“%(variant)s” is already a variant of %(reference)s.")
+                        _("“%(variant)s” already stands for %(reference)s.")
                         % {"variant": variant, "reference": reference.display_code}
                         for variant, reference in used.items()
                     ]
