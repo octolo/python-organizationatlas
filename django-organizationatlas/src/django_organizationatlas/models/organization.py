@@ -1,6 +1,7 @@
 """Organization models with international and country-specific data."""
 
 import re
+import uuid
 
 from django.contrib.contenttypes.fields import GenericRelation
 from django.core.exceptions import ValidationError
@@ -59,6 +60,13 @@ ORGANIZATIONATLAS_FIELDS_ORGANIZATION = [
 class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
     """Organization model - parent model for organization data, documents, and events."""
 
+    uuid = models.UUIDField(
+        default=uuid.uuid4,
+        unique=True,
+        editable=False,
+        verbose_name=_("UUID"),
+        help_text=_("Stable public identifier"),
+    )
     denomination = models.CharField(
         max_length=255,
         verbose_name=_("Denomination"),

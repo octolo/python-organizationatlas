@@ -20,6 +20,8 @@ def start_at_display(obj):
         return ""
     if obj.valid_from is None:
         return format_html("{} ({})", date_format(obj.start_at), _("recorded"))
+    if obj.valid_from_precision:
+        return str(obj.start)
     return obj.start_at
 
 
@@ -87,8 +89,10 @@ class OrganizationAtlasDataAdmin(with_history(AdminBoostModel)):
                 "file",
                 "main",
                 "valid_from",
+                "valid_from_precision",
                 "start_at_display",
                 "valid_to",
+                "valid_to_precision",
                 "data_reference",
             ),
         )

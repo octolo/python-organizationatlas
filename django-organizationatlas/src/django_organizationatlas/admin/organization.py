@@ -153,6 +153,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     actions = ["run_selected_organization_actions"]
     readonly_fields = [
         "named_id",
+        "uuid",
         "is_duplicate",
         "visual_identity_display",
         "preferred_data_display",
@@ -267,6 +268,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             None,
             [
                 *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
+                "uuid",
                 "is_duplicate",
                 "visual_identity_display",
                 "preferred_data_display",

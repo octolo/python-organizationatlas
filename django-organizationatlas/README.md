@@ -197,6 +197,28 @@ any provider or organization failed. Generic work can also be submitted with
 `get_task_backend().enqueue(callable, *args, **kwargs)`; asynchronous callables
 must be importable by workers.
 
+## Uncertain dates and UUID
+
+Every record with `valid_from` and `valid_to` accepts uncertain dates:
+
+```python
+from django_organizationatlas.partial_dates import PartialDate
+from django_organizationatlas.validity import certainly_valid_on, possibly_valid_on
+
+data.start = PartialDate.parse("1919")  # or "1919-05", or PartialDate.between(a, b)
+data.end = PartialDate.unknown()  # open() means still valid
+data.save()
+OrganizationAtlasData.objects.filter(certainly_valid_on(date(1930, 1, 1)))
+```
+
+`valid_from` and `valid_to` keep the widest possible period, `valid_to` being the
+last valid day, so existing queries still work. An empty precision keeps the
+previous meaning of the dates. Writing only `valid_from` or `valid_to` in code
+makes that date exact again.
+
+`organization.uuid` is a stable public identifier. The migrations give one to
+each existing organization.
+
 ## Catalog JSON
 
 `/organizations/catalog/?type=ape` returns the reference catalog as JSON.
