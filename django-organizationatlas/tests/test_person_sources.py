@@ -11,10 +11,13 @@ from django.urls import reverse
 
 from django_organizationatlas.managers.party_role import party_role
 from django_organizationatlas.models import (
+    OrganizationAtlasGrouping,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
     OrganizationAtlasPersonData,
+    OrganizationAtlasReference,
+    OrganizationAtlasReferenceCategory,
 )
 from django_organizationatlas.partial_dates import PartialDate
 from django_organizationatlas.services import person_sources
@@ -500,6 +503,19 @@ def test_a_long_list_of_roles_is_shown_without_fields(admin, sources):
     content = page.content.decode()
     assert content.count("Finance committee") >= 60
     assert 'name="roles-0-title"' not in content
+
+
+def test_a_grouping_shows_its_roles(admin):
+    kind = OrganizationAtlasReference.objects.create(
+        category=OrganizationAtlasReferenceCategory.for_name("Grouping", ""), code="indivision"
+    )
+    grouping = OrganizationAtlasGrouping.objects.create(name="Heirs", kind=kind, source="manual")
+    person = OrganizationAtlasPerson.objects.create(first_name="Jeanne", last_name="Martin", source="manual")
+    OrganizationAtlasPartyRole.objects.create(
+        subject=grouping, party=person, role=party_role("member"), title="Heir", source="manual"
+    )
+    page = admin.get(reverse(f"{APP}grouping_change", args=[grouping.pk]))
+    assert 'value="Heir"' in page.content.decode()
 
 
 # Command

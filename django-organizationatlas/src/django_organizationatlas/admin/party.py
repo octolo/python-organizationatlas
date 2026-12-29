@@ -1,4 +1,5 @@
 from django.contrib import admin
+from django.contrib.contenttypes.models import ContentType
 from django.contrib.contenttypes.admin import GenericTabularInline
 from django.contrib.contenttypes.forms import BaseGenericInlineFormSet
 from django.utils.html import escape
@@ -43,10 +44,11 @@ MAX_EDITABLE_ROWS = 50
 class LargeInlineMixin:
     """Show a long list without fields. Each row still opens its own page."""
 
-    count_relation = ""
-
     def _is_editable(self, obj):
-        return obj is None or not obj.pk or getattr(obj, self.count_relation).count() <= MAX_EDITABLE_ROWS
+        if obj is None or not obj.pk:
+            return True
+        owner = {self.ct_field: ContentType.objects.get_for_model(obj), self.ct_fk_field: obj.pk}
+        return self.model._base_manager.filter(**owner).count() <= MAX_EDITABLE_ROWS
 
     def has_add_permission(self, request, obj=None):
         return super().has_add_permission(request, obj) and self._is_editable(obj)
@@ -59,7 +61,6 @@ class LargeInlineMixin:
 
 
 class OrganizationAtlasPartyRoleInline(LargeInlineMixin, GenericTabularInline):
-    count_relation = "party_roles"
     model = OrganizationAtlasPartyRole
     ct_field = "subject_content_type"
     ct_fk_field = "subject_object_id"

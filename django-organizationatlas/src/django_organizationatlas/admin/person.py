@@ -93,7 +93,6 @@ class OrganizationAtlasHeldRoleInline(LargeInlineMixin, GenericTabularInline):
     readonly_fields = ["subject", "source_label"]
     raw_id_fields = ["role"]
     ordering = ["-is_main", F("valid_from").desc(nulls_last=True), "pk"]
-    count_relation = "roles"
 
     def get_queryset(self, request):
         return (
