@@ -1,27 +1,26 @@
+import json
 from datetime import date
 from unittest.mock import patch
 
 import pytest
 from django.contrib.auth import get_user_model
+from django.contrib.contenttypes.models import ContentType
+from django.core.exceptions import ValidationError
 from django.core.management import CommandError, call_command
 from django.urls import reverse
 
 from django_organizationatlas.managers.party_role import party_role
 from django_organizationatlas.models import (
-    OrganizationAtlasOffice,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
     OrganizationAtlasPersonData,
-    OrganizationAtlasRoleDraft,
 )
 from django_organizationatlas.partial_dates import PartialDate
 from django_organizationatlas.services import person_sources
 from django_organizationatlas.services.person_matches import add_person_code
 from django_organizationatlas.services.person_sources import (
     UnknownPerson,
-    apply_office,
-    complete_role,
     import_person,
     refresh_person,
     search_persons,
@@ -134,8 +133,9 @@ def test_an_import_keeps_dates_roles_data_and_identifiers(sources):
     assert deputy.metadata["took_office_on"] == "2022-06-22"
     whip = roles(title="Whip").get()
     assert whip.start == PartialDate.parse("2022") and whip.end.precision == "open"
-    # Nobody has said yet what this code means.
-    assert whip.role.code == "OFFICER" and whip.office.role is None and not whip.office.is_main
+    # The source does not say which role this is: its title and its code stay.
+    assert whip.role.code == "OFFICER" and whip.metadata["role_code"] == "COMMITTEE:whip"
+    assert deputy.is_main and not whip.is_main
     values = OrganizationAtlasPersonData.objects.filter(object_id=person.pk, data_type__data_type="occupation")
     assert sorted(values.values_list("value", flat=True)) == ["Lawyer", "Teacher"]
     assert OrganizationAtlasPersonData.objects.get(data_type__data_type="wikidata").value == "Q42"
@@ -149,7 +149,7 @@ def test_the_same_import_changes_nothing(sources):
     result = import_person("parliament", "12")
 
     assert (result.created, result.updated) == (0, 0)
-    assert roles().count() == 2 and OrganizationAtlasRoleDraft.objects.count() == 1
+    assert roles().count() == 3
 
 
 def test_a_source_that_repeats_itself_keeps_a_correction_and_a_changed_date_is_applied(sources):
@@ -177,7 +177,7 @@ def test_a_role_that_is_no_longer_given_stays_and_says_so(sources):
     import_person("parliament", "12")
     deputy = roles(title="Députée").get()
     assert deputy.metadata["not_given_since"] and deputy.valid_to == date(2024, 6, 9)
-    assert not OrganizationAtlasRoleDraft.objects.exists()
+    assert roles().count() == 3
 
     sources[0].answers["get_person_roles"] = [DEPUTY, COMMITTEE]
     assert import_person("parliament", "12").updated == 1
@@ -193,54 +193,68 @@ def test_a_service_that_fails_does_not_touch_what_it_gave_before(sources):
     result = import_person("parliament", "12")
 
     assert result.errors == ["Parliament: get_person_roles is down"]
-    assert not roles(metadata__has_key="not_given_since").exists()
-    assert OrganizationAtlasRoleDraft.objects.count() == 1
+    assert roles().count() == 3 and not roles(metadata__has_key="not_given_since").exists()
 
 
 def test_a_role_without_a_clear_organization_waits_for_somebody(sources):
     sources.append(parliament())
-    import_person("parliament", "12")
-    draft = OrganizationAtlasRoleDraft.objects.get()
-    town = OrganizationAtlasOrganization.objects.create(denomination="Le Vésinet", source="manual")
+    assert import_person("parliament", "12").to_complete == 1
+    role = roles().to_complete().get()
+    assert (role.subject, role.role.code, role.start) == (None, "MAYOR", PartialDate.parse("2014-04"))
+    assert role.end.precision == "unknown" and str(role) == "Jeanne Martin → Mayor → ?"
 
-    role = complete_role(draft, town)
+    role.subject = town = OrganizationAtlasOrganization.objects.create(denomination="Le Vésinet", source="manual")
+    role.save()
 
-    assert (role.subject, role.role.code, role.start) == (town, "MAYOR", PartialDate.parse("2014-04"))
-    assert role.end.precision == "unknown"
-    assert not OrganizationAtlasRoleDraft.objects.exists()
-    # The next import recognises it and leaves the chosen organization.
+    # The next import leaves the chosen organization.
     result = import_person("parliament", "12")
     assert (result.created, result.updated, result.to_complete) == (0, 0, 0)
     role.refresh_from_db()
     assert role.subject == town
 
 
-def test_the_choice_made_for_an_office_applies_to_its_roles(sources):
+def test_the_source_may_name_the_organization_later(sources):
     sources.append(parliament())
-    person = import_person("parliament", "12").person
+    import_person("parliament", "12")
+    sources[0].roles[2] = {**MAYOR, "organization_code": "T1", "organization_name": "Le Vésinet"}
+
+    assert import_person("parliament", "12").to_complete == 0
+    assert roles(title="Mayor").get().subject.denomination == "Le Vésinet"
+
+
+def test_two_waiting_roles_may_have_the_same_title(sources):
+    waiting = {"title": "President", "role": "chair", "role_code": "Q9", "valid_from": "2020"}
+    sources.append(parliament(get_person_roles=[{**waiting, "reference": n} for n in ("M1", "M2")]))
+
+    result = import_person("parliament", "12")
+
+    assert result.to_complete == 2 and not result.errors
+    for role in roles():
+        role.full_clean()
+
+
+def test_a_subject_is_given_whole_or_not_at_all():
+    person = OrganizationAtlasPerson.objects.create(first_name="Jeanne", last_name="Martin", source="manual")
+    role = OrganizationAtlasPartyRole(party=person, role=party_role("mayor"), source="manual", subject_object_id=3)
+    with pytest.raises(ValidationError):
+        role.full_clean()
+
+
+def test_a_role_corrected_by_hand_stays_and_the_others_follow_the_provider(sources):
+    sources.append(parliament())
+    import_person("parliament", "12")
     whip = roles(title="Whip").get()
-    corrected = roles(title="Députée").get()
-    office = whip.office
-    office.role = party_role("chair")
-    office.save()
+    whip.role, whip.is_main = party_role("chair"), True
+    whip.save()
 
-    assert apply_office(office) == (1, 0)
-    whip.refresh_from_db()
-    assert whip.role.code == "CHAIR"
     assert import_person("parliament", "12").updated == 0
+    whip.refresh_from_db()
+    assert whip.role.code == "CHAIR" and whip.is_main
 
-    # A role that somebody corrected stays when the office changes.
-    corrected.role = party_role("representative")
-    corrected.save()
-    corrected.office.role = party_role("member")
-    corrected.office.save()
-    assert apply_office(corrected.office) == (0, 0)
-
-    mayor = OrganizationAtlasOffice.objects.get(code="Q30185")
-    mayor.organization = OrganizationAtlasOrganization.objects.create(denomination="Le Vésinet", source="manual")
-    mayor.save()
-    assert apply_office(mayor) == (0, 1)
-    assert roles(person=person, role__code="MAYOR").exists()
+    # A later version of the provider knows more.
+    sources[0].roles[0] = {**DEPUTY, "role": "representative"}
+    import_person("parliament", "12")
+    assert roles(title="Députée").get().role.code == "REPRESENTATIVE"
 
 
 def test_two_open_roles_that_are_the_same_are_reported(sources):
@@ -248,7 +262,7 @@ def test_two_open_roles_that_are_the_same_are_reported(sources):
 
     result = import_person("parliament", "12")
 
-    assert roles().count() == 1
+    assert roles().count() == result.person.roles.count() == 1
     assert "given twice" in result.errors[0]
 
 
@@ -385,7 +399,7 @@ def test_the_admin_searches_then_imports(admin, sources):
     person = OrganizationAtlasPerson.objects.get()
     assert answer.url == reverse(f"{APP}person_change", args=[person.pk])
     page = admin.get(answer.url).content.decode()
-    assert "Roles to complete" in page and "Refresh from sources" in page
+    assert "To complete" in page and "Refresh from sources" in page
     answer = admin.post(answer.url, {"refresh_person": "1"}, follow=True)
     assert "0 created and 0 updated" in answer.content.decode()
 
@@ -400,38 +414,33 @@ def test_the_admin_import_needs_the_right_to_add_persons(client, sources):
 def test_the_admin_completes_a_role(admin, sources):
     sources.append(parliament())
     import_person("parliament", "12")
-    draft = OrganizationAtlasRoleDraft.objects.get()
+    role = roles().to_complete().get()
     town = OrganizationAtlasOrganization.objects.create(denomination="Le Vésinet", source="manual")
-    assert "Le Vésinet" in admin.get(reverse(f"{APP}roledraft_changelist")).content.decode()
-    url = reverse(f"{APP}roledraft_change", args=[draft.pk])
-    assert admin.get(url).status_code == 200
+    page = admin.get(reverse(f"{APP}partyrole_changelist"), {"subject": "to_complete"}).content.decode()
+    assert "Mayor" in page and "Whip" not in page
+    url = reverse(f"{APP}partyrole_change", args=[role.pk])
+    page = admin.get(url)
+    assert "Le Vésinet" in page.content.decode()
+    form = {name: "" if value is None else value for name, value in page.context["adminform"].form.initial.items()}
+    form["metadata"] = json.dumps(form["metadata"])
+    # Saving another field does not need the organization.
+    assert admin.post(url, {**form, "title": "Mayor of the town"}).status_code == 302
 
-    # Nothing is chosen, nothing changes.
-    admin.post(url, {"organization": ""})
-    assert OrganizationAtlasRoleDraft.objects.exists()
-
-    answer = admin.post(url, {"organization": town.pk})
-    role = roles(role__code="MAYOR").get()
-    assert role.subject == town
-    assert answer.url == reverse(f"{APP}partyrole_change", args=[role.pk])
-
-
-def test_the_admin_classifies_an_office(admin, sources):
-    sources.append(parliament())
-    import_person("parliament", "12")
-    page = admin.get(reverse(f"{APP}office_changelist"), {"chosen": "no"}).content.decode()
-    assert "COMMITTEE:whip" in page and "ASSEMBLY:member" not in page
-    office = OrganizationAtlasOffice.objects.get(code="COMMITTEE:whip")
-    url = reverse(f"{APP}office_change", args=[office.pk])
-    form = {
-        name: value if value is not None else ""
-        for name, value in admin.get(url).context["adminform"].form.initial.items()
-    }
-
-    answer = admin.post(url, {**form, "role": party_role("chair").pk})
+    kind = ContentType.objects.get_for_model(OrganizationAtlasOrganization)
+    answer = admin.post(url, {**form, "subject_content_type": kind.pk, "subject_object_id": town.pk})
 
     assert answer.status_code == 302
-    assert roles(title="Whip").get().role.code == "CHAIR"
+    role.refresh_from_db()
+    assert role.subject == town
+
+
+def test_the_admin_shows_the_main_roles_first(admin, sources):
+    sources.append(parliament())
+    person = import_person("parliament", "12").person
+    page = admin.get(reverse(f"{APP}partyrole_changelist"), {"is_main__exact": "0"}).content.decode()
+    assert "Whip" in page and "Députée" not in page
+    page = admin.get(reverse(f"{APP}person_change", args=[person.pk])).content.decode()
+    assert page.index('value="Députée"') < page.index('value="Whip"')
 
 
 def test_a_long_list_of_roles_is_shown_without_fields(admin, sources):

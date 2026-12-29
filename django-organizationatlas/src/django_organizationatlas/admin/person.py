@@ -61,7 +61,9 @@ def show_person_import(request, result):
     if result.to_complete:
         messages.warning(
             request,
-            _("%(count)s roles have no clear organization. Find them in “Roles to complete”.")
+            _(
+                "%(count)s roles have no clear organization. Find them in the party roles, with the filter “To complete”."
+            )
             % {"count": result.to_complete},
         )
     for error in result.errors:
@@ -84,13 +86,13 @@ class OrganizationAtlasHeldRoleInline(LargeInlineMixin, GenericTabularInline):
         "subject_object_id",
         "role",
         "title",
+        "is_main",
         *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "source_label",
     ]
     readonly_fields = ["subject", "source_label"]
     raw_id_fields = ["role"]
-    # A role entered by hand has no office: it is shown with the main ones.
-    ordering = [F("office__is_main").desc(nulls_first=True), F("valid_from").desc(nulls_last=True), "pk"]
+    ordering = ["-is_main", F("valid_from").desc(nulls_last=True), "pk"]
     count_relation = "roles"
 
     def get_queryset(self, request):
@@ -182,7 +184,7 @@ class OrganizationAtlasPersonAdmin(with_history(AdminBoostModel)):
 
     @admin.display(description=_("Organizations"))
     def roles_display(self, obj):
-        names = dict.fromkeys(str(role.subject) for role in obj.roles.all())
+        names = dict.fromkeys(str(role.subject) for role in obj.roles.all() if role.subject)
         return ", ".join(names) or "-"
 
     @admin.display(description=_("Birth date"))

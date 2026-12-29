@@ -23,6 +23,19 @@ class OrganizationAtlasPartyRoleFormSet(BaseGenericInlineFormSet):
         return roles
 
 
+class KnownSubjectFilter(admin.SimpleListFilter):
+    title = _("Organization")
+    parameter_name = "subject"
+
+    def lookups(self, request, model_admin):
+        return (("to_complete", _("To complete")), ("known", _("Known")))
+
+    def queryset(self, request, queryset):
+        if self.value() in ("to_complete", "known"):
+            return queryset.filter(subject_object_id__isnull=self.value() == "to_complete")
+        return queryset
+
+
 # Django refuses a form of more than 1000 fields, and a role has twelve.
 MAX_EDITABLE_ROWS = 50
 
@@ -93,7 +106,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "source_label",
         "created_at",
     ]
-    list_filter = ["source", "role", "office__is_main", "office__body_type", "valid_from", "created_at"]
+    list_filter = [KnownSubjectFilter, "source", "role", "is_main", "valid_from", "created_at"]
     search_fields = [
         "title",
         "source",
@@ -104,7 +117,7 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
         "party_organization__denomination",
         "organization__denomination",
     ]
-    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "office"]
+    readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "subject_clues"]
     raw_id_fields = ["role"]
 
     def get_queryset(self, request):
@@ -121,17 +134,24 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
     def party_display(self, obj):
         return format_with_help_text(escape(str(obj.party)), obj.title)
 
+    @admin.display(description=_("What the source says of the place"))
+    def subject_clues(self, obj):
+        details = obj.metadata or {}
+        names = [str(choice.get("name") or "") for choice in details.get("organization_choices") or []]
+        return ", ".join(filter(None, [*names, str(details.get("jurisdiction") or "")])) or "-"
+
     def change_fieldsets(self):
         self.add_to_fieldset(
             None,
             [
                 "subject_content_type",
                 "subject_object_id",
+                "subject_clues",
                 "party_content_type",
                 "party_object_id",
                 "role",
                 "title",
-                "office",
+                "is_main",
                 "percentage",
                 *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
             ],

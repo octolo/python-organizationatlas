@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django_providerkit.models import ApiSource
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
@@ -21,26 +21,24 @@ from ..managers.party_role import OFFICER, party_role
 from ..managers.reference import IDENTIFIER_CATEGORY
 from ..models import (
     OrganizationAtlasDataType,
-    OrganizationAtlasOffice,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
     OrganizationAtlasPersonData,
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
-    OrganizationAtlasRoleDraft,
 )
 from ..models.person import GENDER_CATEGORIES
 from ..partial_dates import DatePrecision, PartialDate
 from ..reference_codes import normalize_reference_code
-from .imports import IMPORTED, apply_fields, imported_metadata, imported_values
+from .imports import apply_fields, imported_metadata
 from .organization_matches import add_organization_code
 from .person_matches import match_person, person_codes
 
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
 _ROLES, _DATA, _IDENTIFIERS = "get_person_roles", "get_person_data", "get_person_identifiers"
 _BIRTH_PRECISIONS = {DatePrecision.DAY, DatePrecision.MONTH, DatePrecision.YEAR}
-_ROLE_DETAILS = ("role_code", "body_type", "took_office_on", "end_reason")
+_ROLE_DETAILS = ("role_code", "body_type", "took_office_on", "end_reason", "organization_choices")
 # Organization that the source gave with a role, when it gave one.
 _SUBJECT = "imported_subject"
 _MISSING_SINCE = "not_given_since"
@@ -245,10 +243,6 @@ def _filled_body(item: dict) -> dict:
     return {"body_type": item["body_type"]} if item.get("body_type") else {}
 
 
-def role_reference(office: OrganizationAtlasOffice) -> OrganizationAtlasReference:
-    return office.role or party_role(OFFICER)
-
-
 class _Writer:
     """Stores what one source says of one person."""
 
@@ -257,7 +251,6 @@ class _Writer:
         self.result = result
         self.country = _country(item)
         self.organizations: dict[str, OrganizationAtlasOrganization] = {}
-        self.offices: dict[str, OrganizationAtlasOffice] = {}
         self.person = result.person = self._save_person(item)
 
     def _save_person(self, item: dict) -> OrganizationAtlasPerson:
@@ -312,54 +305,42 @@ class _Writer:
             for role in OrganizationAtlasPartyRole.objects.filter(person=self.person, source=self.source)
             if role.metadata.get("reference")
         }
-        drafts = {draft.reference: draft for draft in self.person.role_drafts.filter(source=self.source)}
         given = set()
         for item in items:
             reference = _text(item.get("reference"))
-            if not reference or not _text(item.get("role_code")):
+            if not reference:
                 continue
             given.add(reference)
-            role = known.get(reference)
-            office = self._office(item)
             organization = self._organization(item)
-            if role is not None:
-                self.result._count(False, self._update_role(role, office, organization, item))
-            elif organization or office.organization:
-                created = create_role(
-                    self.person, office, organization or office.organization, item, self.result.errors
+            role = known.get(reference)
+            try:
+                with transaction.atomic():
+                    if role is None:
+                        self._create_role(organization, item)
+                        self.result._count(True, True)
+                    else:
+                        self.result._count(False, self._update_role(role, organization, item))
+            except IntegrityError:
+                # Only one open role can have this title there.
+                where = organization.denomination if organization else "?"
+                self.result.errors.append(
+                    f"{self.source}: {where}, {_text(item.get('title'))}: given twice without an end"
                 )
-                if created and organization is not None:
-                    created.metadata[_SUBJECT] = organization.pk
-                    created.save(update_fields=["metadata", "updated_at"])
-                self.result._count(created is not None, False)
-            else:
-                self._save_draft(drafts.pop(reference, None), office, item)
-                continue
-            if reference in drafts:
-                drafts.pop(reference).delete()
-        for draft in drafts.values():
-            # The source has taken back what nobody had completed.
-            draft.delete()
         self._mark_missing(known, given)
+        self.result.to_complete += self.person.roles.filter(source=self.source, subject_object_id__isnull=True).count()
 
-    def _office(self, item: dict) -> OrganizationAtlasOffice:
-        code = _text(item.get("role_code"))[:255]
-        if code not in self.offices:
-            suggested = _text(item.get("role"))
-            self.offices[code], _created = OrganizationAtlasOffice.objects.select_related(
-                "role", "organization"
-            ).get_or_create(
-                source=self.source,
-                code=code,
-                defaults={
-                    "title": _text(item.get("title"))[:255],
-                    "body_type": _text(item.get("body_type"))[:50],
-                    "is_main": item.get("is_main") is not False,
-                    "country_code": self.country,
-                    "role": party_role(suggested) if suggested else None,
-                },
-            )
-        return self.offices[code]
+    def _create_role(self, organization, item: dict) -> None:
+        values = _role_values(item)
+        role = OrganizationAtlasPartyRole(
+            source=self.source,
+            country_code=self.country,
+            metadata=imported_metadata(values, _role_metadata(item)),
+            **values,
+        )
+        if organization is not None:
+            role.metadata[_SUBJECT] = organization.pk
+        role.subject, role.party = organization, self.person
+        role.save()
 
     def _organization(self, item: dict) -> OrganizationAtlasOrganization | None:
         code, name = _text(item.get("organization_code")), _text(item.get("organization_name"))
@@ -400,9 +381,9 @@ class _Writer:
         return OrganizationAtlasOrganization.objects.filter(country_code=self.country, code=code, is_duplicate=False)
 
     @staticmethod
-    def _update_role(role, office, organization, item: dict) -> bool:
+    def _update_role(role, organization, item: dict) -> bool:
         given_again = _give_again(role)
-        values = _role_values(office, item)
+        values = _role_values(item)
         changed = given_again | apply_fields(role, {**values, "metadata": _role_metadata(item)})
         fields = []
         if organization is not None and role.metadata.get(_SUBJECT) != organization.pk:
@@ -410,28 +391,9 @@ class _Writer:
             role.subject = organization
             role.metadata[_SUBJECT] = organization.pk
             fields += ["subject_content_type", "subject_object_id", "metadata"]
-        if role.office_id != office.pk:
-            role.office = office
-            fields.append("office")
         if fields:
             role.save(update_fields=[*fields, "updated_at"])
         return changed or bool(fields)
-
-    def _save_draft(self, draft, office, item: dict) -> None:
-        self.result.to_complete += 1
-        kept = {name: value for name, value in item.items() if value not in (None, "", [], {}) and name != "raw"}
-        if draft is None:
-            OrganizationAtlasRoleDraft.objects.create(
-                person=self.person,
-                office=office,
-                reference=_text(item.get("reference"))[:255],
-                source=self.source,
-                country_code=self.country,
-                item=kept,
-            )
-        elif draft.item != kept or draft.office_id != office.pk:
-            draft.item, draft.office = kept, office
-            draft.save()
 
     @staticmethod
     def _mark_missing(known: dict, given: set) -> None:
@@ -503,72 +465,15 @@ class _Writer:
         return types.filter(data_type=name, category=category).first() or types.for_key(name, category=category)
 
 
-def _role_values(office: OrganizationAtlasOffice, item: dict) -> dict:
-    return {"role": role_reference(office), "title": _text(item.get("title"))[:255], **_period(item)}
+def _role_values(item: dict) -> dict:
+    return {
+        # The provider says which role its code stands for. The title keeps the words of the source.
+        "role": party_role(_text(item.get("role")) or OFFICER),
+        "title": _text(item.get("title"))[:255],
+        "is_main": item.get("is_main") is not False,
+        **_period(item),
+    }
 
 
 def _role_metadata(item: dict) -> dict:
     return _details(item, ("reference", *_ROLE_DETAILS))
-
-
-def create_role(person, office, organization, item: dict, errors: list[str] | None = None):
-    """Create the role that a source describes, or say why it cannot be."""
-    values = _role_values(office, item)
-    if values["valid_to"] is None:
-        same = OrganizationAtlasPartyRole.objects.filter(
-            person=person,
-            organization=organization,
-            role=values["role"],
-            title=values["title"],
-            source=person.source,
-            valid_to__isnull=True,
-        )
-        if same.exists():
-            if errors is not None:
-                errors.append(
-                    f"{person.source}: {organization.denomination}, {values['title']}: given twice without an end"
-                )
-            return None
-    role = OrganizationAtlasPartyRole(
-        source=person.source,
-        country_code=person.country_code,
-        office=office,
-        metadata=imported_metadata(values, _role_metadata(item)),
-        **values,
-    )
-    role.subject, role.party = organization, person
-    role.save()
-    return role
-
-
-@transaction.atomic
-def complete_role(draft: OrganizationAtlasRoleDraft, organization) -> OrganizationAtlasPartyRole | None:
-    """Turn a draft into a role held in the organization that somebody chose."""
-    role = create_role(draft.person, draft.office, organization, draft.item)
-    if role is not None:
-        draft.delete()
-        match_person(role.person)
-    return role
-
-
-@transaction.atomic
-def apply_office(office: OrganizationAtlasOffice) -> tuple[int, int]:
-    """Apply the choices made for an office, and return how many roles were changed and completed.
-
-    A role that somebody corrected by hand stays.
-    """
-    reference = role_reference(office)
-    changed = 0
-    for role in office.party_roles.all():
-        given = imported_values(role).get("role")
-        if str(role.role_id) != given or role.role_id == reference.pk:
-            continue
-        role.role = reference
-        role.metadata = {**role.metadata, IMPORTED: {**imported_values(role), "role": str(reference.pk)}}
-        role.save(update_fields=["role", "metadata", "updated_at"])
-        changed += 1
-    completed = 0
-    if office.organization:
-        for draft in office.role_drafts.select_related("person", "office"):
-            completed += complete_role(draft, office.organization) is not None
-    return changed, completed

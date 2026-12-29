@@ -33,6 +33,10 @@ class OrganizationAtlasPartyRoleQuerySet(models.QuerySet):
             party_content_type=ContentType.objects.get_for_model(OrganizationAtlasPerson),
         )
 
+    def to_complete(self):
+        """Roles whose organization, or other subject, is not known yet."""
+        return self.filter(subject_object_id__isnull=True)
+
     def of_kind(self, kind: str):
         """Beneficial owners for ``owner``, every office for ``officer``."""
         if kind == "owner":

@@ -8,7 +8,6 @@ from .integration import (
     OrganizationAtlasOrganizationIntegrationAdmin,
     OrganizationAtlasOrganizationIntegrationValueAdmin,
 )
-from .office import OrganizationAtlasOfficeAdmin, OrganizationAtlasRoleDraftAdmin
 from .organization import OrganizationAtlasOrganizationAdmin
 from .party import OrganizationAtlasGroupingAdmin, OrganizationAtlasPartyRoleAdmin
 from .match import OrganizationAtlasOrganizationMatchAdmin, OrganizationAtlasPersonMatchAdmin
@@ -28,8 +27,6 @@ __all__ = [
     "OrganizationAtlasDataTypeAdmin",
     "OrganizationAtlasFeatureManagerAdmin",
     "OrganizationAtlasGroupingAdmin",
-    "OrganizationAtlasOfficeAdmin",
-    "OrganizationAtlasRoleDraftAdmin",
     "OrganizationAtlasVirtualPersonAdmin",
     "OrganizationAtlasOrganizationAdmin",
     "OrganizationAtlasOrganizationIntegrationAdmin",

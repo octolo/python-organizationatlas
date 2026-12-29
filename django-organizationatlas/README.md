@@ -357,13 +357,15 @@ so does `python manage.py import_person` (`--search`, `--refresh`, or a source a
 
 - Every role is kept with its dates. For a deputy the role starts on the election day given
   by the Assembly, and `metadata["took_office_on"]` has the day of taking office.
-- "Offices of the sources" holds what each code of a source means. Choose the role, and the
-  organization when the source does not give it: the roles already imported follow, except
-  those corrected by hand. An office without a role gives `officer`.
-- `office.is_main` tells the main roles from committees and study groups.
-  `role.office` is empty for a role entered by hand.
-- A role without a clear organization is not guessed. It waits in "Roles to complete"
-  until somebody chooses the organization.
+- The provider says which role each code of its source stands for. When it does not know, the
+  role is `officer`; the title and the code (`metadata["role_code"]`) of the source stay.
+  Correct a role by hand like any other: the next import keeps the correction.
+- `role.is_main` tells the main roles from committees and study groups, and
+  `metadata["body_type"]` has the kind of body.
+- A role without a clear organization is not guessed. It is stored with its dates and an
+  empty organization, until somebody chooses it: `role.subject` can be `None`. Find these
+  roles with `OrganizationAtlasPartyRole.objects.to_complete()`, or with the filter "To
+  complete" of the party roles in the admin.
 - What a source no longer gives is never deleted: `metadata["not_given_since"]` says since
   when.
 - When a source or one of its services fails, the others are still stored and
