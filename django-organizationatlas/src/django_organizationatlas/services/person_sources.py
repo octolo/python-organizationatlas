@@ -6,6 +6,7 @@ Every source keeps its own record of a person. A code in common links the record
 
 import re
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -31,7 +32,7 @@ from ..models import (
 from ..models.person import GENDER_CATEGORIES
 from ..partial_dates import DatePrecision, PartialDate
 from ..reference_codes import normalize_reference_code
-from .imports import apply_fields, imported_metadata
+from .imports import apply_fields, imported_metadata, imported_values
 from .organization_matches import add_organization_code
 from .person_matches import match_person, person_codes
 
@@ -264,10 +265,10 @@ class _Writer:
             "usual_name": "" if usual == f"{first} {last}".strip() else usual[:300],
             "gender": self._gender(_text(item.get("gender"))),
         }
-        for name, date in (("birth_date", birth), ("death_date", death)):
-            known = date.precision in _BIRTH_PRECISIONS
-            values[name] = date.earliest if known else None
-            values[f"{name}_precision"] = _stored_precision(date) if known else ""
+        for name, day in (("birth_date", birth), ("death_date", death)):
+            known = day.precision in _BIRTH_PRECISIONS
+            values[name] = day.earliest if known else None
+            values[f"{name}_precision"] = _stored_precision(day) if known else ""
         metadata = _details(item, ("description", "url"))
         code = normalize_code(_text(item.get("reference")))
         person = OrganizationAtlasPerson.objects.filter(source=self.source, code=code).order_by("pk").first()
@@ -281,8 +282,31 @@ class _Writer:
             )
             self.result._count(True, True)
         else:
+            omitted = {
+                name
+                for name in ("first_name", "last_name", "usual_name", "gender", "birth_date", "death_date")
+                if not _text(item.get(name))
+            }
+            metadata |= self._keep_omitted(person, values, omitted)
             self.result._count(False, apply_fields(person, {**values, "metadata": metadata}))
         return person
+
+    @staticmethod
+    def _keep_omitted(person, values: dict[str, Any], omitted: set[str]) -> dict:
+        """Repeat what the source gave before and leaves out now, and return since when it does."""
+        known, since = imported_values(person), person.metadata.get(_MISSING_SINCE) or {}
+        kept = {name for name in omitted if known.get(name)}
+        for name in kept:
+            values[name] = known[name]
+            if name == "gender":
+                values[name] = OrganizationAtlasReference.objects.filter(pk=known[name]).first()
+            elif f"{name}_precision" in values:
+                values[name] = date.fromisoformat(known[name])
+                values[f"{name}_precision"] = known.get(f"{name}_precision", "")
+        if not kept and not since:
+            return {}
+        today = timezone.localdate().isoformat()
+        return {_MISSING_SINCE: {name: since.get(name, today) for name in sorted(kept)}}
 
     @staticmethod
     def _gender(code: str) -> OrganizationAtlasReference | None:

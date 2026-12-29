@@ -185,6 +185,28 @@ def test_a_role_that_is_no_longer_given_stays_and_says_so(sources):
     assert "not_given_since" not in deputy.metadata
 
 
+def test_a_date_that_the_source_leaves_out_stays(sources):
+    sources.append(parliament())
+    person = import_person("parliament", "12").person
+    complete = sources[0].answers["search_person_by_reference"]
+    sources[0].answers["search_person_by_reference"] = [JEANNE]
+
+    import_person("parliament", "12")
+    person.refresh_from_db()
+    assert person.birth == PartialDate.parse("1970-12-07") and person.gender.code == "FEMALE"
+    assert set(person.metadata["not_given_since"]) == {"birth_date", "gender"}
+    assert import_person("parliament", "12").updated == 0
+
+    # A correction made meanwhile stays when the source gives its old date again.
+    person.birth = PartialDate.parse("1970-12-08")
+    person.save()
+    sources[0].answers["search_person_by_reference"] = complete
+    import_person("parliament", "12")
+    person.refresh_from_db()
+    assert person.birth == PartialDate.parse("1970-12-08")
+    assert not person.metadata["not_given_since"]
+
+
 def test_a_service_that_fails_does_not_touch_what_it_gave_before(sources):
     sources.append(parliament())
     import_person("parliament", "12")
