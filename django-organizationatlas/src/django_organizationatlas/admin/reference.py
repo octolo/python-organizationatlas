@@ -12,6 +12,7 @@ from .history import with_history
 
 from ..forms.reference import ReferenceImportForm
 from ..helpers import catalog_request_types, catalog_rows
+from ..managers.party_role import PARTY_ROLE_CATEGORY
 from ..models.reference import (
     OrganizationAtlasReference,
     OrganizationAtlasReferenceCategory,
@@ -27,6 +28,7 @@ from ..services.reference import (
     resolve_fixture,
 )
 from ..services.reference_csv import read_csv_file
+from ..services.role_variants import apply_role_variants
 
 
 class OrganizationAtlasReferenceRequirementInline(admin.TabularInline):
@@ -48,6 +50,7 @@ base_fields = [
     "code",
     "display_code",
     "description",
+    "variants",
     "default_value",
     "characteristics",
     "priority",
@@ -161,6 +164,7 @@ class OrganizationAtlasReferenceAdmin(
         "display_code",
         "description",
         "characteristics",
+        "variants",
     ]
     readonly_fields = [*ORGANIZATIONATLAS_FIELDS_AUDIT, "source_label", "used_count"]
     raw_id_fields = ["category", "source_category"]
@@ -168,6 +172,11 @@ class OrganizationAtlasReferenceAdmin(
 
     def get_queryset(self, request):
         return super().get_queryset(request).select_related("category", "source_category").with_usage_count()
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        if "variants" in form.changed_data and obj.category.name == PARTY_ROLE_CATEGORY:
+            messages.info(request, _("%(count)s roles follow the new variants.") % {"count": apply_role_variants()})
 
     @admin.display(description=_("Code"), ordering="code")
     def code_label(self, obj):

@@ -279,6 +279,30 @@ def test_a_role_corrected_by_hand_stays_and_the_others_follow_the_provider(sourc
     assert roles(title="Députée").get().role.code == "REPRESENTATIVE"
 
 
+def test_a_new_variant_does_not_undo_a_correction_at_the_next_import(sources):
+    sources.append(parliament())
+    import_person("parliament", "12")
+    whip = roles(title="Whip").get()
+    whip.role = party_role("representative")
+    whip.save()
+    chair, manager = party_role("chair"), party_role("manager")
+    chair.variants, manager.variants = "parliament:COMMITTEE:whip", "parliament:ASSEMBLY:member"
+    chair.save()
+    manager.save()
+
+    import_person("parliament", "12")
+
+    whip.refresh_from_db()
+    assert whip.role.code == "REPRESENTATIVE"
+    assert roles(title="Députée").get().role.code == "MANAGER"
+    assert import_person("parliament", "12").updated == 0
+    # The office itself has changed at the source.
+    sources[0].roles[1] = {**COMMITTEE, "role_code": "COMMITTEE:chair", "role": "manager"}
+    import_person("parliament", "12")
+    whip.refresh_from_db()
+    assert whip.role.code == "MANAGER"
+
+
 def test_two_open_roles_that_are_the_same_are_reported(sources):
     sources.append(parliament(get_person_roles=[COMMITTEE, {**COMMITTEE, "reference": "M9"}]))
 

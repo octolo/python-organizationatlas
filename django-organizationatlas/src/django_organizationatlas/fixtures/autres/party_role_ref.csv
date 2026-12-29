@@ -1,17 +1,21 @@
-category,code,description,country_code,source,characteristics,priority
-Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10
-Party role,representative,Party that acts for the subject,XG,organizationatlas,"A mandate, with a start and an end date",9
-Party role,officer,Officer of the organization when the source does not say more,XG,organizationatlas,Used for the officers that registers return,8
-Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7
-Party role,chief_executive,Person who runs the organization,XG,organizationatlas,Chief executive or managing director,7
-Party role,manager,Manager of a company,XG,organizationatlas,"For example the gérant of a French SARL",7
-Party role,board_member,Member of the board of directors or supervisory board,XG,organizationatlas,,6
-Party role,auditor,Statutory auditor,XG,organizationatlas,,5
-Party role,beneficial_owner,Natural person who ultimately owns or controls the organization,XG,organizationatlas,Shares are described by the stakeholder relations,8
-Party role,monarch,"Reigning sovereign: king, queen, emperor or reigning prince",XG,organizationatlas,The title gives the exact words,4
-Party role,regent,Person who reigns in place of the sovereign,XG,organizationatlas,,4
-Party role,head_of_state,"Head of state who is not a sovereign, such as a president",XG,organizationatlas,,4
-Party role,head_of_government,"Head of government, such as a prime minister",XG,organizationatlas,,4
-Party role,minister,Member of a government,XG,organizationatlas,,4
-Party role,mayor,Head of a municipality,XG,organizationatlas,,4
-Party role,member_of_parliament,Member of a national or regional assembly,XG,organizationatlas,,4
+category,code,description,country_code,source,characteristics,priority,variants
+Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10,Membre | Titulaire | Suppléant | Suppléante
+Party role,representative,Party that acts for the subject,XG,organizationatlas,"A mandate, with a start and an end date",9,
+Party role,officer,Officer of the organization when the source does not say more,XG,organizationatlas,Used for the officers that registers return,8,
+Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7,Président | Présidente | Co-président | Co-présidente | President | Chairman | Chairwoman | Chairperson
+Party role,chief_executive,Person who runs the organization,XG,organizationatlas,Chief executive or managing director,7,Directeur général | Directrice générale | CEO | Managing director
+Party role,manager,Manager of a company,XG,organizationatlas,"For example the gérant of a French SARL",7,Gérant | Gérante
+Party role,board_member,Member of the board of directors or supervisory board,XG,organizationatlas,,6,Administrateur | Administratrice
+Party role,auditor,Statutory auditor,XG,organizationatlas,,5,Commissaire aux comptes
+Party role,beneficial_owner,Natural person who ultimately owns or controls the organization,XG,organizationatlas,Shares are described by the stakeholder relations,8,
+Party role,monarch,"Reigning sovereign: king, queen, emperor or reigning prince",XG,organizationatlas,The title gives the exact words,4,
+Party role,regent,Person who reigns in place of the sovereign,XG,organizationatlas,,4,
+Party role,head_of_state,"Head of state who is not a sovereign, such as a president",XG,organizationatlas,,4,
+Party role,head_of_government,"Head of government, such as a prime minister",XG,organizationatlas,,4,Premier ministre | Première ministre | Prime minister
+Party role,minister,Member of a government,XG,organizationatlas,,4,Ministre | Ministre délégué | Ministre déléguée
+Party role,mayor,Head of a municipality,XG,organizationatlas,,4,Maire
+Party role,member_of_parliament,Member of a national or regional assembly,XG,organizationatlas,,4,Député | Députée | Sénateur | Sénatrice
+Party role,vice_chair,Vice-chair or vice-president of a company or an institution,XG,organizationatlas,,3,Vice-président | Vice-présidente | Premier vice-président | Première vice-présidente | Vice president | Vice chairman
+Party role,secretary,Secretary of an institution or of a committee,XG,organizationatlas,,3,Secrétaire | Secrétaire du bureau
+Party role,treasurer,Treasurer of an institution or of a committee,XG,organizationatlas,,3,Trésorier | Trésorière
+Party role,rapporteur,Person who reports on the work of a committee,XG,organizationatlas,,3,Rapporteur | Rapporteure | Co-rapporteur | Co-rapporteure | Rapporteur général | Rapporteure générale | Rapporteur spécial | Rapporteure spéciale | Rapporteur thématique | Rapporteure thématique

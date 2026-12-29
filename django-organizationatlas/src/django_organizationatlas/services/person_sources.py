@@ -18,7 +18,6 @@ from organizationatlas.providers import PERSON_SERVICES
 from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..managers.data import normalize_code
 from ..managers.organization import FRENCH_CODES, french_code
-from ..managers.party_role import OFFICER, party_role
 from ..managers.reference import IDENTIFIER_CATEGORY
 from ..models import (
     OrganizationAtlasDataType,
@@ -34,6 +33,7 @@ from ..partial_dates import DatePrecision, PartialDate
 from ..reference_codes import normalize_reference_code
 from .imports import apply_fields, imported_metadata, imported_values
 from .organization_matches import add_organization_code
+from .role_variants import RoleTranslator, set_translation
 from .person_matches import match_person, person_codes
 
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
@@ -252,6 +252,7 @@ class _Writer:
         self.result = result
         self.country = _country(item)
         self.organizations: dict[str, OrganizationAtlasOrganization] = {}
+        self.translator = RoleTranslator()
         self.person = result.person = self._save_person(item)
 
     def _save_person(self, item: dict) -> OrganizationAtlasPerson:
@@ -354,7 +355,7 @@ class _Writer:
         self.result.to_complete += self.person.roles.filter(source=self.source, subject_object_id__isnull=True).count()
 
     def _create_role(self, organization, item: dict) -> None:
-        values = _role_values(item)
+        values = self._role_values(item)
         role = OrganizationAtlasPartyRole(
             source=self.source,
             country_code=self.country,
@@ -404,10 +405,22 @@ class _Writer:
     def _with_main_code(self, code: str):
         return OrganizationAtlasOrganization.objects.filter(country_code=self.country, code=code, is_duplicate=False)
 
-    @staticmethod
-    def _update_role(role, organization, item: dict) -> bool:
+    def _role_values(self, item: dict) -> dict:
+        title = _text(item.get("title"))[:255]
+        return {
+            "role": self.translator.find(self.source, _text(item.get("role_code")), title, _text(item.get("role"))),
+            "title": title,
+            "is_main": item.get("is_main") is not False,
+            **_period(item),
+        }
+
+    def _update_role(self, role, organization, item: dict) -> bool:
         given_again = _give_again(role)
-        values = _role_values(item)
+        values = self._role_values(item)
+        if role.metadata.get("role_code") == item.get("role_code") and set_translation(role, values["role"]):
+            # The source says the same thing as before, and it is now understood in another way.
+            role.save(update_fields=["role", "metadata", "updated_at"])
+            given_again = True
         changed = given_again | apply_fields(role, {**values, "metadata": _role_metadata(item)})
         fields = []
         if organization is not None and role.metadata.get(_SUBJECT) != organization.pk:
@@ -489,15 +502,6 @@ class _Writer:
         return types.filter(data_type=name, category=category).first() or types.for_key(name, category=category)
 
 
-def _role_values(item: dict) -> dict:
-    return {
-        # The provider says which role its code stands for. The title keeps the words of the source.
-        "role": party_role(_text(item.get("role")) or OFFICER),
-        "title": _text(item.get("title"))[:255],
-        "is_main": item.get("is_main") is not False,
-        **_period(item),
-    }
-
-
 def _role_metadata(item: dict) -> dict:
-    return _details(item, ("reference", *_ROLE_DETAILS))
+    metadata = _details(item, ("reference", *_ROLE_DETAILS))
+    return {**metadata, "suggested_role": item["role"]} if item.get("role") else metadata

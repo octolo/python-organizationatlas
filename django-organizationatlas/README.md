@@ -357,9 +357,9 @@ so does `python manage.py import_person` (`--search`, `--refresh`, or a source a
 
 - Every role is kept with its dates. For a deputy the role starts on the election day given
   by the Assembly, and `metadata["took_office_on"]` has the day of taking office.
-- The provider says which role each code of its source stands for. When it does not know, the
-  role is `officer`; the title and the code (`metadata["role_code"]`) of the source stay.
-  Correct a role by hand like any other: the next import keeps the correction.
+- The role is a reference of the "Party role" category, found with its variants (see
+  [Variants](#variants)). The title and the code (`metadata["role_code"]`) of the source stay
+  on the role. Correct a role by hand like any other: the next import keeps the correction.
 - `role.is_main` tells the main roles from committees and study groups, and
   `metadata["body_type"]` has the kind of body.
 - A role without a clear organization is not guessed. It is stored with its dates and an
@@ -444,6 +444,32 @@ does not update those databases.
 External CSV imports keep their existing behavior: the management command
 identifies categories by their columns, and the reference admin upload imports
 references regardless of filename.
+
+### Variants
+
+The code of a reference is one stable English word, such as `chair`. Its `variants` are the
+codes and words that sources use for it, one per line, and are edited in the admin:
+
+```text
+Président
+Présidente
+assemblee_nationale:BUREAU:Président
+```
+
+A variant that starts with a source holds only there. Without a source, it holds everywhere.
+Case, accents and hyphens do not matter, and a category cannot have the same variant twice.
+Imported roles use the first answer among:
+
+1. the variant written for this source and its code;
+2. the role that the provider suggests, since it knows the context;
+3. a variant that holds everywhere, looked for in the code then in the title;
+4. `officer`, when nothing is known.
+
+Saving other variants for a party role translates again the roles already imported, except
+those corrected by hand; `services.role_variants.apply_role_variants()` does the same.
+Library files have a `variants` column, separated by `|`. Loading one again adds to the
+variants already there and removes none; a variant that you moved to another reference stays
+where you put it.
 
 ### Visual identity and files
 

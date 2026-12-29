@@ -4,6 +4,8 @@ from pathlib import Path
 from django.core.management.base import CommandError
 
 REFERENCE_COLUMNS = ("category", "code", "description", "country_code", "source")
+# Between the variants of one cell.
+VARIANT_SEPARATOR = "|"
 REQUIRED_COLUMNS = set(REFERENCE_COLUMNS)
 CATEGORY_COLUMNS = {"name", "country_code"}
 REQUIREMENT_COLUMNS = {"integration", "field"}
@@ -11,6 +13,7 @@ _PRESENT_WHEN_COLUMN_EXISTS = (
     "default_value",
     "display_code",
     "source_category",
+    "variants",
 )
 
 

@@ -274,7 +274,7 @@ def _title(actor: dict[str, Any], body_type: str, quality: dict[str, Any]) -> st
     return title[:1].upper() + title[1:]
 
 
-def _suggested_role(body_type: str, code: str) -> str:
+def _suggested_role(body_type: str, code: str) -> str | None:
     quality = code.casefold()
     if body_type == "PRESREP":
         return "head_of_state"
@@ -286,7 +286,8 @@ def _suggested_role(body_type: str, code: str) -> str:
         return "member_of_parliament"
     if quality in _CHAIRS:
         return "chair"
-    return "member" if quality.startswith(_MEMBERS) else "officer"
+    # What this file does not know is left to the references of the project.
+    return "member" if quality.startswith(_MEMBERS) else None
 
 
 def _data(actor: dict[str, Any]) -> Iterator[dict[str, Any]]:

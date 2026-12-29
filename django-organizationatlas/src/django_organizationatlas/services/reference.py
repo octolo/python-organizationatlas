@@ -19,6 +19,7 @@ from django_organizationatlas.managers.reference import (
     INTEGRATION_CATEGORY,
     INTEGRATION_FIELD_CATEGORY,
 )
+from django_organizationatlas.managers.party_role import PARTY_ROLE_CATEGORY
 from django_organizationatlas.models import (
     OrganizationAtlasData,
     OrganizationAtlasReference,
@@ -31,6 +32,7 @@ from django_organizationatlas.models.reference import category_default_unique
 
 from .reference_csv import (
     REFERENCE_COLUMNS,
+    VARIANT_SEPARATOR,
     has_reference_columns,
     is_category_csv,
     is_requirement_csv,
@@ -38,6 +40,7 @@ from .reference_csv import (
     read_csv,
     read_requirement_csv,
 )
+from .role_variants import apply_role_variants
 
 DEFAULT_DUMP_FILENAME = "dump.csv"
 REFERENCE_FIXTURE_SUFFIX = "_ref.csv"
@@ -217,6 +220,8 @@ def import_reference_rows(rows):
             defaults["source_category"] = (
                 OrganizationAtlasReferenceCategory.for_name(source_name, country) if source_name else None
             )
+        if row.get("variants"):
+            defaults["variants"] = _with_variants(category, code, existing, row["variants"])
         try:
             _, created = OrganizationAtlasReference.objects.update_or_create(
                 category=category,
@@ -233,7 +238,18 @@ def import_reference_rows(rows):
 
     if category_names:
         _reconcile_data_values(category_names)
+    if PARTY_ROLE_CATEGORY in category_names:
+        apply_role_variants()
     return created_count, updated_count
+
+
+def _with_variants(category, code: str, existing, cell: str) -> str:
+    """Add the variants of a file to those already there. One that somebody gave to another reference stays there."""
+    lines = [existing.variants if existing else "", *cell.split(VARIANT_SEPARATOR)]
+    reference = OrganizationAtlasReference(category=category, code=code, variants="\n".join(lines))
+    reference.pk = existing.pk if existing else None
+    used = reference.variants_used_elsewhere()
+    return "\n".join(variant for variant in reference.variant_list if variant not in used)
 
 
 def _feature_from_setting(index, item):
@@ -465,7 +481,7 @@ def export_reference_to_path(path):
     with dump_path.open("w", encoding="utf-8", newline="") as csv_file:
         writer = csv.DictWriter(
             csv_file,
-            fieldnames=(*REFERENCE_COLUMNS, "display_code", "default_value"),
+            fieldnames=(*REFERENCE_COLUMNS, "display_code", "default_value", "variants"),
             delimiter=",",
         )
         writer.writeheader()
@@ -480,6 +496,7 @@ def export_reference_to_path(path):
                     "source": reference.source or "",
                     "display_code": reference.display_code,
                     "default_value": reference.default_value,
+                    "variants": f" {VARIANT_SEPARATOR} ".join(reference.variant_list),
                 }
             )
 

@@ -436,6 +436,7 @@ def test_reference_export_exports_dump_csv(tmp_path):
         "source": "sample",
         "display_code": "0112Z",
         "default_value": "",
+        "variants": "",
     } in rows
 
 
