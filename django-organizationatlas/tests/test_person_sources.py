@@ -283,6 +283,51 @@ def test_an_organization_of_two_sources_is_linked_by_its_identifier(sources):
     assert assembly.same_as == wikidata
 
 
+def test_another_organization_with_the_same_code_is_not_reused(sources):
+    other = OrganizationAtlasOrganization.objects.create(denomination="Other", code="C1", source="elsewhere")
+    OrganizationAtlasOrganization.objects.create(denomination="Third", code="ASSEMBLY", source="elsewhere")
+    sources.append(parliament())
+
+    import_person("parliament", "12")
+
+    committee = roles(title="Whip").get().subject
+    assert committee != other and committee.denomination == "Finance committee"
+    # The main code is taken: the identifier in the data finds this record again.
+    result = import_person("parliament", "12")
+    assert (result.created, result.updated) == (0, 0)
+    assert roles(title="Whip").get().subject == committee
+
+
+def test_a_french_code_leads_to_the_organization_already_stored(sources):
+    acme = OrganizationAtlasOrganization.objects.create(
+        denomination="Acme", code="552032534", source="insee", country_code="FR"
+    )
+    chair = {**COMMITTEE, "organization_code": "552032534", "organization_name": "ACME SA"}
+    sources.append(parliament(get_person_roles=[chair]))
+    sources[0].answers["search_person_by_reference"] = [{**JEANNE, "country_code": "FR"}]
+
+    import_person("parliament", "12")
+
+    assert roles(title="Whip").get().subject == acme
+    acme.refresh_from_db()
+    assert acme.denomination == "Acme"
+
+
+def test_an_organization_corrected_by_hand_stays_until_the_source_names_another(sources):
+    sources.append(parliament())
+    import_person("parliament", "12")
+    role = roles(title="Whip").get()
+    role.subject = chosen = OrganizationAtlasOrganization.objects.create(denomination="Chosen", source="manual")
+    role.save()
+
+    import_person("parliament", "12")
+    assert roles(title="Whip").get().subject == chosen
+
+    sources[0].roles[1] = {**COMMITTEE, "organization_code": "C2", "organization_name": "Law committee"}
+    import_person("parliament", "12")
+    assert roles(title="Whip").get().subject.denomination == "Law committee"
+
+
 def test_the_other_sources_are_stored_when_one_is_down(sources):
     down = Source("wikidata", {"reference": "Q42", "usual_name": "Jeanne"})
     down.fails = {"search_person_by_reference", "search_person"}

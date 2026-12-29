@@ -16,6 +16,7 @@ from organizationatlas.providers import PERSON_SERVICES
 
 from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..managers.data import normalize_code
+from ..managers.organization import FRENCH_CODES, french_code
 from ..managers.party_role import OFFICER, party_role
 from ..managers.reference import IDENTIFIER_CATEGORY
 from ..models import (
@@ -365,15 +366,14 @@ class _Writer:
         if not code or not name:
             return None
         if code not in self.organizations:
-            organization = OrganizationAtlasOrganization.objects.filter(
-                country_code=self.country, code=code, is_duplicate=False
-            ).first()
+            organization = self._known_organization(code)
             values = {"denomination": name[:255]}
             if organization is None:
                 organization = OrganizationAtlasOrganization.objects.create(
                     source=self.source,
                     country_code=self.country,
-                    code=code,
+                    # An organization of another source may hold this code already.
+                    code=f"{self.source}:{code}"[:255] if self._with_main_code(code).exists() else code,
                     metadata=imported_metadata(values, _filled_body(item)),
                     **values,
                 )
@@ -387,6 +387,17 @@ class _Writer:
                 self.result._count(False, apply_fields(organization, {**values, "metadata": _filled_body(item)}))
             self.organizations[code] = organization
         return self.organizations[code]
+
+    def _known_organization(self, code: str) -> OrganizationAtlasOrganization | None:
+        """Return the record of this source, or the one that a French register identifies by the same code."""
+        records = OrganizationAtlasOrganization.objects.filter(source=self.source, is_duplicate=False)
+        known = records.with_code(self.source, code).order_by("pk").first()
+        if known is None and self.country == "FR" and any(french_code(scheme, code) for scheme in FRENCH_CODES):
+            known = self._with_main_code(code).first()
+        return known
+
+    def _with_main_code(self, code: str):
+        return OrganizationAtlasOrganization.objects.filter(country_code=self.country, code=code, is_duplicate=False)
 
     @staticmethod
     def _update_role(role, office, organization, item: dict) -> bool:
