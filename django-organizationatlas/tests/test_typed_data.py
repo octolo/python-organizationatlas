@@ -437,6 +437,8 @@ assert (storage_root / data.file.name).read_bytes() == b'logo'
     )
 
 
+# A generic owner looks its content type up.
+@pytest.mark.django_db
 def test_data_file_upload_to_supports_callable(settings):
     settings.ORGANIZATIONATLAS_DATA_FILE_UPLOAD_TO = lambda instance, filename: (
         f"custom/{instance.organization.code}/{filename}"
