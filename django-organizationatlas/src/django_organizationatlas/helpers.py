@@ -666,6 +666,8 @@ def fetch_organization_for_refresh(code: str, provider_name: str):
 
 @transaction.atomic
 def create_organization(obj, *, is_duplicate=False):
+    from .services.organization_matches import match_organization
+
     organization = OrganizationAtlasOrganization.objects.create(
         **{model_field: getattr(obj, incoming_field, None) for model_field, incoming_field in _BASE_FIELDS},
         is_duplicate=is_duplicate,
@@ -693,6 +695,7 @@ def create_organization(obj, *, is_duplicate=False):
             valid_from=date.today(),
         )
     _save_api_trace(organization, obj)
+    match_organization(organization)
 
     return organization
 

@@ -30,6 +30,10 @@ class OrganizationAtlasAddressQuerySet(models.QuerySet):
             content_type__model="organizationatlasperson",
         )
 
+    def headquarters(self):
+        """Headquarters that each source gives: ``is_headquarters`` only marks the preferred one."""
+        return self.filter(Q(is_headquarters=True) | Q(metadata__provider_headquarters=True))
+
 
 class OrganizationAtlasAddress(TemporalValidityMixin, OrganizationAtlasSourceBase):
     """Address of an organization, or of a person attached to that organization."""

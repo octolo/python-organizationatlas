@@ -337,6 +337,25 @@ Birth, death, birth place and gender tell namesakes apart. Leave what
 `ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE` (`models.person`) list out of any public
 output.
 
+### Records of the same organization
+
+Organizations follow the same scheme. Each source can keep its own record, and
+`organization.records()` returns all those known to describe the same one.
+
+- `add_organization_code(organization, "lei", "...", source="gleif")`, from
+  `services.organization_matches`, links the records that share the identifier. A
+  French main code counts as one.
+- When a register gives them different identifiers, the link goes to review. SIRET
+  numbers do not count, since each establishment has its own.
+- The same name suggests nothing. A link can also be added by hand in the admin, under
+  "Organization matches", then confirmed or refused there.
+- An organization created as a separate copy is never linked by itself.
+
+`python manage.py match_organizations` links the organizations already stored.
+
+`organization.to_organizationatlasaddress.headquarters()` returns the headquarters
+that each source gives. `is_headquarters` only marks the preferred one.
+
 ### Upgrading from people tied to an organization
 
 Back up the database first: once people are stored, the migrations cannot be

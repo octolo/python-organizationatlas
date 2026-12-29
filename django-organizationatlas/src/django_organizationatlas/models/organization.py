@@ -67,6 +67,16 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
         verbose_name=_("UUID"),
         help_text=_("Stable public identifier"),
     )
+    same_as = models.ForeignKey(
+        "self",
+        null=True,
+        blank=True,
+        editable=False,
+        on_delete=models.SET_NULL,
+        related_name="linked_organizations",
+        verbose_name=_("Same as"),
+        help_text=_("First record of the same organization, computed from the confirmed matches"),
+    )
     denomination = models.CharField(
         max_length=255,
         verbose_name=_("Denomination"),
@@ -181,6 +191,11 @@ class OrganizationAtlasOrganization(OrganizationAtlasSourceBase):
 
     def __str__(self):
         return f"{self.denomination} - {self.code}"
+
+    def records(self):
+        """Every record of this organization, itself included."""
+        root = self.same_as_id or self.pk
+        return OrganizationAtlasOrganization.objects.filter(models.Q(pk=root) | models.Q(same_as=root))
 
     @property
     def pref_denomination(self):

@@ -36,6 +36,7 @@ from ..services.actions import organization_action_choices, zone_action_saver
 from ..services.test_organizations import TEST_ORGANIZATIONS, create_test_organizations
 from ..services.documents import save_zone_action_documents
 from ..services.events import save_zone_action_events
+from ..services.organization_matches import match_organization
 from ..services.persons import save_zone_action_persons
 from ..services.history import load_history_from_providers
 from ..services.identity import identity_search_warning, save_identity_candidates, search_identity_candidates
@@ -153,6 +154,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
     readonly_fields = [
         "named_id",
         "uuid",
+        "same_as",
         "is_duplicate",
         "visual_identity_display",
         "preferred_data_display",
@@ -175,6 +177,10 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
 
     def get_queryset(self, request):
         return super().get_queryset(request).with_headquarters().with_same_code_count()
+
+    def save_related(self, request, form, formsets, change):
+        super().save_related(request, form, formsets, change)
+        match_organization(form.instance)
 
     @admin.display(description=_("Denomination"), ordering="denomination")
     def denomination_display(self, obj):
@@ -267,6 +273,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
             [
                 *ORGANIZATIONATLAS_FIELDS_ORGANIZATION,
                 "uuid",
+                "same_as",
                 "is_duplicate",
                 "visual_identity_display",
                 "preferred_data_display",
