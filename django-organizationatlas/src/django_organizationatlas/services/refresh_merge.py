@@ -5,6 +5,7 @@ from datetime import date, timedelta
 from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
 from ..category_names import category_name
 from ..helpers import (
@@ -22,8 +23,10 @@ from ..models import OrganizationAtlasData
 from ..models.data import reference_value
 from ..models.source import USER_COUNTRY_CODE
 from .refresh_common import (
+    CHANGED_KEY,
     DATE_KEY,
     DATE_VALUE_KEY,
+    MANUAL_SOURCE,
     OBSERVATIONS_KEY,
     history_date_for_value,
     observation_rank,
@@ -134,13 +137,13 @@ def _provider_value(field, country, datatype, rows, raw_value):
     return value
 
 
-def _without_past_entries(observation_map, provider_priorities):
-    """Leave out what people entered: a value that has just changed at a provider is more recent."""
+def _without_past_entry(observation_map):
+    """Leave out what was entered by hand: a value that has just changed at a provider is more recent."""
     today = date.today().isoformat()
     return {
         source: observation
         for source, observation in observation_map.items()
-        if source in provider_priorities or (observation.get("valid_from") or "") > today
+        if source != MANUAL_SOURCE or (observation.get("valid_from") or "") > today
     }
 
 
@@ -170,9 +173,14 @@ def _merge_field(organization, country, field, incoming, provider_priorities, ra
         valid_from = history_date_for_value(field, value, lookup_country, datatype, dates)
         if not valid_from and previous.get("value") == value:
             valid_from = previous.get("valid_from")
-        if not valid_from and previous and previous.get("value") != value:
-            observation_map = _without_past_entries(observation_map, provider_priorities)
-        observation_map[source] = {"value": value, "valid_from": valid_from}
+        observation = {"value": value, "valid_from": valid_from}
+        if not valid_from and previous:
+            if previous.get("value") != value:
+                observation_map = _without_past_entry(observation_map)
+                observation[CHANGED_KEY] = timezone.now().isoformat()
+            elif CHANGED_KEY in previous:
+                observation[CHANGED_KEY] = previous[CHANGED_KEY]
+        observation_map[source] = observation
     save_merged_data(
         organization,
         datatype,

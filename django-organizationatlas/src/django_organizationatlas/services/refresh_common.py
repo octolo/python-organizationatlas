@@ -1,15 +1,20 @@
 """Shared constants and observation helpers for organization refresh."""
 
-from datetime import date
+from datetime import date, datetime
+
+from django.utils import timezone
 
 from ..helpers import WRITTEN_DATE_KEY, _as_date, written_date
 from ..models.data import reference_value
+from ..models.source import USER_COUNTRY_CODE
 
 DATE_KEY = "provider_valid_from"
 DATE_VALUE_KEY = "provider_valid_value"
 HEADQUARTERS_KEY = "provider_headquarters"
 OBSERVATIONS_KEY = "provider_observations"
 MANUAL_SOURCE = "manual"
+# When a provider changed a value without giving its date.
+CHANGED_KEY = "changed_at"
 
 
 def known_date(row, value) -> str | None:
@@ -36,6 +41,27 @@ def _corrected(row, value) -> bool:
     if observation:
         return observation.get("value") != value
     return DATE_VALUE_KEY in metadata and metadata[DATE_VALUE_KEY] != value
+
+
+def without_past_entries(rows) -> list:
+    """Leave out the rows entered by hand before a provider changed its value without giving a date."""
+    rows = list(rows)
+    changes = [
+        observation[CHANGED_KEY]
+        for row in rows
+        if (observation := (row.metadata or {}).get(OBSERVATIONS_KEY, {}).get(row.source, {})).get(CHANGED_KEY)
+    ]
+    if not changes:
+        return rows
+    last_change = datetime.fromisoformat(max(changes))
+    today = timezone.localdate()
+    return [
+        row
+        for row in rows
+        if row.country_code != USER_COUNTRY_CODE
+        or row.updated_at > last_change
+        or (row.valid_from and row.valid_from > today)
+    ]
 
 
 def observation_rank(item, priorities):

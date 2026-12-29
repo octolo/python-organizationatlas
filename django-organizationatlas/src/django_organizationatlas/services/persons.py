@@ -27,6 +27,7 @@ _METADATA_KEYS = (
 )
 # What the provider said of the holder of a role, and the record made from it.
 _HOLDER = "imported_holder"
+_ADDRESS = "imported_address"
 _IDENTITY_METADATA_KEYS = ("entity_name", "represented_siren", "birth_date")
 
 
@@ -85,7 +86,7 @@ def _save_person(organization, kind: str, item: dict) -> str:
                 "source": source,
                 "country_code": organization.country_code,
             }
-            holder = _known_holder(organization, source, reference)
+            holder = _known_holder(organization, source, kind, reference)
             if holder is None:
                 role = OrganizationAtlasPartyRole.objects.create_with_person(
                     person={**identity, "metadata": imported_metadata(identity, recorded)}, **values
@@ -95,6 +96,7 @@ def _save_person(organization, kind: str, item: dict) -> str:
                 values["role"] = party_role(values["role"])
                 role = OrganizationAtlasPartyRole.objects.create(party=holder, **values)
             role.metadata[_HOLDER] = {**described, "id": role.party_object_id}
+            role.metadata.update(_known_address(role))
             role.save(update_fields=["metadata", "updated_at"])
             changed = True
         else:
@@ -120,15 +122,27 @@ def _identify(person, item: dict) -> None:
         match_person(person)
 
 
+def _known_address(role) -> dict:
+    """Return the address that the provider last gave with another role of the same person."""
+    others = role.person.roles.filter(
+        subject_content_type=role.subject_content_type,
+        subject_object_id=role.subject_object_id,
+        source=role.source,
+        metadata__has_key=_ADDRESS,
+    )
+    other = others.exclude(pk=role.pk).order_by("-updated_at").first()
+    return {_ADDRESS: other.metadata[_ADDRESS]} if other else {}
+
+
 def _save_person_address(role, item: dict) -> bool:
     person = role.person
     incoming = _person_address(item)
     if not incoming:
         return False
-    if (role.metadata or {}).get("imported_address") == incoming:
+    if (role.metadata or {}).get(_ADDRESS) == incoming:
         # Nothing new: an address corrected by hand stays.
         return False
-    role.metadata = {**(role.metadata or {}), "imported_address": incoming}
+    role.metadata = {**(role.metadata or {}), _ADDRESS: incoming}
     role.save(update_fields=["metadata", "updated_at"])
     current = (
         person.addresses.select_for_update(of=("self",))
@@ -220,18 +234,20 @@ def _periods_meet(role, values: dict) -> bool:
     return not (last and starts and last < starts) and not (first and ends and ends < first)
 
 
-def _known_holder(organization, source: str, reference: str):
+def _known_holder(organization, source: str, kind: str, reference: str):
     """Return the person that a register already names by this reference in the organization."""
     if not reference:
         return None
-    roles = OrganizationAtlasPartyRole.objects.of_people().filter(
-        subject_object_id=organization.pk, source=source, metadata__reference=reference
+    # A register numbers its officers and its beneficial owners apart.
+    roles = (
+        OrganizationAtlasPartyRole.objects.of_people()
+        .of_kind(kind)
+        .filter(subject_object_id=organization.pk, source=source, metadata__reference=reference)
     )
     role = roles.order_by("pk").first()
     if role is None:
         return None
-    first = OrganizationAtlasPerson.objects.filter(pk=_imported_holder(role).get("id", role.party_object_id)).first()
-    return first or role.person
+    return OrganizationAtlasPerson.objects.filter(pk=_imported_holder(role).get("id", role.party_object_id)).first()
 
 
 def _recorded_birth(item: dict) -> str:
@@ -240,12 +256,14 @@ def _recorded_birth(item: dict) -> str:
 
 def _role_dates(item: dict) -> dict:
     """Return the dates of a role, with their precision."""
-
-    def is_role_date(key):
-        return key.startswith("date") and key != "dateDeNaissance"
-
-    start = _partial_date(_as_recorded(item.get("valid_from") or item.get("date"), item, is_role_date))
-    end = _partial_date(_as_recorded(item.get("valid_to"), item, is_role_date))
+    start = _partial_date(
+        _as_recorded(
+            item.get("valid_from") or item.get("date"), item, lambda key: key.startswith(("dateEffet", "dateDebut"))
+        )
+    )
+    end = _partial_date(
+        _as_recorded(item.get("valid_to"), item, lambda key: key.startswith(("dateFin", "dateDesactivation")))
+    )
     start_precision, end_precision = (
         "" if limit.precision in {"day", "unknown"} else str(limit.precision) for limit in (start, end)
     )

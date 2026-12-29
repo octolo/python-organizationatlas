@@ -406,15 +406,16 @@ def test_an_automatic_link_waits_when_another_register_disagrees():
 
 
 @pytest.mark.django_db
-def test_an_identifier_of_the_future_links_nobody_yet():
+@pytest.mark.parametrize("period", [{"valid_from": 9}, {"valid_to": 0}])
+def test_an_identifier_of_the_future_or_ended_today_links_nobody(period):
     first, other = person(), person()
     add_person_code(first, "wikidata", "Q1", source="a")
     OrganizationAtlasPersonData.objects.create(
         person=other,
         data_type=first.data.get().data_type,
         value="Q1",
-        valid_from=timezone.localdate() + timedelta(days=9),
         source="a",
+        **{field: timezone.localdate() + timedelta(days=days) for field, days in period.items()},
     )
     assert match_person(other) == []
 

@@ -19,7 +19,7 @@ from ..helpers import (
 )
 from ..models import OrganizationAtlasData, OrganizationAtlasOrganization
 from .refresh_address import upsert_address
-from .refresh_common import DATE_KEY, HEADQUARTERS_KEY, OBSERVATIONS_KEY, known_date
+from .refresh_common import DATE_KEY, HEADQUARTERS_KEY, OBSERVATIONS_KEY, known_date, without_past_entries
 from .refresh_merge import (
     apply_provider_history as _apply_provider_history_rows,
     upsert_merged_data,
@@ -135,8 +135,11 @@ def preferred_data(organization, priorities=None):
 
 
 def _preferred_denomination(organization, priorities):
+    rows = (
+        row for (_country, field), row in preferred_data(organization, priorities).items() if field == "denomination"
+    )
     return max(
-        (row for (_country, field), row in preferred_data(organization, priorities).items() if field == "denomination"),
+        without_past_entries(rows),
         key=lambda row: _rank(row, priorities),
         default=None,
     )

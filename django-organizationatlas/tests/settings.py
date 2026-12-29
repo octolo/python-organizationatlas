@@ -24,6 +24,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "django_providerkit",
     "django_geoaddress",
     "simple_history",
     "django_organizationatlas",

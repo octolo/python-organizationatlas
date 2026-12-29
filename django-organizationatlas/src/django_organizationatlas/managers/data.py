@@ -167,7 +167,8 @@ class OrganizationAtlasDataQuerySet(models.QuerySet):
         code = normalize_code(code)
         whole_code = Replace("value", Value(" "), Value(""), output_field=models.TextField())
         return (
-            self.filter(possibly_valid_on(timezone.localdate()), data_type__data_type=scheme.strip().lower())
+            self.active()
+            .filter(possibly_valid_on(timezone.localdate()), data_type__data_type=scheme.strip().lower())
             .alias(code_key=code_key("value"), whole_code=whole_code)
             .filter(code_key=code[:CODE_LENGTH], whole_code=code)
         )

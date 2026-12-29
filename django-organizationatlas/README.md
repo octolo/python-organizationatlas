@@ -8,6 +8,17 @@ Django integration for organizationatlas: models, admin and the search-then-crea
 pip install django-organizationatlas
 ```
 
+```python
+INSTALLED_APPS = [
+    # ...
+    "django_boosted",
+    "django_providerkit",  # required since django-providerkit 1.1.8
+    "django_geoaddress",
+    "simple_history",
+    "django_organizationatlas",
+]
+```
+
 Optional AI enrichment of document extraction and summaries:
 
 ```bash
