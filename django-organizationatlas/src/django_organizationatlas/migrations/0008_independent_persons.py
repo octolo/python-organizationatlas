@@ -101,6 +101,15 @@ class Migration(migrations.Migration):
                     ),
                 ),
                 (
+                    "automatic",
+                    models.BooleanField(
+                        default=False,
+                        editable=False,
+                        help_text="Confirmed from a shared identifier, without a review",
+                        verbose_name="Automatic",
+                    ),
+                ),
+                (
                     "reasons",
                     models.JSONField(
                         blank=True,
@@ -207,6 +216,15 @@ class Migration(migrations.Migration):
                         help_text="Answer given for these two records",
                         max_length=20,
                         verbose_name="Status",
+                    ),
+                ),
+                (
+                    "automatic",
+                    models.BooleanField(
+                        default=False,
+                        editable=False,
+                        help_text="Confirmed from a shared identifier, without a review",
+                        verbose_name="Automatic",
                     ),
                 ),
                 (

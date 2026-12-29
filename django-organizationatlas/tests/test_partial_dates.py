@@ -172,3 +172,24 @@ def test_closing_a_record_works_whatever_its_start(record):
     row.refresh_from_db()
     assert row.end == PartialDate.of(timezone.localdate())
     assert str(row.start) == "1919"
+
+
+@pytest.mark.parametrize("deferred", [(), ("valid_from_precision", "valid_from_latest")])
+def test_a_date_is_stored_with_its_precision_whatever_the_fields_saved(record, deferred):
+    row = record(PartialDate.parse("1919"))
+    row = OrganizationAtlasData.objects.defer(*deferred).get(pk=row.pk)
+    row.valid_from = date(1921, 5, 6)
+    row.save(update_fields=["valid_from"])
+    assert OrganizationAtlasData.objects.get(pk=row.pk).start == PartialDate.of(date(1921, 5, 6))
+    row.start = PartialDate.parse("1922")
+    row.save(update_fields=["valid_from"])
+    assert str(OrganizationAtlasData.objects.get(pk=row.pk).start) == "1922"
+
+
+def test_one_limit_of_a_range_can_change(record):
+    row = record(PartialDate.between(date(1910, 1, 1), date(1920, 1, 1)))
+    row = OrganizationAtlasData.objects.get(pk=row.pk)
+    row.start = PartialDate.between(date(1911, 1, 1), date(1920, 1, 1))
+    row.save()
+    row.refresh_from_db()
+    assert row.start == PartialDate.between(date(1911, 1, 1), date(1920, 1, 1))

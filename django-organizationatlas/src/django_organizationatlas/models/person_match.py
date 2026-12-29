@@ -1,7 +1,8 @@
 """Records of the same person, or of namesakes."""
 
 from django.core.exceptions import ValidationError
-from django.db import models, transaction
+from django.contrib.contenttypes.models import ContentType
+from django.db import connections, models, router, transaction
 from django.db.models import F, Q
 from django.utils.translation import gettext_lazy as _
 
@@ -41,6 +42,12 @@ class OrganizationAtlasPersonMatch(OrganizationAtlasSourceBase):
         verbose_name=_("Status"),
         help_text=_("Answer given for these two records"),
     )
+    automatic = models.BooleanField(
+        default=False,
+        editable=False,
+        verbose_name=_("Automatic"),
+        help_text=_("Confirmed from a shared identifier, without a review"),
+    )
     reasons = models.JSONField(
         default=list,
         blank=True,
@@ -68,10 +75,10 @@ class OrganizationAtlasPersonMatch(OrganizationAtlasSourceBase):
         if self.first_id and self.second_id and self.first_id > self.second_id:
             self.first, self.second = self.second, self.first
 
-    def confirm(self) -> None:
+    def confirm(self, *, automatic: bool = False) -> None:
         """Link the two records. ``reject()`` undoes it."""
         with transaction.atomic():
-            self._lock()
+            lock_matches()
             linked = connected_persons([self.first_id, self.second_id])
             different = (
                 type(self)
@@ -81,30 +88,52 @@ class OrganizationAtlasPersonMatch(OrganizationAtlasSourceBase):
             if different.exists():
                 raise ValidationError(_("Records already linked to these two are known to be different persons."))
             self.status = self.Status.CONFIRMED
+            self.automatic = automatic
             self.save()
             link_persons([self.first_id, self.second_id])
 
     def reject(self) -> None:
-        """Remember that the two records are different persons."""
+        """Remember that the two records are different persons.
+
+        When other matches still link them, those of the second record go back to review.
+        """
         with transaction.atomic():
-            self._lock()
+            lock_matches()
             self.status = self.Status.REJECTED
+            self.automatic = False
             self.save()
-            link_persons([self.first_id, self.second_id])
-
-    def delete(self, *args, **kwargs):
-        with transaction.atomic():
-            persons = [self.first_id, self.second_id]
-            result = super().delete(*args, **kwargs)
+            persons = {self.first_id, self.second_id}
+            if self.second_id in connected_persons([self.first_id]):
+                persons |= reopen_matches(self.second_id)
             link_persons(persons)
-        return result
 
-    def _lock(self) -> None:
-        list(
-            OrganizationAtlasPerson.objects.select_for_update()
-            .filter(pk__in=[self.first_id, self.second_id])
-            .order_by("pk")
-        )
+
+def lock_matches() -> None:
+    """Let one transaction at a time change the matches: each change can touch a whole group of records."""
+    connection = connections[router.db_for_write(ContentType)]
+    content_type = ContentType.objects.get_for_model(OrganizationAtlasPersonMatch)
+    rows = ContentType.objects.select_for_update(no_key=connection.features.has_select_for_no_key_update)
+    rows.get(pk=content_type.pk)
+
+
+def reopen_matches(person_id: int, **filters) -> set[int]:
+    """Send the confirmed matches of a record back to review, and return the records they linked."""
+    persons = {person_id}
+    for match in OrganizationAtlasPersonMatch.objects.filter(
+        Q(first=person_id) | Q(second=person_id), status=OrganizationAtlasPersonMatch.Status.CONFIRMED, **filters
+    ):
+        match.status = match.Status.SUGGESTED
+        match.automatic = False
+        match.save()
+        persons |= {match.first_id, match.second_id}
+    return persons
+
+
+def relink_after_delete(sender, instance, **kwargs) -> None:
+    """Separate the records that only a deleted match linked, however it was deleted."""
+    if instance.status == instance.Status.CONFIRMED:
+        lock_matches()
+        link_persons([instance.first_id, instance.second_id])
 
 
 def connected_persons(person_ids) -> set[int]:

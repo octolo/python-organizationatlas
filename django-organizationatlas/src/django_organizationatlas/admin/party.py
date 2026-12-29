@@ -1,5 +1,6 @@
 from django.contrib import admin
 from django.contrib.contenttypes.admin import GenericTabularInline
+from django.contrib.contenttypes.forms import BaseGenericInlineFormSet
 from django.utils.html import escape
 from django.utils.translation import gettext_lazy as _
 from django_boosted import AdminBoostModel
@@ -10,7 +11,16 @@ from .history import with_history
 from ..models.grouping import OrganizationAtlasGrouping
 from ..models.party_role import OrganizationAtlasPartyRole
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
-from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL
+from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL, ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT
+from ..services.person_matches import match_role_holders
+
+
+class OrganizationAtlasPartyRoleFormSet(BaseGenericInlineFormSet):
+    def save(self, commit=True):
+        roles = super().save(commit)
+        if commit:
+            match_role_holders(roles)
+        return roles
 
 
 class OrganizationAtlasPartyRoleInline(GenericTabularInline):
@@ -26,11 +36,12 @@ class OrganizationAtlasPartyRoleInline(GenericTabularInline):
         "role",
         "title",
         "percentage",
-        *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
+        *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "source_label",
     ]
     readonly_fields = ["party", "source_label"]
     raw_id_fields = ["role"]
+    formset = OrganizationAtlasPartyRoleFormSet  # type: ignore[assignment]
 
 
 @admin.register(OrganizationAtlasGrouping)
@@ -78,6 +89,10 @@ class OrganizationAtlasPartyRoleAdmin(with_history(AdminBoostModel)):
 
     def lookup_allowed(self, lookup, value, request=None):
         return lookup == "subject_content_type__model" or super().lookup_allowed(lookup, value, request)
+
+    def save_model(self, request, obj, form, change):
+        super().save_model(request, obj, form, change)
+        match_role_holders([obj])
 
     @admin.display(description=_("Party"))
     def party_display(self, obj):

@@ -11,7 +11,8 @@ def fill(apps, schema_editor):
     History = apps.get_model("django_organizationatlas", "HistoricalOrganizationAtlasOrganization")
 
     organizations = []
-    for organization in Organization.objects.using(using).only("pk").order_by("pk").iterator(chunk_size=_BATCH):
+    missing = Organization.objects.using(using).filter(uuid__isnull=True)
+    for organization in missing.only("pk").order_by("pk").iterator(chunk_size=_BATCH):
         organization.uuid = uuid.uuid4()
         organizations.append(organization)
         if len(organizations) == _BATCH:
@@ -21,7 +22,7 @@ def fill(apps, schema_editor):
 
     # Past states get the UUID of their organization, deleted ones included.
     known = dict(Organization.objects.using(using).values_list("pk", "uuid"))
-    past = History.objects.using(using).order_by("id").values_list("id", flat=True).distinct()
+    past = History.objects.using(using).filter(uuid__isnull=True).order_by("id").values_list("id", flat=True).distinct()
     for pk in list(past):
         History.objects.using(using).filter(id=pk).update(uuid=known.get(pk) or uuid.uuid4())
 

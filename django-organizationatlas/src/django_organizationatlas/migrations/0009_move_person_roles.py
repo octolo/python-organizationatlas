@@ -27,13 +27,29 @@ _ROLES = {"officer": "OFFICER", "owner": "BENEFICIAL_OWNER"}
 _OFFICER_ACTIONS = ("add_officer", "close_officer", "update_officer")
 
 
+def _recorded_births(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from _recorded_births(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key in ("birth_date", "dateDeNaissance"):
+                yield str(item or "").strip()
+            else:
+                yield from _recorded_births(item)
+
+
 def _birth_precision(person):
     """Registers often give only a month, which used to be stored as its first day."""
-    recorded = str((person.metadata or {}).get("birth_date") or "")
-    if person.birth_date is None or not re.fullmatch(r"\d{4}(-\d{2})?", recorded):
+    if person.birth_date is None:
         return ""
-    precision, completed = ("year", f"{recorded}-01-01") if len(recorded) == 4 else ("month", f"{recorded}-01")
-    return precision if person.birth_date.isoformat() == completed else ""
+    stored = person.birth_date.isoformat()
+    for recorded in _recorded_births(person.metadata or {}):
+        if re.fullmatch(r"\d{4}", recorded) and stored == f"{recorded}-01-01":
+            return "year"
+        if re.fullmatch(r"\d{4}-\d{2}", recorded) and stored == f"{recorded}-01":
+            return "month"
+    return ""
 
 
 def _batches(queryset):
@@ -131,11 +147,22 @@ def move(apps, schema_editor):
                 proposal.target_object_id = role_ids.get(proposal.target_object_id)
             Proposal.objects.using(using).bulk_update(batch, ["target_content_type_id", "target_object_id"])
 
-    # The IDs were given explicitly, so the sequence has not moved.
+    # The IDs were given explicitly, so the sequence has not moved. A passing row takes it after the
+    # past roles too, whose IDs must never be given again.
+    passing = Role.objects.using(using).create(
+        id=max(role_ids.values()) + 1,
+        subject_content_type_id=organization_type,
+        subject_object_id=0,
+        party_content_type_id=person_type,
+        party_object_id=0,
+        role_id=references["officer"],
+        source="organizationatlas",
+    )
     connection = connections[using]
     with connection.cursor() as cursor:
         for statement in connection.ops.sequence_reset_sql(no_style(), [Role]):
             cursor.execute(statement)
+    passing.delete()
 
 
 class Migration(migrations.Migration):

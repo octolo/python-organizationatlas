@@ -1258,7 +1258,7 @@ def _normalize_name(value: str) -> str:
 
 def _apply(proposal: OrganizationAtlasExtractionProposal):
     if proposal.action == "add_person":
-        return _apply_person(proposal, str((proposal.payload or {}).get("officer_or_owner") or "officer"))
+        return _apply_person(proposal)
     if proposal.action == "keep_fact":
         return None
     if proposal.action == "add_event":
@@ -1304,14 +1304,16 @@ def _apply_event(proposal: OrganizationAtlasExtractionProposal) -> OrganizationA
     )
 
 
-def _person_role(
-    person: OrganizationAtlasPerson, organization, role: str, *, close: bool = False
-) -> OrganizationAtlasPartyRole | None:
+def _person_role(person: OrganizationAtlasPerson, organization, payload: dict) -> OrganizationAtlasPartyRole | None:
     """Return the office of a person that a proposal is about, the open ones first."""
-    offices = sorted(
+    role = str(payload.get("role") or "").strip()
+    held = (
         OrganizationAtlasPartyRole.objects.of_people()
         .of_kind("officer")
-        .filter(subject_object_id=organization.pk, party_object_id=person.pk),
+        .filter(subject_object_id=organization.pk, party_object_id=person.pk)
+    )
+    offices = sorted(
+        (office for office in held if _in_period(office, payload)),
         key=lambda office: (office.valid_to is not None, office.pk),
     )
     if not role:
@@ -1320,26 +1322,32 @@ def _person_role(
         for office in offices:
             if office.title.casefold() == wanted:
                 return office
-    still_open = [office for office in offices if office.valid_to is None]
-    return still_open[0] if close and len(still_open) == 1 else None
+    return None
+
+
+def _in_period(office: OrganizationAtlasPartyRole, payload: dict) -> bool:
+    """Whether an office was held at the dates of a proposal."""
+    starts, ends = _as_date(payload.get("valid_from")), _as_date(payload.get("valid_to"))
+    return not (starts and office.valid_to and office.valid_to < starts) and not (
+        ends and office.valid_from and ends < office.valid_from
+    )
 
 
 def _set_identity_target(proposal: OrganizationAtlasExtractionProposal, person: OrganizationAtlasPerson) -> None:
     if proposal.action not in _OFFICER_ACTIONS:
         proposal.target = person
         return
-    role = str((proposal.payload or {}).get("role") or "").strip()
-    office = _person_role(person, proposal.organization, role, close=proposal.action == "close_officer")
+    office = _person_role(person, proposal.organization, proposal.payload or {})
     proposal.target_content_type = ContentType.objects.get_for_model(OrganizationAtlasPartyRole)
     proposal.target_object_id = office.pk if office is not None else None
 
 
 def _existing_officer(
-    proposal: OrganizationAtlasExtractionProposal, payload: dict, role: str, *, close: bool
+    proposal: OrganizationAtlasExtractionProposal, payload: dict
 ) -> OrganizationAtlasPartyRole | None:
     chosen = _chosen_person(proposal)
     if chosen is not None:
-        return _person_role(chosen, proposal.organization, role, close=close)
+        return _person_role(chosen, proposal.organization, payload)
     if isinstance(proposal.target, OrganizationAtlasPartyRole):
         return proposal.target
     existing = _matching_officer(proposal.organization, payload, open_only=True) or _matching_officer(
@@ -1348,7 +1356,7 @@ def _existing_officer(
     if existing is None:
         applied = _applied_person(proposal)
         if applied is not None:
-            existing = _person_role(applied, proposal.organization, role)
+            existing = _person_role(applied, proposal.organization, payload)
     return existing
 
 
@@ -1392,7 +1400,7 @@ def _save_new_officer(proposal: OrganizationAtlasExtractionProposal, *, close: b
 def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool) -> OrganizationAtlasPartyRole:
     payload = proposal.payload or {}
     role = str(payload.get("role") or "").strip()
-    existing = _existing_officer(proposal, payload, role, close=close)
+    existing = _existing_officer(proposal, payload)
     valid_from = _as_date(payload.get("valid_from"))
     valid_to = _as_date(payload.get("valid_to"))
     if close and not valid_to:
@@ -1407,7 +1415,8 @@ def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool
 
 
 def _apply_stakeholder(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasStakeholderRelation:
-    person = _applied_person(proposal) or _apply_person(proposal, "owner")
+    person = _applied_person(proposal) or _apply_person(proposal)
+    _ensure_owner_role(proposal, person)
     relation_type = OrganizationAtlasReference.objects.filter(
         category__name="Stakeholder relation",
         code="shareholder",
@@ -1469,7 +1478,7 @@ def _chosen_person(proposal: OrganizationAtlasExtractionProposal):
     return _organization_person(proposal.organization, chosen_id)
 
 
-def _apply_person(proposal: OrganizationAtlasExtractionProposal, kind: str) -> OrganizationAtlasPerson:
+def _apply_person(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasPerson:
     chosen = _chosen_person(proposal)
     if chosen is not None:
         return chosen
@@ -1481,27 +1490,24 @@ def _apply_person(proposal: OrganizationAtlasExtractionProposal, kind: str) -> O
         matched = _organization_person(proposal.organization, matched_id)
         if matched is not None:
             return matched
-    name = str(payload.get("name") or "").strip()
-    person_kind = str(payload.get("person_kind") or "natural")
-    first_name, last_name, denomination = _split_name(name, person_kind)
-    metadata = _person_metadata(proposal)
-    created = OrganizationAtlasPartyRole.objects.create_with_person(
-        person={
-            "person_kind": person_kind,
-            "first_name": first_name,
-            "last_name": last_name,
-            "denomination": denomination,
-            "metadata": metadata,
-        },
+    person = _create_person(proposal)
+    match_person(person)
+    return person
+
+
+def _ensure_owner_role(proposal: OrganizationAtlasExtractionProposal, person: OrganizationAtlasPerson) -> None:
+    roles = OrganizationAtlasPartyRole.objects.of_people().of_kind("owner")
+    held = roles.filter(subject_object_id=proposal.organization_id, party_object_id=person.pk)
+    if held.filter(valid_to__isnull=True).exists():
+        return
+    OrganizationAtlasPartyRole.objects.create(
+        party=person,
         organization=proposal.organization,
-        role=BENEFICIAL_OWNER if kind == "owner" else OFFICER,
-        title=str(payload.get("role") or "")[:255],
+        role=party_role(BENEFICIAL_OWNER),
         source=proposal.source,
         country_code=proposal.country_code,
-        metadata=metadata,
+        metadata=_person_metadata(proposal),
     )
-    match_person(created.person)
-    return created.person
 
 
 def _new_officer(proposal: OrganizationAtlasExtractionProposal) -> OrganizationAtlasPartyRole:
@@ -1551,7 +1557,7 @@ def _matching_officer(organization, payload: dict, *, open_only: bool) -> Organi
     if open_only:
         offices = offices.filter(valid_to__isnull=True)
     for office in offices:
-        if _same_officer(office.person, payload):
+        if _in_period(office, payload) and _same_officer(office.person, payload):
             return office
     return None
 

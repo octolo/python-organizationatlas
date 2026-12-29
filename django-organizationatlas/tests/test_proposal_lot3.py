@@ -1,15 +1,20 @@
+from datetime import date
+
 import pytest
 from django.core.files.base import ContentFile
 
 from django_organizationatlas.models import (
     OrganizationAtlasDocument,
     OrganizationAtlasOrganization,
+    OrganizationAtlasPartyRole,
 )
 from django_organizationatlas.services.extraction import extract_stored_document
 from django_organizationatlas.services.proposals import (
     ProposalReviewError,
     accept_proposal,
     choose_person,
+    _matching_officer,
+    _person_role,
 )
 
 from tests.people import create_role
@@ -141,3 +146,51 @@ def test_chosen_identity_propagates_to_dependent_officer(tmp_path, settings):
     assert officer.payload["chosen_person_id"] == first.party_object_id
     accept_proposal(person)
     assert accept_proposal(officer).person == first.person
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "title, ends, expected", [("Chair", "2015-06-30", 0), ("Chair", "2022-01-01", 1), ("Director", "2022-01-01", None)]
+)
+def test_a_departure_only_closes_the_office_it_names(title, ends, expected):
+    organization = _organization("period")
+    first = create_role(
+        organization=organization,
+        title="Chair",
+        first_name="Jean",
+        last_name="Dupont",
+        valid_from=date(2010, 1, 1),
+        valid_to=date(2015, 6, 30),
+        source="manual",
+    )
+    second = OrganizationAtlasPartyRole.objects.create(
+        party=first.person,
+        organization=organization,
+        role=first.role,
+        title="Chair",
+        valid_from=date(2020, 1, 1),
+        source="manual",
+    )
+    offices = [first.pk, second.pk]
+    payload = {"name": "Jean Dupont", "role": title, "valid_to": ends}
+    found = _matching_officer(organization, payload, open_only=False)
+    assert (found and found.pk) == (None if expected is None else offices[expected])
+    chosen = _person_role(first.person, organization, payload)
+    assert (chosen and chosen.pk) == (None if expected is None else offices[expected])
+
+
+@pytest.mark.django_db
+def test_an_accepted_identity_gets_only_the_accepted_roles(tmp_path, settings):
+    document = _document(
+        tmp_path,
+        settings,
+        "M. Jean Dupont, directeur général. M. Jean Dupont détient 25 % du capital.",
+        organization=_organization("roles1"),
+    )
+    extract_stored_document(document)
+    person = accept_proposal(document.extraction_proposals.get(action="add_person"))
+    assert not OrganizationAtlasPartyRole.objects.exists()
+    accept_proposal(document.extraction_proposals.get(action="add_stakeholder"))
+    assert [role.kind for role in person.roles.all()] == ["owner"]
+    accept_proposal(document.extraction_proposals.get(action="add_officer"))
+    assert sorted(role.kind for role in person.roles.all()) == ["officer", "owner"]

@@ -1,5 +1,5 @@
 from django.contrib.contenttypes.models import ContentType
-from django.db import models, transaction
+from django.db import models, router, transaction
 
 from ..country_codes import GLOBAL_COUNTRY_CODE
 from ..reference_codes import normalize_reference_code
@@ -46,7 +46,8 @@ class OrganizationAtlasPartyRoleManager(models.Manager.from_queryset(Organizatio
         from ..models.person import OrganizationAtlasPerson
 
         shared = {name: values[name] for name in ("source", "country_code") if name in values}
-        with transaction.atomic(using=self.db):
-            record = OrganizationAtlasPerson.objects.using(self.db).create(**{**shared, **person})
+        using = self._db or router.db_for_write(self.model)
+        with transaction.atomic(using=using):
+            record = OrganizationAtlasPerson.objects.using(using).create(**{**shared, **person})
             reference = party_role(role) if isinstance(role, str) else role
-            return self.create(party=record, role=reference, **values)
+            return self.using(using).create(party=record, role=reference, **values)

@@ -300,11 +300,14 @@ records known to describe the same one.
 - The same name alone suggests nothing.
 - Birth dates, death dates or identifiers that exclude each other block a
   suggestion. A missing or less precise date never does, nor does a birth place.
+- A link made from an identifier goes back to review when later dates contradict it.
+  A link confirmed by a person stays.
 - Refusing a match is remembered. A confirmed match can be refused later, which
-  separates the records again.
+  separates the records again. If other matches still linked them, those of the second
+  record go back to review.
 
 `python manage.py match_persons` reviews the people already stored; it can run
-again safely.
+again safely. Run it once after the upgrade.
 
 Birth, death, birth place and gender tell namesakes apart. Leave what
 `ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE` and

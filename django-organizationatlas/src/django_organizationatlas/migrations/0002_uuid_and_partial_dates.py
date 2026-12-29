@@ -20,8 +20,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -52,8 +51,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -84,8 +82,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -116,8 +113,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -148,8 +144,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -180,8 +175,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -212,8 +206,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -244,8 +237,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -286,8 +278,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -318,8 +309,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -350,8 +340,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -382,8 +371,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -414,8 +402,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -446,8 +433,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -478,8 +464,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -510,8 +495,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -542,8 +526,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -574,8 +557,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -606,8 +588,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -638,8 +619,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -670,8 +650,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -702,8 +681,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -734,8 +712,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -766,8 +743,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -808,8 +784,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -840,8 +815,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -872,8 +846,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -904,8 +877,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -936,8 +908,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -968,8 +939,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),
@@ -1000,8 +970,7 @@ class Migration(migrations.Migration):
             name="valid_from_latest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="Last possible day of an uncertain start",
+                help_text="Last possible day of an approximate start",
                 null=True,
                 verbose_name="Latest start",
             ),
@@ -1032,8 +1001,7 @@ class Migration(migrations.Migration):
             name="valid_to_earliest",
             field=models.DateField(
                 blank=True,
-                editable=False,
-                help_text="First possible last day of an uncertain end",
+                help_text="First possible last day of an approximate end",
                 null=True,
                 verbose_name="Earliest end",
             ),

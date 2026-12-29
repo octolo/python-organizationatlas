@@ -9,8 +9,16 @@ from django.utils.translation import gettext_lazy as _
 
 from ..partial_dates import UNDATED_PRECISIONS, DatePrecision, PartialDate, precision_limits
 
-ORGANIZATIONATLAS_FIELDS_TEMPORAL = ["valid_from", "valid_from_precision", "valid_to", "valid_to_precision"]
-
+ORGANIZATIONATLAS_FIELDS_TEMPORAL = [
+    "valid_from",
+    "valid_from_precision",
+    "valid_from_latest",
+    "valid_to",
+    "valid_to_precision",
+    "valid_to_earliest",
+]
+# Without the other limits, for the tables of the admin.
+ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT = ["valid_from", "valid_from_precision", "valid_to", "valid_to_precision"]
 
 # The other limit of each date, when the date is uncertain.
 _INNER_LIMITS = {"valid_from": "valid_from_latest", "valid_to": "valid_to_earliest"}
@@ -27,6 +35,10 @@ def _to_python(record: models.Model, name: str):
     field = record._meta.get_field(name)
     assert isinstance(field, models.Field)
     return field.to_python(getattr(record, name))
+
+
+def _limit_fields(name: str) -> tuple[str, str, str]:
+    return name, _INNER_LIMITS[name], f"{name}_precision"
 
 
 class TemporalValidityMixin(models.Model):
@@ -73,9 +85,8 @@ class TemporalValidityMixin(models.Model):
     valid_from_latest = models.DateField(
         null=True,
         blank=True,
-        editable=False,
         verbose_name=_("Latest start"),
-        help_text=_("Last possible day of an uncertain start"),
+        help_text=_("Last possible day of an approximate start"),
     )
     valid_to_precision = models.CharField(
         max_length=20,
@@ -88,9 +99,8 @@ class TemporalValidityMixin(models.Model):
     valid_to_earliest = models.DateField(
         null=True,
         blank=True,
-        editable=False,
         verbose_name=_("Earliest end"),
-        help_text=_("First possible last day of an uncertain end"),
+        help_text=_("First possible last day of an approximate end"),
     )
 
     class Meta:
@@ -102,9 +112,9 @@ class TemporalValidityMixin(models.Model):
         instance._remember_validity()
         return instance
 
-    def refresh_from_db(self, *args, **kwargs):
-        super().refresh_from_db(*args, **kwargs)
-        self._remember_validity()
+    def refresh_from_db(self, using=None, fields=None, **kwargs):
+        super().refresh_from_db(using, fields, **kwargs)
+        self._remember_validity(fields)
 
     @property
     def start(self) -> PartialDate:
@@ -115,6 +125,7 @@ class TemporalValidityMixin(models.Model):
     def start(self, value: PartialDate) -> None:
         self.valid_from, self.valid_from_latest = value.earliest, value.latest
         self.valid_from_precision = value.precision
+        self._stated_limits.add("valid_from")
 
     @property
     def end(self) -> PartialDate:
@@ -125,6 +136,7 @@ class TemporalValidityMixin(models.Model):
     def end(self, value: PartialDate) -> None:
         self.valid_to, self.valid_to_earliest = value.latest, value.earliest
         self.valid_to_precision = value.precision
+        self._stated_limits.add("valid_to")
 
     def _partial_date(self, name: str, *, missing: str) -> PartialDate:
         outer = getattr(self, name)
@@ -137,31 +149,41 @@ class TemporalValidityMixin(models.Model):
         earliest, latest = sorted((outer, inner or outer))
         return PartialDate(earliest, latest, precision)
 
-    def _remember_validity(self) -> None:
-        # Deferred fields are absent from __dict__ and must not be loaded here.
-        self._loaded_validity = {name: self.__dict__[name] for name in _VALIDITY_FIELDS if name in self.__dict__}
+    @property
+    def _stated_limits(self) -> set[str]:
+        """Dates given along with their precision since the record was loaded."""
+        return self.__dict__.setdefault("_stated_limit_names", set())
 
-    def _normalize_validity(self, *, stated: bool = False) -> list[str]:
-        """Make each date agree with its precision, and return the changed fields.
+    def _remember_validity(self, fields=None) -> None:
+        """Remember the stored dates, to notice code that changes a date without its precision."""
+        loaded = self.__dict__.setdefault("_loaded_validity", {})
+        names = _VALIDITY_FIELDS if fields is None else _VALIDITY_FIELDS.intersection(fields)
+        loaded.update({name: self.__dict__[name] for name in names if name in self.__dict__})
+        if fields is None:
+            self._stated_limits.clear()
 
-        ``stated`` means that a form submitted the precision along with the date.
-        """
-        changed = []
+    def _state_submitted_limits(self) -> None:
+        """A form submits each date along with its precision."""
         for name in _INNER_LIMITS:
-            changed += self._normalize_limit(name, stated)
-        return changed
+            if self.__dict__.get(f"{name}_precision") not in UNDATED_PRECISIONS:
+                self._stated_limits.add(name)
 
-    def _normalize_limit(self, name: str, stated: bool) -> list[str]:
-        inner_name, precision_name = _INNER_LIMITS[name], f"{name}_precision"
-        names = (name, inner_name, precision_name)
-        if any(field in self.get_deferred_fields() for field in names):
-            return []
-        before = tuple(_to_python(self, field) for field in names)
-        outer, inner, precision = before
-        loaded = getattr(self, "_loaded_validity", {})
-        if precision and name in loaded and outer != loaded[name]:
-            untouched = (inner, precision) == (loaded.get(inner_name), loaded.get(precision_name))
-            if untouched and (not stated or precision in UNDATED_PRECISIONS):
+    def _normalize_validity(self) -> None:
+        """Make each date agree with its precision."""
+        for name in _INNER_LIMITS:
+            self._normalize_limit(name)
+
+    def _normalize_limit(self, name: str) -> None:
+        names = _limit_fields(name)
+        _name, inner_name, precision_name = names
+        loaded = self.__dict__.get("_loaded_validity", {})
+        if self.get_deferred_fields().intersection(names) and not any(
+            field in self.__dict__ and (field not in loaded or self.__dict__[field] != loaded[field]) for field in names
+        ):
+            return
+        outer, inner, precision = (_to_python(self, field) for field in names)
+        if precision and name in loaded and outer != loaded[name] and name not in self._stated_limits:
+            if (inner, precision) == (loaded.get(inner_name), loaded.get(precision_name)):
                 # Code that knows nothing of precisions gave an exact day.
                 inner, precision = None, ""
         if not precision:
@@ -177,16 +199,18 @@ class TemporalValidityMixin(models.Model):
             outer, inner = (earliest, latest) if name == "valid_from" else (latest, earliest)
         elif inner is None or (inner < outer if name == "valid_from" else inner > outer):
             raise ValidationError({precision_name: _("An approximate date needs two limits in order.")})
-        after = (outer, inner, precision)
-        for field, value in zip(names, after):
+        for field, value in zip(names, (outer, inner, precision)):
             setattr(self, field, value)
-        return [field for field, old, new in zip(names, before, after) if old != new]
 
     def save(self, *args, **kwargs):
-        changed = self._normalize_validity()
+        self._normalize_validity()
         update_fields = kwargs.get("update_fields")
-        if update_fields is not None and not _VALIDITY_FIELDS.isdisjoint(update_fields):
-            kwargs["update_fields"] = list(dict.fromkeys([*update_fields, *changed]))
+        if update_fields is not None:
+            # A date is always stored along with its precision.
+            for names in map(_limit_fields, _INNER_LIMITS):
+                if not set(names).isdisjoint(update_fields):
+                    update_fields = list(dict.fromkeys([*update_fields, *names]))
+            kwargs["update_fields"] = update_fields
         super().save(*args, **kwargs)
         self._remember_validity()
 
@@ -217,8 +241,8 @@ class TemporalValidityMixin(models.Model):
 
     def clean(self):
         super().clean()
-        self._normalize_validity(stated=True)
-        self._remember_validity()
+        self._state_submitted_limits()
+        self._normalize_validity()
         if self.valid_from and self.valid_to and self.valid_to < self.valid_from:
             raise ValidationError({"valid_to": _("'Valid to' cannot be earlier than 'Valid from'.")})
         self._validate_single_open_record()

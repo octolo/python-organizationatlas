@@ -15,7 +15,7 @@ from ..models.party_role import OrganizationAtlasPartyRole
 from ..models.person_match import OrganizationAtlasPersonMatch
 from ..models.reference import OrganizationAtlasReference
 from ..models.source import ORGANIZATIONATLAS_FIELDS_AUDIT, ORGANIZATIONATLAS_FIELDS_SOURCE
-from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL
+from ..models.temporal import ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT
 from ..services.person_matches import birth_place, match_person
 
 
@@ -65,7 +65,7 @@ class OrganizationAtlasHeldRoleInline(GenericTabularInline):
         "subject_object_id",
         "role",
         "title",
-        *ORGANIZATIONATLAS_FIELDS_TEMPORAL,
+        *ORGANIZATIONATLAS_FIELDS_TEMPORAL_SHORT,
         "source_label",
     ]
     readonly_fields = ["subject", "source_label"]
@@ -168,10 +168,6 @@ class OrganizationAtlasPersonMatchAdmin(with_history(AdminBoostModel)):
     def change_fieldsets(self):
         self.add_to_fieldset(None, ["first", "first_details", "second", "second_details", "status", "reasons"])
         self.add_to_fieldset(_("Source"), ORGANIZATIONATLAS_FIELDS_SOURCE)
-
-    def delete_queryset(self, request, queryset):
-        for match in queryset:
-            match.delete()
 
     @admin.action(description=_("Same person: link the records"), permissions=["change"])
     def confirm_matches(self, request, queryset):

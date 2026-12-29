@@ -313,7 +313,121 @@ def test_linked_records_count_as_one_owner():
         )
     assert [share.percentage for share in ownership_interests(acme)] == [Decimal("20.0000")] * 2
     OrganizationAtlasPersonMatch.objects.create(first=records[0], second=records[1]).confirm()
-    assert [share.percentage for share in ownership_interests(acme)] == [Decimal("40.0000")]
+    # Two sources report the same holding: it counts once.
+    assert [share.percentage for share in ownership_interests(acme)] == [Decimal("20.0000")]
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("deferred", [(), ("birth_date_precision",)])
+def test_a_birth_date_is_stored_with_its_precision(deferred):
+    alice = OrganizationAtlasPerson.objects.defer(*deferred).get(pk=person(birth="1980").pk)
+    alice.birth_date = date(1980, 5, 9)
+    alice.save(update_fields=["birth_date"])
+    assert str(OrganizationAtlasPerson.objects.get(pk=alice.pk).birth) == "1980-05-09"
+    alice.birth = PartialDate.parse("1980-05")
+    alice.save(update_fields=["birth_date"])
+    alice = OrganizationAtlasPerson.objects.get(pk=alice.pk)
+    assert str(alice.birth) == "1980-05"
+    alice.birth = PartialDate.parse("1980-06")
+    alice.save()
+    alice.refresh_from_db()
+    assert str(alice.birth) == "1980-06"
+
+
+@pytest.mark.django_db
+def test_a_usual_name_matches_the_first_and_last_names_both_ways():
+    known = person(birth="1980-05")
+    other = person(birth="1980-05", first_name="", last_name="", usual_name="Jean Dupont")
+    assert len(match_person(other)) == 1
+    OrganizationAtlasPersonMatch.objects.all().delete()
+    assert len(match_person(known)) == 1
+
+
+@pytest.mark.django_db
+def test_an_automatic_link_checks_every_linked_record():
+    first, undated, third = person(birth="1980"), person(), person(birth="1981")
+    for row in (first, undated):
+        add_person_code(row, "wikidata", "Q1", source="a")
+    assert same(first, undated)
+    add_person_code(undated, "isni", "X", source="a")
+    add_person_code(third, "isni", "X", source="a")
+    assert not same(undated, third)
+    assert OrganizationAtlasPersonMatch.objects.filter(status=Status.SUGGESTED).count() == 1
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("reviewed", [False, True])
+def test_a_new_contradiction_reopens_an_automatic_link_only(reviewed):
+    first, other = person(birth="1980"), person()
+    for row in (first, other):
+        add_person_code(row, "wikidata", "Q1", source="a")
+    assert same(first, other)
+    if reviewed:
+        OrganizationAtlasPersonMatch.objects.get().confirm()
+    other.refresh_from_db()
+    other.birth = PartialDate.parse("1970")
+    other.save()
+    match_person(other)
+    assert same(first, other) is reviewed
+
+
+@pytest.mark.django_db
+def test_rejecting_one_match_of_a_group_separates_the_two_records():
+    one, two, three = person(), person(), person()
+    for first, second in ((one, two), (one, three), (two, three)):
+        OrganizationAtlasPersonMatch.objects.create(first=first, second=second).confirm()
+    OrganizationAtlasPersonMatch.objects.get(first=one, second=two).reject()
+    assert not same(one, two)
+    assert same(one, three)
+    assert OrganizationAtlasPersonMatch.objects.get(first=two, second=three).status == Status.SUGGESTED
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("removed", [0, 1])
+def test_deleting_a_record_keeps_the_links_of_the_others(removed):
+    people = [person(), person(), person()]
+    for first, second in (people[:2], people[1:]):
+        OrganizationAtlasPersonMatch.objects.create(first=first, second=second).confirm()
+    assert same(*people)
+    OrganizationAtlasPerson.objects.filter(pk=people.pop(removed).pk).delete()
+    # The middle record was the only link between the two others.
+    assert same(*people) is (removed == 0)
+
+
+@pytest.mark.django_db
+def test_match_persons_uses_the_siren_of_older_versions():
+    rows = [
+        person(person_kind="legal", denomination=name, metadata={"represented_siren": "123456789"})
+        for name in ("HOLDING", "HOLDING SAS")
+    ]
+    call_command("match_persons", stdout=StringIO())
+    assert same(*rows)
+
+
+@pytest.mark.django_db
+def test_saving_a_role_in_the_admin_suggests_matches(client):
+    client.force_login(get_user_model().objects.create_superuser("root", "root@example.com", "root"))
+    acme, one, other = organization(), person(), person()
+    role(one, acme)
+    response = client.post(
+        reverse(f"admin:{APP}_organizationatlaspartyrole_add"),
+        {
+            "subject_content_type": ContentType.objects.get_for_model(acme).pk,
+            "subject_object_id": acme.pk,
+            "party_content_type": ContentType.objects.get_for_model(other).pk,
+            "party_object_id": other.pk,
+            "role": party_role("officer").pk,
+            "valid_from": "1910-01-01",
+            "valid_from_precision": "approximate",
+            "valid_from_latest": "1920-01-01",
+            "source": "a",
+            "metadata": "{}",
+        },
+    )
+    assert response.status_code == 302, response.context["adminform"].form.errors
+    match = OrganizationAtlasPersonMatch.objects.get()
+    assert match.reasons == ["name", "organization"]
+    assert other.roles.get().start == PartialDate.between(date(1910, 1, 1), date(1920, 1, 1))
 
 
 @pytest.mark.django_db
@@ -374,6 +488,7 @@ def test_migrations_turn_officers_and_owners_into_people_with_a_role():
             (date(1980, 1, 1), "1980"),
             (date(1980, 5, 1), "1980-05-01"),
             (date(1980, 5, 9), "1980-05"),
+            (date(1980, 6, 1), "1980-06-01"),
             (None, None),
         ]
         people = [
@@ -393,6 +508,8 @@ def test_migrations_turn_officers_and_owners_into_people_with_a_role():
             )
             for index, (birth, recorded) in enumerate(births)
         ]
+        people[4].metadata["individu"] = {"descriptionPersonne": {"dateDeNaissance": "1980-06"}}
+        people[4].save()
         past = {"history_date": timezone.now(), "organization_id": acme.pk, "last_name": "Dupont", "role": "Chair"}
         History.objects.create(id=people[0].pk, history_type="+", officer_or_owner="officer", **past)
         History.objects.create(id=999, history_type="-", officer_or_owner="owner", **past)
@@ -426,7 +543,7 @@ def test_migrations_turn_officers_and_owners_into_people_with_a_role():
         Role = new.get_model(APP, "OrganizationAtlasPartyRole")
         rows = list(Person.objects.order_by("pk"))
         assert [row.pk for row in rows] == [row.pk for row in people]
-        assert [row.birth_date_precision for row in rows] == ["month", "year", "", "", ""]
+        assert [row.birth_date_precision for row in rows] == ["month", "year", "", "", "month", ""]
         assert len({row.uuid for row in rows}) == len(rows)
         for index, (was, moved) in enumerate(zip(people, Role.objects.exclude(pk=kept.pk).order_by("pk"), strict=True)):
             assert (moved.party_content_type_id, moved.party_object_id) == (person_type.pk, was.pk)

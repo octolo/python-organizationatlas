@@ -7,10 +7,10 @@ from organizationatlas.helpers import call_zone_action
 
 from ..helpers import _address_items
 from ..models import OrganizationAtlasAddress, OrganizationAtlasPerson, OrganizationAtlasPartyRole
-from ..managers.party_role import BENEFICIAL_OWNER, OFFICER
+from ..managers.party_role import BENEFICIAL_OWNER, OFFICER, party_role
 from ..partial_dates import PartialDate
 from .documents import _as_date, apply_fields, zone_action_providers
-from .person_matches import add_person_code, contradictions, match_person
+from .person_matches import add_person_code, conflicting_codes, contradictions, match_person
 
 _OWNER_SERVICE = "get_ultimate_beneficial_owners"
 _METADATA_KEYS = (
@@ -55,7 +55,7 @@ def _save_person(organization, kind: str, item: dict) -> str:
     person_kind, denomination, first_name, last_name = _person_identity(item)
     if not first_name and not last_name and not denomination:
         return "skipped"
-    birth = _partial_date(item.get("birth_date"))
+    birth = _partial_date(_recorded_birth(item))
     metadata = _person_metadata(item, reference)
     identity = {
         "person_kind": person_kind,
@@ -73,17 +73,23 @@ def _save_person(organization, kind: str, item: dict) -> str:
     }
     recorded = {key: metadata[key] for key in _IDENTITY_METADATA_KEYS if key in metadata}
     with transaction.atomic():
-        role = _existing_role(organization, source, kind, reference, identity)
+        role = _existing_role(organization, source, kind, reference, identity, values)
         created = role is None
         if role is None:
-            role = OrganizationAtlasPartyRole.objects.create_with_person(
-                person={**identity, "metadata": recorded},
-                organization=organization,
-                role=BENEFICIAL_OWNER if kind == "owner" else OFFICER,
-                source=source,
-                country_code=organization.country_code,
-                **values,
-            )
+            values |= {
+                "organization": organization,
+                "role": BENEFICIAL_OWNER if kind == "owner" else OFFICER,
+                "source": source,
+                "country_code": organization.country_code,
+            }
+            holder = _known_holder(organization, source, reference)
+            if holder is None:
+                role = OrganizationAtlasPartyRole.objects.create_with_person(
+                    person={**identity, "metadata": recorded}, **values
+                )
+            else:
+                values["role"] = party_role(values["role"])
+                role = OrganizationAtlasPartyRole.objects.create(party=holder, **values)
             changed = True
         else:
             known = role.person.metadata or {}
@@ -148,21 +154,69 @@ def _person_address(item: dict):
     return None
 
 
-def _existing_role(organization, source: str, kind: str, reference: str, identity: dict):
+def _existing_role(organization, source: str, kind: str, reference: str, identity: dict, values: dict):
+    """Return the stored role that a row describes again: same holder, same title, periods in common."""
     roles = (
         OrganizationAtlasPartyRole.objects.of_people()
         .of_kind(kind)
         .filter(subject_object_id=organization.pk, source=source)
     )
     if reference:
-        return roles.filter(metadata__reference=reference).first()
+        roles = roles.filter(metadata__reference=reference)
+    else:
+        roles = roles.filter(
+            person__first_name=identity["first_name"],
+            person__last_name=identity["last_name"],
+            person__denomination=identity["denomination"],
+        )
     described = OrganizationAtlasPerson(**identity)
-    namesakes = roles.filter(
-        person__first_name=identity["first_name"],
-        person__last_name=identity["last_name"],
-        person__denomination=identity["denomination"],
+    siren = str(values["metadata"].get("represented_siren") or "")
+    title = values["title"].casefold()
+    for role in sorted(roles, key=lambda role: (role.title.casefold() != title, role.pk)):
+        if role.title and role.title.casefold() != title or not _periods_meet(role, values):
+            continue
+        if reference or not (contradictions(role.person, described) or conflicting_codes(role.person, "siren", siren)):
+            return role
+    return None
+
+
+def _periods_meet(role, values: dict) -> bool:
+    starts, ends = values["valid_from"], values["valid_to"]
+    return not (role.valid_to and starts and role.valid_to < starts) and not (
+        role.valid_from and ends and ends < role.valid_from
     )
-    return next((role for role in namesakes if not contradictions(role.person, described)), None)
+
+
+def _known_holder(organization, source: str, reference: str):
+    """Return the person that a register already names by this reference in the organization."""
+    if not reference:
+        return None
+    roles = OrganizationAtlasPartyRole.objects.of_people().filter(
+        subject_object_id=organization.pk, source=source, metadata__reference=reference
+    )
+    role = roles.order_by("pk").first()
+    return role.person if role else None
+
+
+def _recorded_birth(item: dict) -> str:
+    """Return the birth date as the register wrote it: a provider may complete a month with its first day."""
+    birth = str(item.get("birth_date") or "")
+    for raw in _raw_births(item.get("metadata")):
+        if raw and birth in (f"{raw}-01", f"{raw}-01-01"):
+            return raw
+    return birth
+
+
+def _raw_births(value):
+    if isinstance(value, list):
+        for item in value:
+            yield from _raw_births(item)
+    elif isinstance(value, dict):
+        for key, item in value.items():
+            if key == "dateDeNaissance":
+                yield str(item or "").strip()
+            else:
+                yield from _raw_births(item)
 
 
 def _partial_date(value) -> PartialDate:

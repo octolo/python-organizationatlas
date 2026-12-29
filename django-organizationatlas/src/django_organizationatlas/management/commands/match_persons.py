@@ -2,7 +2,7 @@ from django.core.management.base import BaseCommand
 
 from ...models import OrganizationAtlasPerson
 from ...models.person_match import link_persons
-from ...services.person_matches import match_person
+from ...services.person_matches import add_person_code, match_person
 
 
 class Command(BaseCommand):
@@ -13,5 +13,9 @@ class Command(BaseCommand):
         for person in OrganizationAtlasPerson.objects.order_by("pk").iterator():
             link_persons([person.pk])
             person.refresh_from_db()
+            siren = str((person.metadata or {}).get("represented_siren") or "")
+            if person.person_kind == "legal" and siren:
+                # Older versions kept this identifier in the metadata only.
+                add_person_code(person, "siren", siren, source=person.source, country_code=person.country_code)
             created += len(match_person(person))
         self.stdout.write(f"{created} new matches.")

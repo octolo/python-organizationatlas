@@ -9,7 +9,9 @@ from django_organizationatlas.models import (
     OrganizationAtlasEvent,
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
+    OrganizationAtlasPerson,
 )
+from django_organizationatlas.services.persons import save_zone_action_persons
 
 
 def _organization(country_code="FR"):
@@ -746,3 +748,46 @@ def test_beneficial_owners_action_saves_owners():
     assert owner.metadata["percentage"] == 50
     assert owner.metadata["voting_percentage"] == 60
     assert owner.metadata["reference"] == "owner-1"
+
+
+def _import_officers(organization, *rows):
+    with patch("django_organizationatlas.services.persons.call_zone_action", return_value=rows):
+        return save_zone_action_persons(organization, "get_organization_officers")
+
+
+@pytest.mark.django_db
+def test_one_representative_can_hold_several_offices():
+    organization = _organization()
+    base = {"first_name": "Alice", "last_name": "Martin", "backend": "inpi", "reference": "1"}
+    rows = [
+        {**base, "role": "Chair", "valid_from": "2010-01-01", "valid_to": "2015-01-01"},
+        {**base, "role": "Chair", "valid_from": "2020-01-01"},
+        {**base, "role": "Manager", "valid_from": "2020-01-01"},
+    ]
+    assert _import_officers(organization, *rows) == (3, 0, 0)
+    assert _import_officers(organization, *rows) == (0, 0, 3)
+    assert OrganizationAtlasPerson.objects.count() == 1
+
+
+@pytest.mark.django_db
+def test_two_companies_of_the_same_name_stay_apart():
+    organization = _organization()
+    rows = [
+        {"entity_name": "HOLDING", "role": "Chair", "represented_siren": siren, "backend": "inpi"}
+        for siren in ("123456789", "987654321")
+    ]
+    assert _import_officers(organization, *rows) == (2, 0, 0)
+    assert _import_officers(organization, *rows) == (0, 0, 2)
+
+
+@pytest.mark.django_db
+def test_a_birth_month_completed_by_the_provider_stays_a_month():
+    row = {
+        "first_name": "Alice",
+        "last_name": "Martin",
+        "birth_date": "1980-05-01",
+        "backend": "inpi",
+        "metadata": {"individu": {"descriptionPersonne": {"dateDeNaissance": "1980-05"}}},
+    }
+    _import_officers(_organization(), row)
+    assert str(OrganizationAtlasPerson.objects.get().birth) == "1980-05"

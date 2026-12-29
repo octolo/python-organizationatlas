@@ -31,6 +31,9 @@ ORGANIZATIONATLAS_FIELDS_PERSON_PRIVATE = [
 BIRTH_PLACE_DATA_TYPE = "birth_place"
 ORGANIZATIONATLAS_DATA_TYPES_PERSON_PRIVATE = [BIRTH_PLACE_DATA_TYPE]
 
+_DATES = ("birth", "death")
+_DATE_FIELDS = frozenset(f"{name}_date{end}" for name in _DATES for end in ("", "_precision"))
+
 
 class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
     """Natural person or legal entity, as one source describes it.
@@ -176,6 +179,8 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
 
     def clean(self):
         super().clean()
+        # A form submits each date along with its precision.
+        self._stated_dates.update(_DATES)
         errors = {}
         if self.person_kind == "legal":
             if not self.denomination.strip():
@@ -201,6 +206,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
     @birth.setter
     def birth(self, value: PartialDate) -> None:
         self.birth_date, self.birth_date_precision = _stored(value)
+        self._stated_dates.add("birth")
 
     @property
     def death(self) -> PartialDate:
@@ -210,6 +216,7 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
     @death.setter
     def death(self, value: PartialDate) -> None:
         self.death_date, self.death_date_precision = _stored(value)
+        self._stated_dates.add("death")
 
     def records(self):
         """Every record of this person, itself included."""
@@ -219,10 +226,54 @@ class OrganizationAtlasPerson(OrganizationAtlasSourceBase):
     def save(self, *args, **kwargs):
         if "code" not in self.get_deferred_fields():
             self.code = normalize_code(self.code)
-        for name in ("birth", "death"):
-            if not {f"{name}_date", f"{name}_date_precision"} & self.get_deferred_fields():
-                setattr(self, name, getattr(self, name))
+        update_fields = kwargs.get("update_fields")
+        for name in _DATES:
+            names = [f"{name}_date", f"{name}_date_precision"]
+            self._complete_date(name, *names)
+            if update_fields is not None and not set(names).isdisjoint(update_fields):
+                # A date is always stored along with its precision.
+                kwargs["update_fields"] = update_fields = list(dict.fromkeys([*update_fields, *names]))
         super().save(*args, **kwargs)
+        self._remember_dates()
+
+    @classmethod
+    def from_db(cls, db, field_names, values, **kwargs):
+        instance = super().from_db(db, field_names, values, **kwargs)
+        instance._remember_dates()
+        return instance
+
+    def refresh_from_db(self, using=None, fields=None, **kwargs):
+        super().refresh_from_db(using, fields, **kwargs)
+        self._remember_dates(fields)
+
+    @property
+    def _stated_dates(self) -> set[str]:
+        """Dates given along with their precision since the record was loaded."""
+        return self.__dict__.setdefault("_stated_date_names", set())
+
+    def _remember_dates(self, fields=None) -> None:
+        """Remember the stored dates, to notice code that changes a date without its precision."""
+        loaded = self.__dict__.setdefault("_loaded_dates", {})
+        for name in _DATE_FIELDS if fields is None else _DATE_FIELDS.intersection(fields):
+            if name in self.__dict__:
+                loaded[name] = self.__dict__[name]
+        if fields is None:
+            self._stated_dates.clear()
+
+    def _complete_date(self, name: str, date_name: str, precision_name: str) -> None:
+        loaded = self.__dict__.get("_loaded_dates", {})
+        changed = {
+            field
+            for field in (date_name, precision_name)
+            if field in self.__dict__ and (field not in loaded or self.__dict__[field] != loaded[field])
+        }
+        if not changed and self.get_deferred_fields().intersection((date_name, precision_name)):
+            return
+        precision = getattr(self, precision_name)
+        if changed == {date_name} and date_name in loaded and name not in self._stated_dates:
+            # Code that knows nothing of precisions gave an exact day.
+            precision = ""
+        setattr(self, name, _partial(getattr(self, date_name), precision))
 
     def __str__(self):
         return self.full_name
