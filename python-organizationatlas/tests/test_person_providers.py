@@ -1,6 +1,5 @@
 import json
 import zipfile
-from urllib.parse import unquote
 
 import pytest
 from providerkit.api import DescriptionError
@@ -9,7 +8,9 @@ from providerkit.api import client as client_module
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
 from organizationatlas.providers import PERSON_SERVICES
 from organizationatlas.providers._archive import kept_file
-from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider
+from organizationatlas.providers._networks import account
+from organizationatlas.providers.europe.france import assemblee_nationale
+from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider, _role
 from organizationatlas.providers.world.wikidata import WikidataProvider
 
 
@@ -27,7 +28,7 @@ def wikidata(monkeypatch):
     rows = []
 
     def send(client, url, headers, query):
-        provider.asked.append((unquote(url), headers))
+        provider.asked.append((query["query"], headers))
         return client_module.Answer(200, json.dumps(answer(*rows)).encode(), url), None
 
     monkeypatch.setattr(client_module.Client, "_send", send)
@@ -103,6 +104,35 @@ def test_wikidata_gives_one_role_for_several_lines(wikidata):
     assert role["metadata"] == {"jurisdiction": "France"}
 
 
+def test_wikidata_gives_studies_as_roles(wikidata):
+    study = {
+        "reference": "Q42-2",
+        "title": "educated at",
+        "role": "student",
+        "role_code": "P69",
+        "body_type": "education",
+        "organization_code": "Q5",
+        "organization_name": "University",
+        "degree": "master",
+        "graduated_on": "1994-01-01T00:00:00Z",
+        "graduated_on_precision": "9",
+    }
+    bare = {name: study[name] for name in ("title", "role", "role_code", "body_type")}
+    school = {**bare, "reference": "Q42-3", "organization_code": "Q6", "organization_name": "School"}
+    wikidata.give(study, {**study, "field_of_study": "law", "class_name": "Class of 1994"}, school)
+
+    university, other = call_person_service(wikidata, "get_person_roles", "Q42")
+
+    assert (university["title"], university["role"], university["is_main"]) == ("master, law", "student", False)
+    # The day of the degree is the end of the studies.
+    assert not university.get("valid_from")
+    assert (university["valid_to"], university["valid_to_precision"]) == ("1994-01-01", "year")
+    assert university["metadata"] == {"degree": "master", "field_of_study": "law", "class_name": "Class of 1994"}
+    # Without a date, nothing is said of the end.
+    assert (other["organization_name"], other.get("title") or "") == ("School", "")
+    assert not other.get("valid_to") and not other.get("valid_to_precision")
+
+
 def test_wikidata_does_not_choose_between_several_organizations(wikidata):
     wikidata.give(
         *({**ROLE, "organization_code": code, "organization_name": name} for code, name in (("Q1", "A"), ("Q2", "B")))
@@ -114,15 +144,46 @@ def test_wikidata_does_not_choose_between_several_organizations(wikidata):
     assert role["organization_choices"] == [{"code": "Q1", "name": "A"}, {"code": "Q2", "name": "B"}]
 
 
+@pytest.mark.parametrize(
+    ("network", "written", "name", "url"),
+    [
+        ("twitter", "@zoe", "zoe", "https://x.com/zoe"),
+        ("twitter", "zoe?lang=fr", "zoe", "https://x.com/zoe"),
+        ("facebook", "profile.php?id=61", "profile.php?id=61", "https://www.facebook.com/profile.php?id=61"),
+        ("facebook", "Zoé Bérard", "Zoé Bérard", None),
+        ("instagram", "instagram.com/zoe.b/", "zoe.b", "https://www.instagram.com/zoe.b/"),
+        ("linkedin", "/in/fr.linkedin.com/in/zoe-b/?a=1/2", "zoe-b", "https://www.linkedin.com/in/zoe-b/"),
+        ("linkedin", "/in/zoe@example.org", "/in/zoe@example.org", None),
+        ("mastodon", "zoe@example.org", "zoe@example.org", "https://example.org/@zoe"),
+        ("mastodon", "zoe", "zoe", None),
+    ],
+)
+def test_an_account_is_read_however_it_is_written(network, written, name, url):
+    assert account(network, written) == (name, url)
+
+
+def test_wikidata_gives_the_accounts_of_a_person(wikidata):
+    wikidata.give({"reference": "Q42-4", "field": "twitter", "value": "zoe"})
+
+    (row,) = call_person_service(wikidata, "get_person_data", "Q42")
+
+    assert (row["field"], row["value"], row["url"]) == ("twitter", "zoe", "https://x.com/zoe")
+
+
 def test_wikidata_names_the_registers_it_knows(wikidata):
     wikidata.give(
         {"identifier_type": "P4123", "code": "12", "label": "Assemblée", "formatter": "https://example.org/$1"},
+        {"identifier_type": "P1808", "code": "exemple_anne83008p"},
+        # A few are written as the page.
+        {"identifier_type": "P1808", "code": "exemple_paul83009r.html"},
         {"identifier_type": "P9999", "code": "abc"},
     )
 
-    known, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
+    known, senator, page, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
 
     assert (known["identifier_type"], known["url"]) == ("assemblee_nationale", "https://example.org/12")
+    assert (senator["identifier_type"], senator["code"]) == ("senat", "83008P")
+    assert page["code"] == "83009R"
     assert other["identifier_type"] == "wikidata_p9999"
 
 
@@ -178,9 +239,8 @@ def archive(path):
 @pytest.fixture
 def assembly(tmp_path, monkeypatch):
     monkeypatch.setenv("ORGANIZATIONATLAS_CACHE_DIR", str(tmp_path))
-    provider = AssembleeNationaleProvider()
-    monkeypatch.setattr(provider, "fetch", archive)
-    return provider
+    monkeypatch.setattr(assemblee_nationale, "_download", archive)
+    return AssembleeNationaleProvider()
 
 
 @pytest.mark.parametrize("query", ["berard", "ZOÉ BÉRARD", "Bérard Zoé"])
@@ -212,13 +272,22 @@ def test_the_assembly_gives_every_role_with_its_dates(assembly):
     assert not laws.get("valid_to")
 
 
-def test_the_assembly_leaves_social_networks_out(assembly):
+def test_the_senate_is_known_by_its_wikidata_item():
+    mandate = {"uid": "PM3", "typeOrgane": "SENAT", "organes": {"organeRef": "PO78718"}}
+    senate = _role({}, mandate, {"libelle": "Sénat"}, "PO78718")
+    assert senate["organization_code"] == "PO78718"
+    assert senate["organization_identifiers"] == {"wikidata": "Q215987"}
+
+
+def test_the_assembly_gives_the_data_and_the_accounts_of_a_person(assembly):
     data = call_person_service(assembly, "get_person_data", "12")
     assert {(row["field"], row["value"]) for row in data} == {
         ("occupation", "Avocate"),
         ("birth_place", "Nancy"),
         ("email", "zoe@example.org"),
+        ("twitter", "zoe"),
     }
+    assert next(row["url"] for row in data if row["field"] == "twitter") == "https://x.com/zoe"
     identifiers = call_person_service(assembly, "get_person_identifiers", "12")
     assert {row["identifier_type"]: row["code"] for row in identifiers} == {
         "assemblee_nationale": "12",

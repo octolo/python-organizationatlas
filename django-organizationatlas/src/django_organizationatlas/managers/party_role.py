@@ -7,7 +7,7 @@ from ..reference_codes import normalize_reference_code
 PARTY_ROLE_CATEGORY = "Party role"
 OFFICER = "OFFICER"
 BENEFICIAL_OWNER = "BENEFICIAL_OWNER"
-_NOT_OFFICES = (BENEFICIAL_OWNER, "MEMBER", "REPRESENTATIVE")
+_NOT_OFFICES = (BENEFICIAL_OWNER, "MEMBER", "REPRESENTATIVE", "STUDENT")
 
 
 def party_role(code: str):

@@ -1,12 +1,12 @@
 category,code,description,country_code,source,characteristics,priority,variants
-Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10,Membre | Titulaire | Suppléant | Suppléante
+Party role,member,Party that belongs to the subject,XG,organizationatlas,Includes members of an indivision or of a legal entity,10,Membre | Titulaire | Suppléant | Suppléante | inpi:11 | inpi:205
 Party role,representative,Party that acts for the subject,XG,organizationatlas,"A mandate, with a start and an end date",9,
 Party role,officer,Officer of the organization when the source does not say more,XG,organizationatlas,Used for the officers that registers return,8,
-Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7,Président | Présidente | Co-président | Co-présidente | President | Président de droit | Présidente de droit | Président ou présidente | assemblee_nationale:CONFPT:Président de l'Assemblée nationale | Chairman | Chairwoman | Chairperson
-Party role,chief_executive,Person who runs the organization,XG,organizationatlas,Chief executive or managing director,7,Directeur général | Directrice générale | CEO | Managing director
-Party role,manager,Manager of a company,XG,organizationatlas,"For example the gérant of a French SARL",7,Gérant | Gérante
-Party role,board_member,Member of the board of directors or supervisory board,XG,organizationatlas,,6,Administrateur | Administratrice
-Party role,auditor,Statutory auditor,XG,organizationatlas,,5,Commissaire aux comptes
+Party role,chair,Chair or president of a company or an institution,XG,organizationatlas,,7,"Président | Présidente | Co-président | Co-présidente | President | Président de droit | Présidente de droit | Président ou présidente | assemblee_nationale:CONFPT:Président de l'Assemblée nationale | Chairman | Chairwoman | Chairperson | Président du conseil d'administration | Président de SAS | Président du directoire | Président du conseil de surveillance | Président du conseil d'administration et directeur général | Président du conseil syndical | Président de l'EPIC | Président du conseil d'administration, directeur général et administrateur | PDG | inpi:51 | inpi:52 | inpi:60 | inpi:61 | inpi:73 | inpi:111 | inpi:120 | inpi:121 | inpi:140 | inpi:206 | inpi:210"
+Party role,chief_executive,Person who runs the organization,XG,organizationatlas,Chief executive or managing director,7,Directeur général | Directrice générale | CEO | Managing director | Directeur général unique de SA à directoire | inpi:53 | inpi:69 | inpi:207
+Party role,manager,Manager of a company,XG,organizationatlas,For example the gérant of a French SARL,7,Gérant | Gérante | Co-gérant | Co-gérante | Gérant et associé indéfiniment et solidairement responsable | Gérant et associé indéfiniment responsable | inpi:28 | inpi:29 | inpi:30
+Party role,board_member,Member of the board of directors or supervisory board,XG,organizationatlas,,6,Administrateur | Administratrice | Membre du conseil d'administration | Membre du conseil de surveillance | Membre du conseil syndical | inpi:64 | inpi:65 | inpi:209 | inpi:214
+Party role,auditor,Statutory auditor,XG,organizationatlas,,5,Commissaire aux comptes | Commissaire aux comptes titulaire | Commissaire aux comptes suppléant | Contrôleur des comptes | inpi:14 | inpi:71 | inpi:72
 Party role,beneficial_owner,Natural person who ultimately owns or controls the organization,XG,organizationatlas,Shares are described by the stakeholder relations,8,
 Party role,monarch,"Reigning sovereign: king, queen, emperor or reigning prince",XG,organizationatlas,The title gives the exact words,4,
 Party role,regent,Person who reigns in place of the sovereign,XG,organizationatlas,,4,
@@ -15,7 +15,14 @@ Party role,head_of_government,"Head of government, such as a prime minister",XG,
 Party role,minister,Member of a government,XG,organizationatlas,,4,Ministre | Ministre délégué | Ministre déléguée
 Party role,mayor,Head of a municipality,XG,organizationatlas,,4,Maire
 Party role,member_of_parliament,Member of a national or regional assembly,XG,organizationatlas,,4,Député | Députée | Sénateur | Sénatrice
-Party role,vice_chair,Vice-chair or vice-president of a company or an institution,XG,organizationatlas,,3,Vice-président | Vice-présidente | Premier vice-président | Première vice-présidente | Vice president | Vice chairman
-Party role,secretary,Secretary of an institution or of a committee,XG,organizationatlas,,3,Secrétaire | Secrétaire du bureau
-Party role,treasurer,Treasurer of an institution or of a committee,XG,organizationatlas,,3,Trésorier | Trésorière
+Party role,vice_chair,Vice-chair or vice-president of a company or an institution,XG,organizationatlas,,3,Vice-président | Vice-présidente | Premier vice-président | Première vice-présidente | Vice president | Vice chairman | inpi:110
+Party role,secretary,Secretary of an institution or of a committee,XG,organizationatlas,,3,Secrétaire | Secrétaire du bureau | Secrétaire général | Secrétaire générale | inpi:208 | inpi:212
+Party role,treasurer,Treasurer of an institution or of a committee,XG,organizationatlas,,3,Trésorier | Trésorière | inpi:211
 Party role,rapporteur,Person who reports on the work of a committee,XG,organizationatlas,,3,Rapporteur | Rapporteure | Co-rapporteur | Co-rapporteure | Rapporteur général | Rapporteure générale | Rapporteur spécial | Rapporteure spéciale | Rapporteur thématique | Rapporteure thématique
+Party role,student,Person who studies or studied there,XG,organizationatlas,"The title gives the degree and the field, when they are known",3,Étudiant | Étudiante | Élève | Ancien élève | Ancienne élève | Alumnus | Alumna
+Party role,deputy_chief_executive,Deputy of the chief executive,XG,organizationatlas,,6,Directeur général délégué | Directrice générale déléguée | inpi:70
+Party role,executive_board_member,Member of the board that runs a company with a supervisory board,XG,organizationatlas,,6,Membre du directoire | inpi:63
+Party role,partner,Partner who answers for the debts of the company or who holds its shares,XG,organizationatlas,,5,Associé | Associée | Associé unique | Associée unique | Associé en nom | Associé commandité | Associé commanditaire | Autre associé majoritaire | Associé indéfiniment et solidairement responsable | Associé indéfiniment responsable | inpi:23 | inpi:41 | inpi:74 | inpi:75 | inpi:122 | inpi:130 | inpi:131
+Party role,sole_trader,Person who runs a business in their own name,XG,organizationatlas,,6,"Entrepreneur | Entrepreneuse | Entrepreneur individuel | Personne physique, exploitant en commun | inpi:90 | inpi:101"
+Party role,liquidator,Person who winds up the organization,XG,organizationatlas,,5,Liquidateur | Liquidatrice | inpi:40
+Party role,authorized_signatory,Person who can commit the organization without running it,XG,organizationatlas,,4,Personne ayant le pouvoir d'engager à titre habituel la société | Personne ayant le pouvoir d'engager l'établissement | Personne capable d'engager l'entité | inpi:66 | inpi:67 | inpi:204

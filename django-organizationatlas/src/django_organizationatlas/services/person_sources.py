@@ -33,7 +33,7 @@ from ..partial_dates import DatePrecision, PartialDate
 from ..reference_codes import normalize_reference_code
 from .imports import apply_fields, imported_metadata, imported_values
 from .organization_matches import add_organization_code
-from .role_variants import RoleTranslator, set_translation
+from .role_variants import RoleTranslator, follow_translation
 from .person_matches import match_person, person_codes
 
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
@@ -58,6 +58,8 @@ class PersonImport:
     updated: int = 0
     to_complete: int = 0
     errors: list[str] = field(default_factory=list)
+    #: Services that did not answer: what they say is worth asking again. They are in ``errors`` too.
+    unanswered: list[str] = field(default_factory=list)
 
     def add(self, other: "PersonImport") -> None:
         self.person = self.person or other.person
@@ -65,6 +67,7 @@ class PersonImport:
         self.updated += other.updated
         self.to_complete += other.to_complete
         self.errors += other.errors
+        self.unanswered += other.unanswered
 
     def _count(self, created: bool, changed: bool) -> None:
         self.created += created
@@ -142,6 +145,8 @@ def _follow(result: PersonImport, providers: dict, person, seen: set[tuple[str, 
                 found = _import_from(providers[source], code)
             except Exception as exc:
                 _note(result.errors, providers[source], exc)
+                if not isinstance(exc, UnknownPerson):
+                    result.unanswered.append(_BY_REFERENCE)
                 continue
             result.add(found)
             pending.append(found.person)
@@ -174,6 +179,7 @@ def _import_from(provider, code: str) -> PersonImport:
                 found[service] = call_person_service(provider, service, code)
             except Exception as exc:
                 _note(result.errors, provider, exc)
+                result.unanswered.append(service)
     with transaction.atomic():
         writer = _Writer(provider.name, result, rows[0])
         writer.save_roles(found[_ROLES])
@@ -381,15 +387,16 @@ class _Writer:
                     **values,
                 )
                 self.result._count(True, True)
-                codes = {self.source: code, **(item.get("organization_identifiers") or {})}
-                for scheme, value in codes.items():
-                    add_organization_code(
-                        organization, scheme, _text(value), source=self.source, country_code=self.country
-                    )
+                self._identify(organization, {self.source: code, **(item.get("organization_identifiers") or {})})
             elif organization.source == self.source:
                 self.result._count(False, apply_fields(organization, {**values, "metadata": _filled_body(item)}))
+                self._identify(organization, item.get("organization_identifiers") or {})
             self.organizations[code] = organization
         return self.organizations[code]
+
+    def _identify(self, organization, codes: dict) -> None:
+        for scheme, value in codes.items():
+            add_organization_code(organization, scheme, _text(value), source=self.source, country_code=self.country)
 
     def _known_organization(self, code: str) -> OrganizationAtlasOrganization | None:
         """Return the record of this source, or the one that a French register identifies by the same code."""
@@ -414,10 +421,10 @@ class _Writer:
     def _update_role(self, role, organization, item: dict) -> bool:
         given_again = _give_again(role)
         values = self._role_values(item)
-        if role.metadata.get("role_code") == item.get("role_code") and set_translation(role, values["role"]):
+        if role.metadata.get("role_code") == item.get("role_code"):
             # The source says the same thing as before, and it is now understood in another way.
-            role.save(update_fields=["role", "metadata", "updated_at"])
-            given_again = True
+            translated, values["role"] = follow_translation(role, values["role"])
+            given_again |= translated
         changed = given_again | apply_fields(role, {**values, "metadata": _role_metadata(item)})
         fields = []
         if organization is not None and role.metadata.get(_SUBJECT) != organization.pk:
@@ -491,7 +498,8 @@ class _Writer:
         self._mark_missing(known, given)
 
     def _has_code(self, scheme: str, code: str) -> bool:
-        return (scheme, code) in person_codes(self.person)
+        # Upper and lower case do not tell two codes apart: the data of a person refuse such a pair.
+        return (scheme, code.lower()) in {(known, value.lower()) for known, value in person_codes(self.person)}
 
     @staticmethod
     def _data_type(name: str, category) -> OrganizationAtlasDataType:

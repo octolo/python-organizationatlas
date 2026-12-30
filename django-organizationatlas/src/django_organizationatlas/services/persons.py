@@ -3,14 +3,16 @@
 from datetime import date, timedelta
 
 from django.db import transaction
+from django.db.models import Q
 from organizationatlas.helpers import call_zone_action
 
 from ..helpers import _address_items
 from ..models import OrganizationAtlasAddress, OrganizationAtlasPerson, OrganizationAtlasPartyRole
-from ..managers.party_role import BENEFICIAL_OWNER, OFFICER, party_role
+from ..managers.party_role import BENEFICIAL_OWNER, party_role
 from ..partial_dates import PartialDate
 from .documents import _as_date, zone_action_providers
 from .imports import apply_fields, imported_metadata, imported_values
+from .role_variants import RoleTranslator, follow_translation
 from .person_matches import add_person_code, contradictions, match_person
 
 _OWNER_SERVICE = "get_ultimate_beneficial_owners"
@@ -36,6 +38,7 @@ def save_zone_action_persons(organization, service: str, **kwargs) -> tuple[int,
     created = updated = skipped = 0
     kind = "owner" if service == _OWNER_SERVICE else "officer"
     providers = zone_action_providers(organization.country_code)
+    translator = RoleTranslator()
     for item in call_zone_action(
         service,
         organization.code,
@@ -43,7 +46,7 @@ def save_zone_action_persons(organization, service: str, **kwargs) -> tuple[int,
         providers=providers,
         **kwargs,
     ):
-        status = _save_person(organization, kind, item)
+        status = _save_person(organization, kind, item, translator)
         if status == "created":
             created += 1
         elif status == "updated":
@@ -53,7 +56,7 @@ def save_zone_action_persons(organization, service: str, **kwargs) -> tuple[int,
     return created, updated, skipped
 
 
-def _save_person(organization, kind: str, item: dict) -> str:
+def _save_person(organization, kind: str, item: dict, translator: RoleTranslator) -> str:
     source = str(item.get("backend") or item.get("backend_name") or "")
     reference = str(item.get("reference") or "")
     person_kind, denomination, first_name, last_name = _person_identity(item)
@@ -71,6 +74,10 @@ def _save_person(organization, kind: str, item: dict) -> str:
         "title": str(item.get("role") or "")[:255],
         **_role_dates(item),
     }
+    if kind == "owner":
+        office = party_role(BENEFICIAL_OWNER)
+    else:
+        office = translator.find(source, str(metadata.get("role_code") or ""), values["title"], "")
     recorded = {key: metadata[key] for key in _IDENTITY_METADATA_KEYS if key in metadata}
     with transaction.atomic():
         role = _existing_role(organization, source, kind, reference, identity, {**values, "metadata": metadata})
@@ -78,9 +85,9 @@ def _save_person(organization, kind: str, item: dict) -> str:
         created = role is None
         if role is None:
             values |= {
-                "metadata": imported_metadata(values, metadata),
+                "metadata": imported_metadata({**values, "role": office}, metadata),
                 "organization": organization,
-                "role": BENEFICIAL_OWNER if kind == "owner" else OFFICER,
+                "role": office,
                 "source": source,
                 "country_code": organization.country_code,
             }
@@ -93,7 +100,11 @@ def _save_person(organization, kind: str, item: dict) -> str:
         else:
             holder_id = _imported_holder(role).get("id", role.party_object_id)
             metadata[_HOLDER] = {**described, "id": holder_id}
-            changed = apply_fields(role, {**values, "metadata": metadata})
+            known, changed = imported_values(role), False
+            if (known.get("title"), role.metadata.get("role_code")) == (values["title"], metadata.get("role_code")):
+                # The provider says the same thing as before, and it is now understood in another way.
+                changed, office = follow_translation(role, office)
+            changed = apply_fields(role, {**values, "role": office, "metadata": metadata}) or changed
         # What the provider says of a person does not concern another holder chosen by hand.
         if role.person.source == source and _imported_holder(role)["id"] == role.party_object_id:
             changed = _update_holder(role, item, {**identity, "metadata": recorded}, changed)
@@ -125,7 +136,6 @@ def _new_role(holder, identity: dict, recorded: dict, values: dict) -> Organizat
             person={**identity, "metadata": imported_metadata(identity, recorded)}, **values
         )
     apply_fields(holder, {**identity, "metadata": recorded})
-    values["role"] = party_role(values["role"])
     return OrganizationAtlasPartyRole.objects.create(party=holder, **values)
 
 
@@ -198,13 +208,16 @@ def _person_address(item: dict):
     return None
 
 
+def _imported_roles(organization, source: str, kind: str):
+    """Return what a provider gave before: an officer may be a mere member, once translated."""
+    roles = OrganizationAtlasPartyRole.objects.of_people().filter(subject_object_id=organization.pk, source=source)
+    owners = Q(role__code=BENEFICIAL_OWNER)
+    return roles.filter(owners if kind == "owner" else ~owners)
+
+
 def _existing_role(organization, source: str, kind: str, reference: str, identity: dict, values: dict):
     """Return the stored role that a row describes again: same holder, same title, periods in common."""
-    roles = (
-        OrganizationAtlasPartyRole.objects.of_people()
-        .of_kind(kind)
-        .filter(subject_object_id=organization.pk, source=source)
-    )
+    roles = _imported_roles(organization, source, kind)
     if reference:
         roles = roles.filter(metadata__reference=reference)
     described = OrganizationAtlasPerson(**identity)
@@ -254,11 +267,7 @@ def _known_holder(organization, source: str, kind: str, reference: str):
     if not reference:
         return None
     # A register numbers its officers and its beneficial owners apart.
-    roles = (
-        OrganizationAtlasPartyRole.objects.of_people()
-        .of_kind(kind)
-        .filter(subject_object_id=organization.pk, source=source, metadata__reference=reference)
-    )
+    roles = _imported_roles(organization, source, kind).filter(metadata__reference=reference)
     role = roles.order_by("pk").first()
     if role is None:
         return None

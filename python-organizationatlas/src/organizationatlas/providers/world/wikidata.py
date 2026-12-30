@@ -2,16 +2,20 @@
 
 from __future__ import annotations
 
+import json
 import re
-from pathlib import Path
 from typing import Any
 
-from providerkit.api import DescriptionError
+from providerkit.api import ApiError, DescriptionError
 
-from .._api import OrganizationAtlasApiProvider
+from .. import OrganizationAtlasProvider
+from .._http import ask
+from .._networks import NETWORKS, account
+from . import _wikidata_queries as queries
 
 _ITEM = re.compile(r"Q[1-9]\d*")
 _PROPERTY = re.compile(r"P\d+")
+_SPARQL = "https://query.wikidata.org/sparql"
 _ITEM_URL = "https://www.wikidata.org/wiki/{}"
 # Precisions of Wikidata, from the century to the day. Longer periods are left out.
 _PRECISIONS = {"7": "century", "8": "decade", "9": "year", "10": "month", "11": "day"}
@@ -28,6 +32,7 @@ _ROLES = (
     "chief_executive",
     "member_of_parliament",
     "member",
+    "student",
 )
 # These say what the organization is, not what the person does there.
 _UNTITLED = {"party", "membership"}
@@ -42,53 +47,67 @@ IDENTIFIER_TYPES = {
     "P345": "imdb",
     "P496": "orcid",
     "P1045": "sycomore",
+    "P1808": "senat",
     "P4123": "assemblee_nationale",
     "P4703": "hatvp",
 }
 
 
-class WikidataProvider(OrganizationAtlasApiProvider):
+class WikidataProvider(OrganizationAtlasProvider):
     name = "wikidata"
     display_name = "Wikidata"
     description = "Free database that anyone can edit"
     documentation_url = "https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service"
     site_url = "https://www.wikidata.org"
-    description_file = Path(__file__).with_suffix(".json")
 
     def get_normalize_country_code(self, data: dict[str, Any]) -> str:
         # A person of the world has no country of its own here.
         return ""
 
-    def run_service(self, name: str, *args: Any, **kwargs: Any) -> Any:
-        args = tuple(_argument(name, value) for value in args)
-        kwargs = {key: _argument(name, value) for key, value in kwargs.items()}
-        rows = super().run_service(name, *args, **kwargs)
-        prepare = _PREPARE.get(name)
-        return prepare(rows) if prepare else rows
+    def search_person(self, query: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        # The words cannot change the question that they are written in.
+        words = " ".join(str(query or "").replace("\\", " ").replace('"', " ").split())
+        return _persons(_lines(queries.SEARCH.replace("QUERY", words)))
+
+    def search_person_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        return _persons(_about(code, queries.PERSON))
+
+    def get_person_roles(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        return [_role(record) for record in _grouped(_about(code, queries.ROLES), "reference")]
+
+    def get_person_data(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        return _data(_about(code, queries.DATA))
+
+    def get_person_identifiers(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        return _identifiers(_about(code, queries.IDENTIFIERS))
 
 
-def _argument(service: str, value: Any) -> str:
-    """Return an argument that cannot change the query it is written in."""
-    text = " ".join(str(value or "").replace("\\", " ").replace('"', " ").split())
-    if service != "search_person":
-        text = text.upper()
-        if not _ITEM.fullmatch(text):
-            raise DescriptionError(service, "needs a code such as Q42.")
-    return text
+def _about(code: str, query: str) -> list[dict[str, str]]:
+    item = str(code or "").strip().upper()
+    if not _ITEM.fullmatch(item):
+        raise DescriptionError("code", "needs a code such as Q42.")
+    return _lines(query.replace("CODE", item))
 
 
-def _flat(row: dict[str, Any]) -> dict[str, Any]:
-    return {**(row.get("metadata") or {}), **{key: value for key, value in row.items() if key != "metadata"}}
+def _lines(query: str) -> list[dict[str, str]]:
+    """Return the lines of an answer. A value that is not known is not there."""
+    # In one line, the address stays short.
+    content = ask(_SPARQL, {"query": " ".join(query.split())}, accept="application/sparql-results+json")
+    try:
+        lines = json.loads(content)["results"]["bindings"]
+    except (ValueError, KeyError, TypeError):
+        raise ApiError("Wikidata did not give a readable answer.") from None
+    return [{name: cell["value"].strip() for name, cell in line.items()} for line in lines]
 
 
-def _grouped(rows: list[dict[str, Any]], key: str) -> list[dict[str, list[str]]]:
+def _grouped(rows: list[dict[str, str]], key: str) -> list[dict[str, list[str]]]:
     """Gather the lines of one record: the query gives one for each combination of values."""
     found: dict[str, dict[str, list[str]]] = {}
-    for row in map(_flat, rows):
+    for row in rows:
         record = found.setdefault(row[key], {})
         for name, value in row.items():
             values = record.setdefault(name, [])
-            if value not in (None, "") and value not in values:
+            if value and value not in values:
                 values.append(value)
     return list(found.values())
 
@@ -112,7 +131,7 @@ def _period(record: dict[str, list[str]]) -> dict[str, str | None]:
     return period
 
 
-def _persons(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _persons(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
     persons = []
     for record in _grouped(rows, "reference"):
         reference = _first(record, "reference") or ""
@@ -133,17 +152,29 @@ def _persons(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return persons
 
 
+def _title(record: dict[str, list[str]], body_type: str) -> str | None:
+    if body_type == "education":
+        # Two studies in one school differ by what was learnt there.
+        return ", ".join(record.get("degree", []) + record.get("field_of_study", []))
+    return "" if body_type in _UNTITLED else _first(record, "title")
+
+
 def _role(record: dict[str, list[str]]) -> dict[str, Any]:
     body_type = _first(record, "body_type") or ""
-    organizations = list(zip(record["organization_code"], record["organization_name"], strict=False))
+    organizations = list(zip(record.get("organization_code", []), record.get("organization_name", []), strict=False))
     known = {
-        "title": "" if body_type in _UNTITLED else _first(record, "title"),
-        "role": next((role for role in _ROLES if role in record["role"]), None),
+        "title": _title(record, body_type),
+        "role": next((role for role in _ROLES if role in record.get("role", [])), None),
         "body_type": body_type,
-        "is_main": body_type != "membership",
+        "is_main": body_type not in ("membership", "education"),
     }
     only = organizations[0] if len(organizations) == 1 else (None, None)
     skipped = {"reference", "role_code", "organization_code", "organization_name", "ended", "end_reason", *known}
+    skipped |= {"graduated_on", "graduated_on_precision"}
+    period = _period(record)
+    if not period["valid_to_precision"]:
+        graduated = _date(record, "graduated_on")
+        period |= {"valid_to": graduated["graduated_on"], "valid_to_precision": graduated["graduated_on_precision"]}
     details = {
         name: ", ".join(values)
         for name, values in record.items()
@@ -157,51 +188,51 @@ def _role(record: dict[str, list[str]]) -> dict[str, Any]:
         "organization_name": only[1],
         "organization_choices": [{"code": code, "name": name} for code, name in organizations] if not only[0] else [],
         "end_reason": _first(record, "end_reason"),
-        **_period(record),
+        **period,
         "metadata": details,
     }
 
 
-def _roles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [_role(record) for record in _grouped(rows, "reference")]
+def _data(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
+    found = []
+    for record in _grouped(rows, "reference"):
+        name, value, url = _first(record, "field") or "", _first(record, "value"), None
+        if not value:
+            continue
+        if name in NETWORKS:
+            value, url = account(name, value)
+        found.append(
+            {
+                "field": name,
+                "value": re.sub("^http://commons", "https://commons", value),
+                "value_code": _first(record, "value_code"),
+                "url": url,
+                **_period(record),
+                "metadata": {"reference": _first(record, "reference")},
+            }
+        )
+    return found
 
 
-def _data(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            "field": _first(record, "field"),
-            "value": re.sub("^http://commons", "https://commons", _first(record, "value") or ""),
-            "value_code": _first(record, "value_code"),
-            **_period(record),
-            "metadata": {"reference": _first(record, "reference")},
-        }
-        for record in _grouped(rows, "reference")
-        if _first(record, "value")
-    ]
+def _own_code(number: str, code: str) -> str:
+    """Return a code as its register writes it. For a senator Wikidata has ``name_first04033b``."""
+    senator = re.search(r"([0-9a-z]{6})(\.html)?$", code) if number == "P1808" else None
+    return senator[1].upper() if senator else code
 
 
-def _identifiers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def _identifiers(rows: list[dict[str, str]]) -> list[dict[str, Any]]:
     found: dict[tuple[str, str], dict[str, Any]] = {}
-    for row in map(_flat, rows):
+    for row in rows:
         number, code = row["identifier_type"], row["code"]
         formatter = row.get("formatter") or ""
         found.setdefault(
             (number, code),
             {
                 "identifier_type": IDENTIFIER_TYPES.get(number, f"wikidata_{number.lower()}"),
-                "code": code,
+                "code": _own_code(number, code),
                 "label": row.get("label"),
                 "url": formatter.replace("$1", code) if formatter.startswith("http") else None,
                 "metadata": {"wikidata_property": number} if _PROPERTY.fullmatch(number) else {},
             },
         )
     return list(found.values())
-
-
-_PREPARE = {
-    "search_person": _persons,
-    "search_person_by_reference": _persons,
-    "get_person_roles": _roles,
-    "get_person_data": _data,
-    "get_person_identifiers": _identifiers,
-}

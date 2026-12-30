@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "python-organizationatlas"
-version = "0.4.0"
+version = "0.5.0"
 description = ""
 readme = "README.md"
 requires-python = ">=3.11"
@@ -66,7 +66,7 @@ Documentation = "https://github.com/hicinformatic/python-organizationatlas/tree/
 Issues = "https://github.com/hicinformatic/python-organizationatlas/issues"
 
 [tool.setuptools]
-package-data = {organizationatlas = [".commands.json", "py.typed", "providers/**/*.json"]}
+package-data = {organizationatlas = [".commands.json", "py.typed"]}
 
 [tool.setuptools.packages.find]
 where = ["src"]

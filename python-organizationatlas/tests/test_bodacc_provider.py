@@ -102,7 +102,7 @@ def test_datagouv_bodacc_uses_the_published_dataservice(get):
 
 
 def test_bodacc_unit_pdf_is_mapped_when_the_notice_has_one():
-    from organizationatlas.providers.europe.france import bodacc_pdf
+    from organizationatlas.providers.europe.france._bodacc import bodacc_pdf
 
     file_url, filename = bodacc_pdf(
         {

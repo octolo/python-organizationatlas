@@ -236,6 +236,7 @@ def test_a_service_that_fails_does_not_touch_what_it_gave_before(sources):
     result = import_person("parliament", "12")
 
     assert result.errors == ["Parliament: get_person_roles is down"]
+    assert result.unanswered == ["get_person_roles"]
     assert roles().count() == 3 and not roles(metadata__has_key="not_given_since").exists()
 
 
@@ -364,6 +365,42 @@ def test_an_organization_of_two_sources_is_linked_by_its_identifier(sources):
     assert assembly.same_as == wikidata
 
 
+def test_studies_are_roles_in_a_school_and_not_offices(sources):
+    study = {
+        "reference": "S1",
+        "title": "master, law",
+        "role": "student",
+        "role_code": "P69",
+        "is_main": False,
+        "organization_code": "Q5",
+        "organization_name": "University",
+        "valid_to": "1994-01-01",
+        "valid_to_precision": "year",
+        "metadata": {"degree": "master"},
+    }
+    sources.append(parliament(get_person_roles=[study, DEPUTY]))
+
+    person = import_person("parliament", "12").person
+
+    student = person.roles.get(role__code="STUDENT")
+    assert (student.subject.denomination, student.title) == ("University", "master, law")
+    assert (student.valid_from, student.end) == (None, PartialDate.parse("1994"))
+    assert student.metadata["degree"] == "master"
+    assert roles().of_kind("officer").get().title == "Députée"
+
+
+def test_an_identifier_given_later_completes_a_known_organization(sources):
+    sources.append(parliament(get_person_roles=[{**DEPUTY, "organization_identifiers": {}}]))
+    import_person("parliament", "12")
+    known = OrganizationAtlasOrganization.objects.create(denomination="Assembly", code="Q1", source="wikidata")
+
+    sources[0].answers["get_person_roles"] = [DEPUTY]
+    import_person("parliament", "12")
+
+    known.refresh_from_db()
+    assert known.same_as == OrganizationAtlasOrganization.objects.get(code="ASSEMBLY")
+
+
 def test_another_organization_with_the_same_code_is_not_reused(sources):
     other = OrganizationAtlasOrganization.objects.create(denomination="Other", code="C1", source="elsewhere")
     OrganizationAtlasOrganization.objects.create(denomination="Third", code="ASSEMBLY", source="elsewhere")
@@ -416,6 +453,7 @@ def test_the_other_sources_are_stored_when_one_is_down(sources):
 
     result = import_person("parliament", "12")
     assert result.person and result.errors == ["Wikidata: search_person_by_reference is down"]
+    assert result.unanswered == ["search_person_by_reference"]
 
     errors: list[str] = []
     assert [row["backend"] for row in search_persons("jeanne", errors=errors)] == ["parliament"]
@@ -551,3 +589,14 @@ def test_the_command_searches_imports_and_refreshes(sources, capsys):
         call_command("import_person", "nowhere", "12")
     with pytest.raises(CommandError):
         call_command("import_person")
+
+
+def test_two_codes_that_only_differ_by_case_are_one(sources):
+    codes = [{"identifier_type": "ballotpedia", "code": code} for code in ("jeanne-martin", "Jeanne-Martin")]
+    sources.append(parliament(get_person_identifiers=codes))
+    person = import_person("parliament", "12").person
+    # The source may give them in another order the next time.
+    sources[0].answers["get_person_identifiers"].reverse()
+    refresh_person(person)
+    saved = OrganizationAtlasPersonData.objects.filter(object_id=person.pk, data_type__data_type="ballotpedia")
+    assert [row.value.lower() for row in saved] == ["jeanne-martin"]

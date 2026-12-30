@@ -4,7 +4,8 @@ from typing import Any
 
 import requests
 
-from . import OrganizationAtlasFranceProvider, bodacc_pdf, resume, text
+from . import OrganizationAtlasFranceProvider, resume, text
+from ._bodacc import bodacc_pdf
 
 _PAGE_SIZE = 100
 _PDF_BASE = "https://www.journal-officiel.gouv.fr/telechargements/BALO/pdf/"

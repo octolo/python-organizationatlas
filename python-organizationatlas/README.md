@@ -33,7 +33,13 @@ precision of these dates, the code of the office in the source and, when it is k
 suggested role such as `minister`. `is_main` tells the main roles from committees and study
 groups.
 
-Accounts on social networks, and what Wikidata says of religion, family or private life, are
+The studies that Wikidata knows are roles too, with `student` as suggested role and the school
+as organization. The title gives the degree and the field, and `metadata` has them apart, with
+the name of the class. Few studies have dates: a missing end does not mean that they go on.
+
+The accounts on social networks are data too, such as `twitter`, `facebook`, `instagram` or
+`linkedin`, with their address in `url`. Wikidata refuses questions about Instagram accounts, so
+these only come from the Assembly. What Wikidata says of religion, family or private life is
 left out.
 
 - `ORGANIZATIONATLAS_USER_AGENT` names your project to the sites. Wikidata asks for a name and a
@@ -41,7 +47,10 @@ left out.
 - `ORGANIZATIONATLAS_CACHE_DIR` is where the archive of the Assembly is kept for a day, by default
   `~/.cache/organizationatlas`. An older copy is used when the site does not answer.
 
-A provider is a JSON description next to a small Python class: see `providers/world/wikidata.json`.
+A source that needs work of its own, such as Wikidata or the Assembly, is a Python class next to the
+others. The shared classes hold nothing for one source in particular. A simple source, whose answers
+only need to be read, needs no code: describe it in the admin with an `ApiSource` of
+django-providerkit.
 
 ## Document extraction
 
