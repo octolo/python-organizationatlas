@@ -236,6 +236,7 @@ def test_a_service_that_fails_does_not_touch_what_it_gave_before(sources):
     result = import_person("parliament", "12")
 
     assert result.errors == ["Parliament: get_person_roles is down"]
+    assert result.unanswered == ["get_person_roles"]
     assert roles().count() == 3 and not roles(metadata__has_key="not_given_since").exists()
 
 

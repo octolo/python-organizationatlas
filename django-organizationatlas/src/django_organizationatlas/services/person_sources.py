@@ -58,6 +58,8 @@ class PersonImport:
     updated: int = 0
     to_complete: int = 0
     errors: list[str] = field(default_factory=list)
+    #: Services that did not answer: what they say is worth asking again. They are in ``errors`` too.
+    unanswered: list[str] = field(default_factory=list)
 
     def add(self, other: "PersonImport") -> None:
         self.person = self.person or other.person
@@ -65,6 +67,7 @@ class PersonImport:
         self.updated += other.updated
         self.to_complete += other.to_complete
         self.errors += other.errors
+        self.unanswered += other.unanswered
 
     def _count(self, created: bool, changed: bool) -> None:
         self.created += created
@@ -174,6 +177,7 @@ def _import_from(provider, code: str) -> PersonImport:
                 found[service] = call_person_service(provider, service, code)
             except Exception as exc:
                 _note(result.errors, provider, exc)
+                result.unanswered.append(service)
     with transaction.atomic():
         writer = _Writer(provider.name, result, rows[0])
         writer.save_roles(found[_ROLES])

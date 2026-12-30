@@ -195,9 +195,9 @@ def _data(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _own_code(number: str, code: str) -> str:
-    """Return a code as its register writes it: Wikidata stores the page of a senator, which ends with the code."""
-    senator = re.search(r"[0-9a-z]{6}$", code) if number == "P1808" else None
-    return senator[0].upper() if senator else code
+    """Return a code as its register writes it. For a senator Wikidata has ``name_first04033b``."""
+    senator = re.search(r"([0-9a-z]{6})(\.html)?$", code) if number == "P1808" else None
+    return senator[1].upper() if senator else code
 
 
 def _identifiers(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:

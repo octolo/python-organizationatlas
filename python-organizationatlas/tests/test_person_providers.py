@@ -147,13 +147,16 @@ def test_wikidata_names_the_registers_it_knows(wikidata):
     wikidata.give(
         {"identifier_type": "P4123", "code": "12", "label": "Assemblée", "formatter": "https://example.org/$1"},
         {"identifier_type": "P1808", "code": "exemple_anne83008p"},
+        # A few are written as the page.
+        {"identifier_type": "P1808", "code": "exemple_paul83009r.html"},
         {"identifier_type": "P9999", "code": "abc"},
     )
 
-    known, senator, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
+    known, senator, page, other = call_person_service(wikidata, "get_person_identifiers", "Q42")
 
     assert (known["identifier_type"], known["url"]) == ("assemblee_nationale", "https://example.org/12")
     assert (senator["identifier_type"], senator["code"]) == ("senat", "83008P")
+    assert page["code"] == "83009R"
     assert other["identifier_type"] == "wikidata_p9999"
 
 
