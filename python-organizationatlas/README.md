@@ -47,7 +47,10 @@ left out.
 - `ORGANIZATIONATLAS_CACHE_DIR` is where the archive of the Assembly is kept for a day, by default
   `~/.cache/organizationatlas`. An older copy is used when the site does not answer.
 
-A provider is a JSON description next to a small Python class: see `providers/world/wikidata.json`.
+A source that needs work of its own, such as Wikidata or the Assembly, is a Python class next to the
+others. The shared classes hold nothing for one source in particular. A simple source, whose answers
+only need to be read, needs no code: describe it in the admin with an `ApiSource` of
+django-providerkit.
 
 ## Document extraction
 

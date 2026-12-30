@@ -7,7 +7,8 @@ import requests
 
 from organizationatlas.providers import remember_reference_lookup
 
-from . import OrganizationAtlasFranceProvider, bodacc_pdf, resume, text
+from . import OrganizationAtlasFranceProvider, resume, text
+from ._bodacc import bodacc_pdf
 
 _BODACC_DATASERVICE = "api-bulletin-officiel-des-annonces-civiles-et-commerciales-bodacc"
 _PAGE_SIZE = 100

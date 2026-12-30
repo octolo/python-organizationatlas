@@ -16,10 +16,15 @@ from typing import Any
 
 from providerkit.api import ApiError, DescriptionError
 
-from ..._api import OrganizationAtlasApiProvider
+from ... import OrganizationAtlasProvider
 from ..._archive import kept_file
+from ..._http import ask
 from ..._networks import account
 
+_ARCHIVE = (
+    "https://data.assemblee-nationale.fr/static/openData/repository/17/amo/tous_acteurs_mandats_organes_xi_legislature/"
+    "AMO30_tous_acteurs_tous_mandats_tous_organes_historique.json.zip"
+)
 _LIMIT = 50
 _GENDERS = {"M.": "male", "Mme": "female", "Mlle": "female"}
 _ASSEMBLY = ("ASSEMBLEE", "Assemblée nationale", {"wikidata": "Q193582"})
@@ -49,7 +54,7 @@ _NETWORKS = {"24": "twitter", "25": "facebook", "29": "instagram", "30": "linked
 _POSTAL = {"0", "1", "2"}
 
 
-class AssembleeNationaleProvider(OrganizationAtlasApiProvider):
+class AssembleeNationaleProvider(OrganizationAtlasProvider):
     name = "assemblee_nationale"
     display_name = "Assemblée nationale"
     description = "Members of parliament and of the government since 1997"
@@ -58,32 +63,30 @@ class AssembleeNationaleProvider(OrganizationAtlasApiProvider):
     geo_zone = "europe"
     geo_country = "france"
     geo_code = "FR"
-    description_file = Path(__file__).with_suffix(".json")
 
-    def __init__(self, **kwargs: Any) -> None:
-        super().__init__(**{"hooks": {"read_archive": _read_archive}, **kwargs})
-
-
-def _read_archive(provider: AssembleeNationaleProvider, service: str, **arguments: str) -> list[dict[str, Any]]:
-    if service == "search_person":
-        words = _words(arguments["query"])
+    def search_person(self, query: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        words = _words(query)
         if not words:
             return []
-        archive = _archive(provider)
+        archive = _archive()
         found = [code for code, name in _names(archive).items() if words <= name]
         return [_person(_actor(archive, code)) for code in found[:_LIMIT]]
-    code = _code(service, arguments["code"])
-    archive = _archive(provider)
-    if code not in _names(archive):
-        return []
-    actor = _actor(archive, code)
-    if service == "search_person_by_reference":
-        return [_person(actor)]
-    if service == "get_person_roles":
-        return [role for mandate in _list(actor.get("mandats"), "mandat") for role in _roles(archive, actor, mandate)]
-    if service == "get_person_data":
-        return list(_data(actor))
-    return list(_identifiers(actor, code))
+
+    def search_person_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        actor = _known_actor(code)
+        return [_person(actor)] if actor else []
+
+    def get_person_roles(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        actor = _known_actor(code)
+        mandates = _list(actor.get("mandats"), "mandat")
+        return [role for mandate in mandates for role in _roles(_archive(), actor, mandate)]
+
+    def get_person_data(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        return list(_data(_known_actor(code)))
+
+    def get_person_identifiers(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
+        actor = _known_actor(code)
+        return list(_identifiers(actor)) if actor else []
 
 
 # The archive
@@ -105,13 +108,14 @@ class _Archive:
         return (json.loads(self._file.read(name)).get(kind) or {}) if name else {}
 
 
-def _archive(provider: AssembleeNationaleProvider) -> _Archive:
-    def fetch(path: Path) -> None:
-        provider.fetch(path)
-        if not zipfile.is_zipfile(path):
-            raise ApiError("The National Assembly did not give an archive.")
+def _download(path: Path) -> None:
+    path.write_bytes(ask(_ARCHIVE))
+    if not zipfile.is_zipfile(path):
+        raise ApiError("The National Assembly did not give an archive.")
 
-    path = kept_file(f"{provider.name}.zip", fetch)
+
+def _archive() -> _Archive:
+    path = kept_file("assemblee_nationale.zip", _download)
     return _opened(path, path.stat().st_mtime_ns)
 
 
@@ -141,11 +145,12 @@ def _body(archive: _Archive, uid: str) -> dict[str, Any]:
 # What the archive holds
 
 
-def _code(service: str, value: str) -> str:
+def _known_actor(value: str) -> dict[str, Any]:
+    """Return what the archive says of a person, or nothing when it does not know the code."""
     code = re.sub(r"^PA", "", str(value or "").strip().upper())
     if not code.isdecimal():
-        raise DescriptionError(service, "needs a code such as 721908.")
-    return code
+        raise DescriptionError("code", "needs a code such as 721908.")
+    return _actor(_archive(), code)
 
 
 def _words(text: str) -> set[str]:
@@ -330,7 +335,8 @@ def _postal_address(address: dict[str, Any]) -> str:
     return ", ".join(part.rstrip(",") for part in parts if part)
 
 
-def _identifiers(actor: dict[str, Any], code: str) -> Iterator[dict[str, Any]]:
+def _identifiers(actor: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    code = _text(actor.get("uid")).removeprefix("PA")
     yield {"identifier_type": "assemblee_nationale", "code": code, "label": "Assemblée nationale"}
     page = _text(actor.get("uri_hatvp"))
     slug = page.rstrip("/").rpartition("/")[2]

@@ -1,6 +1,5 @@
 import json
 import zipfile
-from urllib.parse import unquote
 
 import pytest
 from providerkit.api import DescriptionError
@@ -10,6 +9,7 @@ from organizationatlas.helpers import call_person_service, get_organizationatlas
 from organizationatlas.providers import PERSON_SERVICES
 from organizationatlas.providers._archive import kept_file
 from organizationatlas.providers._networks import account
+from organizationatlas.providers.europe.france import assemblee_nationale
 from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider, _role
 from organizationatlas.providers.world.wikidata import WikidataProvider
 
@@ -28,7 +28,7 @@ def wikidata(monkeypatch):
     rows = []
 
     def send(client, url, headers, query):
-        provider.asked.append((unquote(url), headers))
+        provider.asked.append((query["query"], headers))
         return client_module.Answer(200, json.dumps(answer(*rows)).encode(), url), None
 
     monkeypatch.setattr(client_module.Client, "_send", send)
@@ -239,9 +239,8 @@ def archive(path):
 @pytest.fixture
 def assembly(tmp_path, monkeypatch):
     monkeypatch.setenv("ORGANIZATIONATLAS_CACHE_DIR", str(tmp_path))
-    provider = AssembleeNationaleProvider()
-    monkeypatch.setattr(provider, "fetch", archive)
-    return provider
+    monkeypatch.setattr(assemblee_nationale, "_download", archive)
+    return AssembleeNationaleProvider()
 
 
 @pytest.mark.parametrize("query", ["berard", "ZOÉ BÉRARD", "Bérard Zoé"])
