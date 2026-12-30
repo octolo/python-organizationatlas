@@ -365,6 +365,8 @@ so does `python manage.py import_person` (`--search`, `--refresh`, or a source a
 - Studies are roles of the person in a school, with the reference `student`. The title gives
   the degree and the field. Add the reference with the fixture `autres/party_role_ref.csv`, or
   let the first import create it.
+- Accounts on social networks are data of the person, such as `twitter` or `linkedin`, with
+  their address in `metadata["url"]`. The import adds nothing for a source that gives none.
 - A role without a clear organization is not guessed. It is stored with its dates and an
   empty organization, until somebody chooses it: `role.subject` can be `None`. Find these
   roles with `OrganizationAtlasPartyRole.objects.to_complete()`, or with the filter "To
@@ -478,6 +480,13 @@ find_reference("Présidente de droit").display_code  # "chair"
 find_reference("BUREAU:Président", source="assemblee_nationale")  # variants of this source first
 find_reference("Présidente", "Another category")
 ```
+
+The officers of the INPI are translated the same way, from the code of their office such as
+`inpi:73`, or from its title. What has no reference of its own, such as a tax representative,
+stays an `officer` with its title. A mere member is a `member`, which
+`of_kind("officer")` leaves out. In a project that already has its references,
+`python manage.py reference --import` adds the new ones, and translates the officers already
+imported.
 
 Saving other variants for a party role translates again the roles already imported, except
 those corrected by hand; `services.role_variants.apply_role_variants()` does the same.

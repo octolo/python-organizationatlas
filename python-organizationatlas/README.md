@@ -37,7 +37,9 @@ The studies that Wikidata knows are roles too, with `student` as suggested role 
 as organization. The title gives the degree and the field, and `metadata` has them apart, with
 the name of the class. Few studies have dates: a missing end does not mean that they go on.
 
-Accounts on social networks, and what Wikidata says of religion, family or private life, are
+The accounts on social networks are data too, such as `twitter`, `facebook`, `instagram` or
+`linkedin`, with their address in `url`. Wikidata refuses questions about Instagram accounts, so
+these only come from the Assembly. What Wikidata says of religion, family or private life is
 left out.
 
 - `ORGANIZATIONATLAS_USER_AGENT` names your project to the sites. Wikidata asks for a name and a

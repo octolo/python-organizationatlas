@@ -9,6 +9,7 @@ from typing import Any
 from providerkit.api import DescriptionError
 
 from .._api import OrganizationAtlasApiProvider
+from .._networks import NETWORKS, account
 
 _ITEM = re.compile(r"Q[1-9]\d*")
 _PROPERTY = re.compile(r"P\d+")
@@ -181,17 +182,24 @@ def _roles(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _data(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            "field": _first(record, "field"),
-            "value": re.sub("^http://commons", "https://commons", _first(record, "value") or ""),
-            "value_code": _first(record, "value_code"),
-            **_period(record),
-            "metadata": {"reference": _first(record, "reference")},
-        }
-        for record in _grouped(rows, "reference")
-        if _first(record, "value")
-    ]
+    found = []
+    for record in _grouped(rows, "reference"):
+        name, value, url = _first(record, "field") or "", _first(record, "value"), None
+        if not value:
+            continue
+        if name in NETWORKS:
+            value, url = account(name, value)
+        found.append(
+            {
+                "field": name,
+                "value": re.sub("^http://commons", "https://commons", value),
+                "value_code": _first(record, "value_code"),
+                "url": url,
+                **_period(record),
+                "metadata": {"reference": _first(record, "reference")},
+            }
+        )
+    return found
 
 
 def _own_code(number: str, code: str) -> str:

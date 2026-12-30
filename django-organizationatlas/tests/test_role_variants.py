@@ -117,7 +117,8 @@ def test_a_library_update_keeps_the_variants_of_the_project():
     load_library()
 
     secretary.refresh_from_db()
-    assert secretary.variant_list == ["Greffier", "Secrétaire du bureau"]
+    assert secretary.variant_list[:2] == ["Greffier", "Secrétaire du bureau"]
+    assert "Secrétaire" not in secretary.variant_list
     assert party_role("officer").variant_list == ["Secrétaire"]
 
 

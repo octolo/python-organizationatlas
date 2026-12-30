@@ -218,6 +218,7 @@ ORGANIZATIONATLAS_GET_PERSON_DATA_FIELDS = {
     "field": _f("Field", description="Kind of data, such as occupation or citizenship"),
     "value": _f("Value"),
     "value_code": _f("Value code", description="Code of the value in the source"),
+    "url": _f("URL", description="Address of the account, for a social network"),
     **_PERIOD_FIELDS,
     **_PERSON_SOURCE_FIELDS,
 }

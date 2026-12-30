@@ -9,6 +9,7 @@ from providerkit.api import client as client_module
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
 from organizationatlas.providers import PERSON_SERVICES
 from organizationatlas.providers._archive import kept_file
+from organizationatlas.providers._networks import account
 from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider, _role
 from organizationatlas.providers.world.wikidata import WikidataProvider
 
@@ -143,6 +144,32 @@ def test_wikidata_does_not_choose_between_several_organizations(wikidata):
     assert role["organization_choices"] == [{"code": "Q1", "name": "A"}, {"code": "Q2", "name": "B"}]
 
 
+@pytest.mark.parametrize(
+    ("network", "written", "name", "url"),
+    [
+        ("twitter", "@zoe", "zoe", "https://x.com/zoe"),
+        ("twitter", "zoe?lang=fr", "zoe", "https://x.com/zoe"),
+        ("facebook", "profile.php?id=61", "profile.php?id=61", "https://www.facebook.com/profile.php?id=61"),
+        ("facebook", "Zoé Bérard", "Zoé Bérard", None),
+        ("instagram", "instagram.com/zoe.b/", "zoe.b", "https://www.instagram.com/zoe.b/"),
+        ("linkedin", "/in/fr.linkedin.com/in/zoe-b/?a=1/2", "zoe-b", "https://www.linkedin.com/in/zoe-b/"),
+        ("linkedin", "/in/zoe@example.org", "/in/zoe@example.org", None),
+        ("mastodon", "zoe@example.org", "zoe@example.org", "https://example.org/@zoe"),
+        ("mastodon", "zoe", "zoe", None),
+    ],
+)
+def test_an_account_is_read_however_it_is_written(network, written, name, url):
+    assert account(network, written) == (name, url)
+
+
+def test_wikidata_gives_the_accounts_of_a_person(wikidata):
+    wikidata.give({"reference": "Q42-4", "field": "twitter", "value": "zoe"})
+
+    (row,) = call_person_service(wikidata, "get_person_data", "Q42")
+
+    assert (row["field"], row["value"], row["url"]) == ("twitter", "zoe", "https://x.com/zoe")
+
+
 def test_wikidata_names_the_registers_it_knows(wikidata):
     wikidata.give(
         {"identifier_type": "P4123", "code": "12", "label": "Assemblée", "formatter": "https://example.org/$1"},
@@ -253,13 +280,15 @@ def test_the_senate_is_known_by_its_wikidata_item():
     assert senate["organization_identifiers"] == {"wikidata": "Q215987"}
 
 
-def test_the_assembly_leaves_social_networks_out(assembly):
+def test_the_assembly_gives_the_data_and_the_accounts_of_a_person(assembly):
     data = call_person_service(assembly, "get_person_data", "12")
     assert {(row["field"], row["value"]) for row in data} == {
         ("occupation", "Avocate"),
         ("birth_place", "Nancy"),
         ("email", "zoe@example.org"),
+        ("twitter", "zoe"),
     }
+    assert next(row["url"] for row in data if row["field"] == "twitter") == "https://x.com/zoe"
     identifiers = call_person_service(assembly, "get_person_identifiers", "12")
     assert {row["identifier_type"]: row["code"] for row in identifiers} == {
         "assemblee_nationale": "12",

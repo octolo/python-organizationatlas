@@ -11,8 +11,10 @@ from django_organizationatlas.models import (
     OrganizationAtlasOrganization,
     OrganizationAtlasPartyRole,
     OrganizationAtlasPerson,
+    OrganizationAtlasReference,
 )
 from django_organizationatlas.managers.party_role import party_role
+from django_organizationatlas.services.reference import import_library_fixture, resolve_fixture
 from django_organizationatlas.services.events import save_zone_action_events
 from django_organizationatlas.services.persons import save_zone_action_persons
 
@@ -1015,3 +1017,55 @@ def test_the_precision_of_a_start_does_not_change_the_end():
     _import_officers(_organization(), row)
     office = OrganizationAtlasPartyRole.objects.get()
     assert (str(office.start), str(office.end)) == ("2020", "2020-01-01")
+
+
+@pytest.mark.django_db
+def test_officers_get_the_role_that_their_title_stands_for():
+    organization = _organization()
+    rows = [
+        {**ALICE, "reference": "1", "role": "Président de SAS", "role_code": "73"},
+        {**ALICE, "reference": "2", "first_name": "Bob", "role": "Gérant", "role_code": "30"},
+        {**ALICE, "reference": "3", "first_name": "Eve", "role": "Membre", "role_code": "11"},
+        {**ALICE, "reference": "4", "first_name": "Zoé", "role": "Autre", "role_code": "99"},
+    ]
+    # Imported before the references were there, then by a version that did not write the role down.
+    _import_officers(organization, *rows)
+    assert set(OrganizationAtlasPartyRole.objects.values_list("role__code", flat=True)) == {"OFFICER"}
+    for role in OrganizationAtlasPartyRole.objects.all():
+        del role.metadata["imported"]["role"]
+        role.save()
+    corrected = OrganizationAtlasPartyRole.objects.get(person__first_name="Bob")
+    corrected.role = party_role("chair")
+    corrected.save()
+
+    # The new variants translate them at once, except the one corrected by hand.
+    import_library_fixture(resolve_fixture("autres/party_role_ref.csv", "_ref.csv"), "_ref.csv")
+    expected = {"Alice": "CHAIR", "Bob": "CHAIR", "Eve": "MEMBER", "Zoé": "OFFICER"}
+    codes = OrganizationAtlasPartyRole.objects.values_list("person__first_name", "role__code")
+    assert dict(codes) == expected
+
+    # The same import adds nobody, even for a mere member. It writes down that Zoé is an officer.
+    assert _import_officers(organization, *rows) == (0, 1, 3)
+    assert _import_officers(organization, *rows) == (0, 0, 4)
+    assert dict(codes.all()) == expected
+
+
+@pytest.mark.django_db
+def test_an_import_translates_the_officers_of_a_former_version():
+    organization = _organization()
+    row = {**ALICE, "reference": "1", "role": "Gérant", "role_code": "30"}
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    del office.metadata["imported"]["role"]
+    office.save()
+    manager = party_role("manager")
+    OrganizationAtlasReference.objects.filter(pk=manager.pk).update(variants="Gérant")
+
+    assert _import_officers(organization, row) == (0, 1, 0)
+    assert OrganizationAtlasPartyRole.objects.get().role == manager
+    # Another office at the source is news.
+    chair = party_role("chair")
+    OrganizationAtlasReference.objects.filter(pk=chair.pk).update(variants="inpi:51")
+    news = {**row, "role": "Président du conseil d'administration", "role_code": "51"}
+    _import_officers(organization, {**news, "valid_from": "2024-01-01"})
+    assert OrganizationAtlasPartyRole.objects.latest("pk").role == chair

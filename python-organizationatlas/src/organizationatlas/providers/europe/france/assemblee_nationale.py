@@ -18,6 +18,7 @@ from providerkit.api import ApiError, DescriptionError
 
 from ..._api import OrganizationAtlasApiProvider
 from ..._archive import kept_file
+from ..._networks import account
 
 _LIMIT = 50
 _GENDERS = {"M.": "male", "Mme": "female", "Mlle": "female"}
@@ -42,8 +43,9 @@ _MISSION = "en mission"
 _MEMBERS = ("membre", "titulaire", "suppléant", "député non-inscrit")
 _CHAIRS = ("président", "co-président")
 _MINISTERS = ("ministre", "secrétaire d'état", "garde des sceaux", "haut-commissaire", "haut commissaire")
-# Addresses of the Assembly by type. Accounts on social networks are left out.
+# Addresses of the Assembly by type.
 _CONTACTS = {"11": "phone", "12": "fax", "15": "email", "22": "website", "23": "website"}
+_NETWORKS = {"24": "twitter", "25": "facebook", "29": "instagram", "30": "linkedin"}
 _POSTAL = {"0", "1", "2"}
 
 
@@ -306,12 +308,15 @@ def _data(actor: dict[str, Any]) -> Iterator[dict[str, Any]]:
             yield {"field": field, "value": _text(value)}
     for address in _list(actor.get("adresses"), "adresse"):
         kind = _text(address.get("type"))
-        contact = "postal_address" if kind in _POSTAL else _CONTACTS.get(kind)
-        value = _postal_address(address) if kind in _POSTAL else _text(address.get("valElec"))
+        contact = "postal_address" if kind in _POSTAL else _CONTACTS.get(kind) or _NETWORKS.get(kind)
+        value, url = _postal_address(address) if kind in _POSTAL else _text(address.get("valElec")), None
+        if value and kind in _NETWORKS:
+            value, url = account(_NETWORKS[kind], value)
         if contact and value:
             yield {
                 "field": contact,
                 "value": value,
+                "url": url,
                 "metadata": {"reference": _text(address.get("uid")), "label": _text(address.get("typeLibelle"))},
             }
 

@@ -67,14 +67,33 @@ class RoleTranslator:
 
 
 def set_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:
-    """Give a role its new translation, without saving it. A role corrected by hand keeps its correction."""
-    known = imported_values(role)
-    if known.get("role") in (None, str(reference.pk)):
+    """Give a role its new translation, without saving it. A role corrected by hand keeps its correction.
+
+    ``services.persons`` used to give ``officer`` to every officer, and did not write it down.
+    """
+    known = {"role": str(party_role(OFFICER).pk), **imported_values(role)}
+    if known["role"] == str(reference.pk):
         return False
     if str(role.role_id) == known["role"]:
         role.role = reference
     role.metadata = {**role.metadata, IMPORTED: {**known, "role": str(reference.pk)}}
     return True
+
+
+def save_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:
+    """Give a role its new translation and save it. Return whether the role has changed."""
+    before = role.role
+    metadata = role.metadata
+    if not set_translation(role, reference):
+        return False
+    try:
+        with transaction.atomic():
+            role.save(update_fields=["role", "metadata", "updated_at"])
+    except IntegrityError:
+        # The same open role is already there under this reference.
+        role.role, role.metadata = before, metadata
+        return False
+    return role.role_id != before.pk
 
 
 def apply_role_variants() -> int:
@@ -90,20 +109,11 @@ def apply_role_variants() -> int:
     )
     found = {}
     for pk, source, code, title, suggested, known in rows.order_by().iterator():
-        reference = translator.find(source, code or "", title or "", suggested or "")
-        if known != str(reference.pk):
+        # SQLite gives a text such as "73" back as a number.
+        reference = translator.find(source, str(code or ""), str(title or ""), str(suggested or ""))
+        if str(known) != str(reference.pk):
             found[pk] = reference
     changed = 0
     for pk, reference in found.items():
-        role = OrganizationAtlasPartyRole.objects.get(pk=pk)
-        before = role.role_id
-        if not set_translation(role, reference):
-            continue
-        try:
-            with transaction.atomic():
-                role.save(update_fields=["role", "metadata", "updated_at"])
-        except IntegrityError:
-            # The same open role is already there under this reference.
-            continue
-        changed += role.role_id != before
+        changed += save_translation(OrganizationAtlasPartyRole.objects.get(pk=pk), reference)
     return changed
