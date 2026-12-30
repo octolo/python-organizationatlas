@@ -33,7 +33,7 @@ from ..partial_dates import DatePrecision, PartialDate
 from ..reference_codes import normalize_reference_code
 from .imports import apply_fields, imported_metadata, imported_values
 from .organization_matches import add_organization_code
-from .role_variants import RoleTranslator, set_translation
+from .role_variants import RoleTranslator, follow_translation
 from .person_matches import match_person, person_codes
 
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
@@ -421,10 +421,10 @@ class _Writer:
     def _update_role(self, role, organization, item: dict) -> bool:
         given_again = _give_again(role)
         values = self._role_values(item)
-        if role.metadata.get("role_code") == item.get("role_code") and set_translation(role, values["role"]):
+        if role.metadata.get("role_code") == item.get("role_code"):
             # The source says the same thing as before, and it is now understood in another way.
-            role.save(update_fields=["role", "metadata", "updated_at"])
-            given_again = True
+            translated, values["role"] = follow_translation(role, values["role"])
+            given_again |= translated
         changed = given_again | apply_fields(role, {**values, "metadata": _role_metadata(item)})
         fields = []
         if organization is not None and role.metadata.get(_SUBJECT) != organization.pk:

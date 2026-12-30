@@ -66,17 +66,22 @@ class RoleTranslator:
         return self._index.codes[code]
 
 
-def set_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:
-    """Give a role its new translation, without saving it. A role corrected by hand keeps its correction.
+def _known_translation(role: OrganizationAtlasPartyRole) -> str:
+    """Return the key of the reference that the last import gave.
 
     ``services.persons`` used to give ``officer`` to every officer, and did not write it down.
     """
-    known = {"role": str(party_role(OFFICER).pk), **imported_values(role)}
-    if known["role"] == str(reference.pk):
+    return imported_values(role).get("role") or str(party_role(OFFICER).pk)
+
+
+def set_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:
+    """Give a role its new translation, without saving it. A role corrected by hand keeps its correction."""
+    known = _known_translation(role)
+    if known == str(reference.pk):
         return False
-    if str(role.role_id) == known["role"]:
+    if str(role.role_id) == known:
         role.role = reference
-    role.metadata = {**role.metadata, IMPORTED: {**known, "role": str(reference.pk)}}
+    role.metadata = {**role.metadata, IMPORTED: {**imported_values(role), "role": str(reference.pk)}}
     return True
 
 
@@ -94,6 +99,16 @@ def save_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAt
         role.role, role.metadata = before, metadata
         return False
     return role.role_id != before.pk
+
+
+def follow_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference):
+    """Save the new translation of an office that its source has not changed.
+
+    Return whether the role has changed, and the reference to import: the one that the role has
+    when the same open role is already there under the new one.
+    """
+    changed = save_translation(role, reference)
+    return changed, reference if _known_translation(role) == str(reference.pk) else role.role
 
 
 def apply_role_variants() -> int:

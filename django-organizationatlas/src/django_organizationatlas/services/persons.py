@@ -12,7 +12,7 @@ from ..managers.party_role import BENEFICIAL_OWNER, party_role
 from ..partial_dates import PartialDate
 from .documents import _as_date, zone_action_providers
 from .imports import apply_fields, imported_metadata, imported_values
-from .role_variants import RoleTranslator, save_translation
+from .role_variants import RoleTranslator, follow_translation
 from .person_matches import add_person_code, contradictions, match_person
 
 _OWNER_SERVICE = "get_ultimate_beneficial_owners"
@@ -103,7 +103,7 @@ def _save_person(organization, kind: str, item: dict, translator: RoleTranslator
             known, changed = imported_values(role), False
             if (known.get("title"), role.metadata.get("role_code")) == (values["title"], metadata.get("role_code")):
                 # The provider says the same thing as before, and it is now understood in another way.
-                changed = save_translation(role, office)
+                changed, office = follow_translation(role, office)
             changed = apply_fields(role, {**values, "role": office, "metadata": metadata}) or changed
         # What the provider says of a person does not concern another holder chosen by hand.
         if role.person.source == source and _imported_holder(role)["id"] == role.party_object_id:

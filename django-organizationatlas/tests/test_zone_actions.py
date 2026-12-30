@@ -1069,3 +1069,22 @@ def test_an_import_translates_the_officers_of_a_former_version():
     news = {**row, "role": "Président du conseil d'administration", "role_code": "51"}
     _import_officers(organization, {**news, "valid_from": "2024-01-01"})
     assert OrganizationAtlasPartyRole.objects.latest("pk").role == chair
+
+
+@pytest.mark.django_db
+def test_an_import_keeps_a_role_whose_translation_is_already_there():
+    organization = _organization()
+    row = {**ALICE, "reference": "1", "role": "Gérant", "role_code": "30"}
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    manager = party_role("manager")
+    OrganizationAtlasPartyRole.objects.create(
+        party=office.person, organization=organization, role=manager, title=office.title, source=office.source
+    )
+    OrganizationAtlasReference.objects.filter(pk=manager.pk).update(variants="Gérant")
+
+    _import_officers(organization, {**row, "valid_from": "2020-01-01"})
+    office.refresh_from_db()
+    assert office.role.code == "OFFICER"
+    assert str(office.start) == "2020-01-01"
+    assert _import_officers(organization, {**row, "valid_from": "2020-01-01"}) == (0, 0, 1)
