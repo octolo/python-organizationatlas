@@ -76,12 +76,13 @@ def _known_translation(role: OrganizationAtlasPartyRole) -> str:
 
 def set_translation(role: OrganizationAtlasPartyRole, reference: OrganizationAtlasReference) -> bool:
     """Give a role its new translation, without saving it. A role corrected by hand keeps its correction."""
-    known = _known_translation(role)
-    if known == str(reference.pk):
+    imported = imported_values(role)
+    if imported.get("role") == str(reference.pk):
         return False
-    if str(role.role_id) == known:
+    if str(role.role_id) == _known_translation(role):
         role.role = reference
-    role.metadata = {**role.metadata, IMPORTED: {**imported_values(role), "role": str(reference.pk)}}
+    # Written down even for an officer who stays one, so that the import sees a correction.
+    role.metadata = {**role.metadata, IMPORTED: {**imported, "role": str(reference.pk)}}
     return True
 
 

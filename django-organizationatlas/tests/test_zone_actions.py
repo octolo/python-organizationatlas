@@ -1044,8 +1044,7 @@ def test_officers_get_the_role_that_their_title_stands_for():
     codes = OrganizationAtlasPartyRole.objects.values_list("person__first_name", "role__code")
     assert dict(codes) == expected
 
-    # The same import adds nobody, even for a mere member. It writes down that Zoé is an officer.
-    assert _import_officers(organization, *rows) == (0, 1, 3)
+    # The same import adds nobody, even for a mere member.
     assert _import_officers(organization, *rows) == (0, 0, 4)
     assert dict(codes.all()) == expected
 
@@ -1088,3 +1087,21 @@ def test_an_import_keeps_a_role_whose_translation_is_already_there():
     assert office.role.code == "OFFICER"
     assert str(office.start) == "2020-01-01"
     assert _import_officers(organization, {**row, "valid_from": "2020-01-01"}) == (0, 0, 1)
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("former", [False, True])
+def test_an_import_keeps_a_role_corrected_by_hand(former):
+    organization = _organization()
+    row = {**ALICE, "reference": "1", "role": "Autre", "role_code": "99"}
+    _import_officers(organization, row)
+    office = OrganizationAtlasPartyRole.objects.get()
+    if former:
+        # A former version did not write the role down.
+        del office.metadata["imported"]["role"]
+    office.role = party_role("chair")
+    office.save()
+    for start in ("", "2020-01-01", "2020-01-01"):
+        _import_officers(organization, {**row, "valid_from": start})
+        office.refresh_from_db()
+        assert office.role.code == "CHAIR"
