@@ -589,3 +589,14 @@ def test_the_command_searches_imports_and_refreshes(sources, capsys):
         call_command("import_person", "nowhere", "12")
     with pytest.raises(CommandError):
         call_command("import_person")
+
+
+def test_two_codes_that_only_differ_by_case_are_one(sources):
+    codes = [{"identifier_type": "ballotpedia", "code": code} for code in ("jeanne-martin", "Jeanne-Martin")]
+    sources.append(parliament(get_person_identifiers=codes))
+    person = import_person("parliament", "12").person
+    # The source may give them in another order the next time.
+    sources[0].answers["get_person_identifiers"].reverse()
+    refresh_person(person)
+    saved = OrganizationAtlasPersonData.objects.filter(object_id=person.pk, data_type__data_type="ballotpedia")
+    assert [row.value.lower() for row in saved] == ["jeanne-martin"]

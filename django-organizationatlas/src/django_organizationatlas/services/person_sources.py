@@ -498,7 +498,8 @@ class _Writer:
         self._mark_missing(known, given)
 
     def _has_code(self, scheme: str, code: str) -> bool:
-        return (scheme, code) in person_codes(self.person)
+        # Upper and lower case do not tell two codes apart: the data of a person refuse such a pair.
+        return (scheme, code.lower()) in {(known, value.lower()) for known, value in person_codes(self.person)}
 
     @staticmethod
     def _data_type(name: str, category) -> OrganizationAtlasDataType:
