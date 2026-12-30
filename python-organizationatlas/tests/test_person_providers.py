@@ -9,7 +9,7 @@ from providerkit.api import client as client_module
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
 from organizationatlas.providers import PERSON_SERVICES
 from organizationatlas.providers._archive import kept_file
-from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider
+from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider, _role
 from organizationatlas.providers.world.wikidata import WikidataProvider
 
 
@@ -244,6 +244,13 @@ def test_the_assembly_gives_every_role_with_its_dates(assembly):
     )
     assert laws["reference"] != finances["reference"]
     assert not laws.get("valid_to")
+
+
+def test_the_senate_is_known_by_its_wikidata_item():
+    mandate = {"uid": "PM3", "typeOrgane": "SENAT", "organes": {"organeRef": "PO78718"}}
+    senate = _role({}, mandate, {"libelle": "Sénat"}, "PO78718")
+    assert senate["organization_code"] == "PO78718"
+    assert senate["organization_identifiers"] == {"wikidata": "Q215987"}
 
 
 def test_the_assembly_leaves_social_networks_out(assembly):
