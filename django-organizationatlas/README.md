@@ -366,7 +366,7 @@ so does `python manage.py import_person` (`--search`, `--refresh`, or a source a
   the degree and the field. Add the reference with the fixture `autres/party_role_ref.csv`, or
   let the first import create it.
 - Accounts on social networks are data of the person, such as `twitter` or `linkedin`, with
-  their address in `metadata["url"]`. The import adds nothing for a source that gives none.
+  their address in `metadata["url"]`.
 - A role without a clear organization is not guessed. It is stored with its dates and an
   empty organization, until somebody chooses it: `role.subject` can be `None`. Find these
   roles with `OrganizationAtlasPartyRole.objects.to_complete()`, or with the filter "To
