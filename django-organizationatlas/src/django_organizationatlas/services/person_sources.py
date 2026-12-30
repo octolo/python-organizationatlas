@@ -145,6 +145,8 @@ def _follow(result: PersonImport, providers: dict, person, seen: set[tuple[str, 
                 found = _import_from(providers[source], code)
             except Exception as exc:
                 _note(result.errors, providers[source], exc)
+                if not isinstance(exc, UnknownPerson):
+                    result.unanswered.append(_BY_REFERENCE)
                 continue
             result.add(found)
             pending.append(found.person)

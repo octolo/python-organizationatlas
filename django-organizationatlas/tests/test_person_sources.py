@@ -441,6 +441,7 @@ def test_the_other_sources_are_stored_when_one_is_down(sources):
 
     result = import_person("parliament", "12")
     assert result.person and result.errors == ["Wikidata: search_person_by_reference is down"]
+    assert result.unanswered == ["search_person_by_reference"]
 
     errors: list[str] = []
     assert [row["backend"] for row in search_persons("jeanne", errors=errors)] == ["parliament"]
