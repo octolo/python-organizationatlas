@@ -389,6 +389,18 @@ def test_studies_are_roles_in_a_school_and_not_offices(sources):
     assert roles().of_kind("officer").get().title == "Députée"
 
 
+def test_an_identifier_given_later_completes_a_known_organization(sources):
+    sources.append(parliament(get_person_roles=[{**DEPUTY, "organization_identifiers": {}}]))
+    import_person("parliament", "12")
+    known = OrganizationAtlasOrganization.objects.create(denomination="Assembly", code="Q1", source="wikidata")
+
+    sources[0].answers["get_person_roles"] = [DEPUTY]
+    import_person("parliament", "12")
+
+    known.refresh_from_db()
+    assert known.same_as == OrganizationAtlasOrganization.objects.get(code="ASSEMBLY")
+
+
 def test_another_organization_with_the_same_code_is_not_reused(sources):
     other = OrganizationAtlasOrganization.objects.create(denomination="Other", code="C1", source="elsewhere")
     OrganizationAtlasOrganization.objects.create(denomination="Third", code="ASSEMBLY", source="elsewhere")

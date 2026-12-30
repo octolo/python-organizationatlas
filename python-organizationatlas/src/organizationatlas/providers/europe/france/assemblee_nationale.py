@@ -22,6 +22,8 @@ from ..._archive import kept_file
 _LIMIT = 50
 _GENDERS = {"M.": "male", "Mme": "female", "Mlle": "female"}
 _ASSEMBLY = ("ASSEMBLEE", "Assemblée nationale", {"wikidata": "Q193582"})
+# Other bodies known elsewhere: the Senate of the Fifth Republic.
+_IDENTIFIERS = {"PO78718": {"wikidata": "Q215987"}}
 _ASSEMBLY_BODIES = {"ASSEMBLEE", "BUREAU"}
 # Roles to show before the committees, study groups and delegations.
 _MAIN_BODIES = {
@@ -213,7 +215,7 @@ def _role(actor: dict[str, Any], mandate: dict[str, Any], body: dict[str, Any], 
     code = _text(quality.get("codeQualite")) or "membre"
     name = _text(body.get("libelle"))
     details = {"body": name, "body_code": uid} if body_type in _ASSEMBLY_BODIES else {}
-    organization = _ASSEMBLY if body_type in _ASSEMBLY_BODIES else (uid, name, {})
+    organization = _ASSEMBLY if body_type in _ASSEMBLY_BODIES else (uid, name, _IDENTIFIERS.get(uid, {}))
     term = mandate.get("mandature") or {}
     return {
         "reference": _text(mandate.get("uid")),

@@ -387,15 +387,16 @@ class _Writer:
                     **values,
                 )
                 self.result._count(True, True)
-                codes = {self.source: code, **(item.get("organization_identifiers") or {})}
-                for scheme, value in codes.items():
-                    add_organization_code(
-                        organization, scheme, _text(value), source=self.source, country_code=self.country
-                    )
+                self._identify(organization, {self.source: code, **(item.get("organization_identifiers") or {})})
             elif organization.source == self.source:
                 self.result._count(False, apply_fields(organization, {**values, "metadata": _filled_body(item)}))
+                self._identify(organization, item.get("organization_identifiers") or {})
             self.organizations[code] = organization
         return self.organizations[code]
+
+    def _identify(self, organization, codes: dict) -> None:
+        for scheme, value in codes.items():
+            add_organization_code(organization, scheme, _text(value), source=self.source, country_code=self.country)
 
     def _known_organization(self, code: str) -> OrganizationAtlasOrganization | None:
         """Return the record of this source, or the one that a French register identifies by the same code."""
