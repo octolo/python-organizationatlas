@@ -25,6 +25,7 @@ from django_organizationatlas.services.person_matches import add_person_code
 from django_organizationatlas.services.person_sources import (
     UnknownPerson,
     import_person,
+    import_persons,
     refresh_person,
     search_persons,
 )
@@ -472,6 +473,34 @@ def test_a_person_entered_by_hand_is_filled_from_its_identifier(sources):
     assert result.person.source == "parliament" and result.person.same_as == person
     person.refresh_from_db()
     assert person.source == "manual" and person.birth_date is None
+
+
+def test_many_persons_are_read_together_and_given_one_by_one(sources, monkeypatch):
+    monkeypatch.setattr(person_sources, "_GROUP", 2)
+    source = parliament()
+    source.groups = []
+    source.read_ahead = source.groups.append
+    sources.append(source)
+
+    found = import_persons("parliament", iter(["12", "12", "12"]))
+    code, first = next(found)
+    assert (code, first.created > 0) == ("12", True)
+    assert source.groups == [["12", "12"]]  # The following ones wait.
+    assert OrganizationAtlasPerson.objects.filter(source="parliament").count() == 1
+
+    source.fails = {"search_person_by_reference"}
+    assert [type(result) for _code, result in found] == [RuntimeError, RuntimeError]
+    assert source.groups == [["12", "12"], ["12"]]
+    with pytest.raises(UnknownPerson):
+        next(import_persons("elsewhere", ["12"]))
+
+
+def test_persons_are_asked_one_by_one_when_reading_them_together_fails(sources):
+    source = parliament()
+    source.read_ahead = lambda codes: 1 / 0
+    sources.append(source)
+    ((_code, result),) = import_persons("parliament", ["12"])
+    assert result.person.code == "12"
 
 
 def test_an_unknown_person_or_source_is_refused(sources):

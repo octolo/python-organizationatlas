@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable
 from typing import Any
 
 from providerkit.api import ApiError, DescriptionError
@@ -53,12 +54,43 @@ IDENTIFIER_TYPES = {
 }
 
 
+# How many persons to ask about at once: with more, the service may run out of time.
+_TOGETHER = 25
+# More lines than this for one person means that something is wrong.
+_MOST_LINES = 5000
+
+
 class WikidataProvider(OrganizationAtlasProvider):
     name = "wikidata"
     display_name = "Wikidata"
     description = "Free database that anyone can edit"
     documentation_url = "https://www.wikidata.org/wiki/Wikidata:SPARQL_query_service"
     site_url = "https://www.wikidata.org"
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._ahead: dict[tuple[str, str], list[dict[str, str]]] = {}
+
+    def read_ahead(self, codes: Iterable[str]) -> None:
+        """Ask about several persons at once. The next call of each service for them then asks nothing.
+
+        Persons that could not be read this way are asked one by one, as usual.
+        """
+        self._ahead.clear()
+        items = list(dict.fromkeys(_item(code) for code in codes))
+        for start in range(0, len(items), _TOGETHER):
+            group = items[start : start + _TOGETHER]
+            for query in (queries.PERSON, queries.ROLES, queries.DATA, queries.IDENTIFIERS):
+                try:
+                    found = _ask_about(group, query)
+                except ApiError:
+                    continue
+                self._ahead.update({(query, item): rows for item, rows in found.items()})
+
+    def _about(self, code: str, query: str) -> list[dict[str, str]]:
+        item = _item(code)
+        rows = self._ahead.pop((query, item), None)
+        return _ask_about([item], query)[item] if rows is None else rows
 
     def get_normalize_country_code(self, data: dict[str, Any]) -> str:
         # A person of the world has no country of its own here.
@@ -70,23 +102,36 @@ class WikidataProvider(OrganizationAtlasProvider):
         return _persons(_lines(queries.SEARCH.replace("QUERY", words)))
 
     def search_person_by_reference(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
-        return _persons(_about(code, queries.PERSON))
+        return _persons(self._about(code, queries.PERSON))
 
     def get_person_roles(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
-        return [_role(record) for record in _grouped(_about(code, queries.ROLES), "reference")]
+        return [_role(record) for record in _grouped(self._about(code, queries.ROLES), "reference")]
 
     def get_person_data(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
-        return _data(_about(code, queries.DATA))
+        return _data(self._about(code, queries.DATA))
 
     def get_person_identifiers(self, code: str, raw: bool = False, **kwargs: Any) -> list[dict[str, Any]]:
-        return _identifiers(_about(code, queries.IDENTIFIERS))
+        return _identifiers(self._about(code, queries.IDENTIFIERS))
 
 
-def _about(code: str, query: str) -> list[dict[str, str]]:
+def _item(code: str) -> str:
     item = str(code or "").strip().upper()
     if not _ITEM.fullmatch(item):
         raise DescriptionError("code", "needs a code such as Q42.")
-    return _lines(query.replace("CODE", item))
+    return item
+
+
+def _ask_about(items: list[str], query: str) -> dict[str, list[dict[str, str]]]:
+    """Return the lines about each person."""
+    limit = _MOST_LINES * len(items)
+    lines = _lines(query.replace("ITEMS", " ".join(f"wd:{item}" for item in items)) + f"LIMIT {limit}")
+    if len(lines) >= limit:
+        raise ApiError("Wikidata gave too many lines.")
+    found: dict[str, list[dict[str, str]]] = {item: [] for item in items}
+    for line in lines:
+        # An address such as http://www.wikidata.org/entity/Q42.
+        found[line.pop("item").rpartition("/")[2]].append(line)
+    return found
 
 
 def _lines(query: str) -> list[dict[str, str]]:

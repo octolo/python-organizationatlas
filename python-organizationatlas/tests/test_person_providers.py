@@ -1,8 +1,9 @@
 import json
+import re
 import zipfile
 
 import pytest
-from providerkit.api import DescriptionError
+from providerkit.api import ApiError, DescriptionError
 from providerkit.api import client as client_module
 
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
@@ -11,6 +12,7 @@ from organizationatlas.providers._archive import kept_file
 from organizationatlas.providers._networks import account
 from organizationatlas.providers.europe.france import assemblee_nationale
 from organizationatlas.providers.europe.france.assemblee_nationale import AssembleeNationaleProvider, _role
+from organizationatlas.providers.world import wikidata as module
 from organizationatlas.providers.world.wikidata import WikidataProvider
 
 
@@ -29,7 +31,9 @@ def wikidata(monkeypatch):
 
     def send(client, url, headers, query):
         provider.asked.append((query["query"], headers))
-        return client_module.Answer(200, json.dumps(answer(*rows)).encode(), url), None
+        items = re.findall(r"wd:(Q\d+)", query["query"].split("VALUES ?item {")[-1].split("}")[0])
+        lines = [{"item": f"http://www.wikidata.org/entity/{item}", **row} for item in items or [""] for row in rows]
+        return client_module.Answer(200, json.dumps(answer(*lines)).encode(), url), None
 
     monkeypatch.setattr(client_module.Client, "_send", send)
     monkeypatch.setattr("time.sleep", lambda _seconds: None)
@@ -102,6 +106,37 @@ def test_wikidata_gives_one_role_for_several_lines(wikidata):
     # It has ended, on a day that nobody has given.
     assert not role.get("valid_to") and role["valid_to_precision"] == "unknown"
     assert role["metadata"] == {"jurisdiction": "France"}
+
+
+def test_wikidata_reads_several_persons_at_once(wikidata):
+    wikidata.give(ROLE)
+    wikidata.read_ahead(["Q42", "q43", "Q42"])
+    assert len(wikidata.asked) == 4  # one for each service
+    assert all("{ wd:Q42 wd:Q43 }" in query for query, _headers in wikidata.asked)
+
+    for code in ("Q42", "Q43"):
+        (role,) = call_person_service(wikidata, "get_person_roles", code)
+        assert role["reference"] == "Q42-1"
+    assert len(wikidata.asked) == 4
+
+    # What was read ahead is used once: asking again gives what the source says now.
+    call_person_service(wikidata, "get_person_roles", "Q42")
+    assert len(wikidata.asked) == 5
+
+
+def test_persons_that_cannot_be_read_together_are_asked_one_by_one(wikidata, monkeypatch):
+    lines = module._lines
+
+    def too_slow(query):
+        if "wd:Q43" in query and "wd:Q42" in query:
+            raise ApiError("HTTP 500")
+        return lines(query)
+
+    monkeypatch.setattr(module, "_lines", too_slow)
+    wikidata.give(ROLE)
+    wikidata.read_ahead(["Q42", "Q43"])
+    assert not wikidata.asked
+    assert len(call_person_service(wikidata, "get_person_roles", "Q43")) == 1
 
 
 def test_wikidata_gives_studies_as_roles(wikidata):

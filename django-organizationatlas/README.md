@@ -247,8 +247,10 @@ To store data on another model, give it a relation, and a proxy if you need one:
 ```python
 from django_organizationatlas.fields import OwnedRelation
 
+
 class Place(models.Model):
     data = OwnedRelation("django_organizationatlas.OrganizationAtlasData", related_query_name="place")
+
 
 class PlaceData(OrganizationAtlasData):
     owner_model = Place
@@ -345,12 +347,22 @@ offers the same services is used too. None of them is needed: they only fill the
 that people also fill by hand.
 
 ```python
-from django_organizationatlas.services.person_sources import import_person, refresh_person, search_persons
+from django_organizationatlas.services.person_sources import (
+    import_person,
+    import_persons,
+    refresh_person,
+    search_persons,
+)
 
-search_persons("Yaël Braun-Pivet")              # nothing is stored
+search_persons("Yaël Braun-Pivet")  # nothing is stored
 result = import_person("wikidata", "Q30339422")  # follows its identifiers to the other sources
-refresh_person(alice)                            # reads again every source that knows one of her codes
+refresh_person(alice)  # reads again every source that knows one of her codes
 ```
+
+For many persons, `import_persons(source, codes)` stores them one after the other and gives
+`(code, result)` for each. The result is an exception when that person could not be read.
+Wikidata then describes 25 persons in one answer instead of being asked four times for each.
+Another provider can do so with a `read_ahead(codes)` method.
 
 The admin does the same from "Persons of the sources" and from the page of a person, and
 so does `python manage.py import_person` (`--search`, `--refresh`, or a source and codes).

@@ -4,9 +4,12 @@ Nothing here is needed to use persons: a provider only fills the tables that the
 Every source keeps its own record of a person. A code in common links the records.
 """
 
+import logging
 import re
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import date
+from itertools import islice
 from typing import Any
 
 from django.db import IntegrityError, transaction
@@ -36,6 +39,8 @@ from .organization_matches import add_organization_code
 from .role_variants import RoleTranslator, follow_translation
 from .person_matches import match_person, person_codes
 
+logger = logging.getLogger(__name__)
+
 _SEARCH, _BY_REFERENCE = "search_person", "search_person_by_reference"
 _ROLES, _DATA, _IDENTIFIERS = "get_person_roles", "get_person_data", "get_person_identifiers"
 _ROLE_DETAILS = ("role_code", "body_type", "took_office_on", "end_reason", "organization_choices")
@@ -43,6 +48,8 @@ _ROLE_DETAILS = ("role_code", "body_type", "took_office_on", "end_reason", "orga
 _SUBJECT = "imported_subject"
 _MISSING_SINCE = "not_given_since"
 _COUNTRY = re.compile(r"[A-Z]{2}")
+# How many persons are read before they are stored.
+_GROUP = 25
 
 
 class UnknownPerson(LookupError):
@@ -123,6 +130,33 @@ def import_person(source: str, code: str, *, follow: bool = True) -> PersonImpor
         assert result.person is not None
         _follow(result, providers, result.person, {(source, normalize_code(result.person.code))})
     return result
+
+
+def import_persons(source: str, codes: Iterable[str]) -> Iterator[tuple[str, PersonImport | Exception]]:
+    """Store many persons of a source, and give each one as soon as it is stored.
+
+    This is ``import_person`` without the other sources, for each code. A source that can describe
+    several persons in one answer is asked far less often. An error is given in the place of the
+    import, and the others go on: stop reading to give up.
+    """
+    provider = person_providers(_BY_REFERENCE).get(source)
+    if provider is None:
+        raise UnknownPerson(f"{source} is not a source of persons.")
+    read_ahead = getattr(provider, "read_ahead", None)
+    remaining = iter(codes)
+    while group := list(islice(remaining, _GROUP)):
+        if read_ahead:
+            try:
+                read_ahead(group)
+            except Exception:
+                # Each code is then asked by itself, and says what is wrong.
+                logger.warning("%s could not be asked about several persons.", source, exc_info=True)
+        for code in group:
+            try:
+                found: PersonImport | Exception = _import_from(provider, code)
+            except Exception as exc:
+                found = exc
+            yield code, found
 
 
 def refresh_person(person: OrganizationAtlasPerson) -> PersonImport:
