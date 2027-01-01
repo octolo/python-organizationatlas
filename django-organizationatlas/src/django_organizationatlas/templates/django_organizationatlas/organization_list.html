@@ -1,12 +1,12 @@
-<!doctype html>
-<html lang="en">
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
-    <title>Organizations</title>
+    <title>{% translate "Organizations" %}</title>
 </head>
 <body>
     <main>
-        <h1>Organizations</h1>
+        <h1>{% translate "Organizations" %}</h1>
         <ul>
             {% for organization in organizations %}
                 <li>
@@ -15,16 +15,16 @@
                     </a>
                 </li>
             {% empty %}
-                <li>No organization available.</li>
+                <li>{% translate "No organization available." %}</li>
             {% endfor %}
         </ul>
-        <nav aria-label="Pagination">
+        <nav aria-label="{% translate 'Pagination' %}">
             {% if organizations.has_previous %}
-                <a href="?page={{ organizations.previous_page_number }}">Previous</a>
+                <a href="?page={{ organizations.previous_page_number }}">{% translate "Previous" %}</a>
             {% endif %}
-            <span>Page {{ organizations.number }} of {{ organizations.paginator.num_pages }}</span>
+            <span>{% blocktranslate with number=organizations.number total=organizations.paginator.num_pages %}Page {{ number }} of {{ total }}{% endblocktranslate %}</span>
             {% if organizations.has_next %}
-                <a href="?page={{ organizations.next_page_number }}">Next</a>
+                <a href="?page={{ organizations.next_page_number }}">{% translate "Next" %}</a>
             {% endif %}
         </nav>
     </main>

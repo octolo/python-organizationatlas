@@ -7,6 +7,7 @@ from django.core.management.base import CommandError
 from django.db import transaction
 from django.db.models import Exists, OuterRef, Q
 from django.db.models.lookups import IsNull
+from django.utils.translation import gettext as _
 
 from django_organizationatlas.category_names import (
     category_name,
@@ -76,7 +77,7 @@ def list_fixtures() -> list[dict]:
         ):
             continue
         relative = path.relative_to(root).as_posix()
-        directory, _, name = relative.rpartition("/")
+        directory, _separator, name = relative.rpartition("/")
         rows.append({"path": relative, "directory": directory or ".", "name": name})
     return rows
 
@@ -85,20 +86,20 @@ def resolve_fixture(relative: str, suffix: str) -> Path:
     """Return a CSV inside fixtures/, or raise if the path leaves that directory."""
     root = fixtures_root().resolve()
     if not relative or relative.startswith(("/", "\\")) or "\\" in relative:
-        raise CommandError("Unknown fixture")
+        raise CommandError(_("Unknown fixture"))
     candidate = (root / relative).resolve()
     try:
         candidate.relative_to(root)
     except ValueError as exc:
-        raise CommandError("Unknown fixture") from exc
+        raise CommandError(_("Unknown fixture")) from exc
     if not candidate.is_file() or not candidate.name.endswith(suffix):
-        raise CommandError("Unknown fixture")
+        raise CommandError(_("Unknown fixture"))
     return candidate
 
 
 def get_csv_paths(path):
     if path is None:
-        raise CommandError("A path is required")
+        raise CommandError(_("A path is required"))
 
     csv_path = Path(path)
 
@@ -223,13 +224,16 @@ def import_reference_rows(rows):
         if row.get("variants"):
             defaults["variants"] = _with_variants(category, code, existing, row["variants"])
         try:
-            _, created = OrganizationAtlasReference.objects.update_or_create(
+            _row, created = OrganizationAtlasReference.objects.update_or_create(
                 category=category,
                 code=code,
                 defaults=defaults,
             )
         except ValidationError as error:
-            raise CommandError(f"Invalid reference {row['category']}/{row['code']}: {error}") from error
+            raise CommandError(
+                _("Invalid reference %(category)s/%(code)s: %(error)s")
+                % {"category": row["category"], "code": row["code"], "error": error}
+            ) from error
 
         if created:
             created_count += 1
@@ -264,9 +268,9 @@ def _feature_from_setting(index, item):
         if item.get("description") is not None:
             feature["description"] = str(item["description"]).strip()
     else:
-        raise CommandError(f"{label} must be a code or a mapping with a code.")
+        raise CommandError(_("%(label)s must be a code or a mapping with a code.") % {"label": label})
     if not feature["code"]:
-        raise CommandError(f"{label} needs a code.")
+        raise CommandError(_("%(label)s needs a code.") % {"label": label})
     return feature
 
 
@@ -274,7 +278,7 @@ def configured_features():
     """Features declared in the ORGANIZATIONATLAS_FEATURES setting."""
     raw = getattr(settings, "ORGANIZATIONATLAS_FEATURES", None) or []
     if isinstance(raw, str) or not isinstance(raw, (list, tuple)):
-        raise CommandError("ORGANIZATIONATLAS_FEATURES must be a list.")
+        raise CommandError(_("ORGANIZATIONATLAS_FEATURES must be a list."))
     return [_feature_from_setting(index, item) for index, item in enumerate(raw)]
 
 
@@ -306,7 +310,9 @@ def load_configured_features(features=None):
                 defaults=defaults,
             )
         except ValidationError as error:
-            raise CommandError(f"Invalid feature {feature['code']!r}: {error}") from error
+            raise CommandError(
+                _("Invalid feature %(code)s: %(error)s") % {"code": repr(feature["code"]), "error": error}
+            ) from error
         if created:
             created_count += 1
         else:
@@ -324,7 +330,9 @@ def _catalog_reference(category_name, code, country_code):
         code=normalize_reference_code(code),
     ).first()
     if reference is None:
-        raise CommandError(f"Unknown {category_name} reference {code!r}.")
+        raise CommandError(
+            _("Unknown %(category_name)s reference %(code)s.") % {"category_name": category_name, "code": repr(code)}
+        )
     return reference
 
 
@@ -367,7 +375,10 @@ def import_requirement_rows(rows):
             requirement.full_clean()
             requirement.save()
         except ValidationError as error:
-            raise CommandError(f"Invalid requirement {row['integration']}/{row['field']}: {error}") from error
+            raise CommandError(
+                _("Invalid requirement %(integration)s/%(field)s: %(error)s")
+                % {"integration": row["integration"], "field": row["field"], "error": error}
+            ) from error
         if created:
             created_count += 1
         else:
@@ -386,7 +397,7 @@ def import_category_rows(rows):
         if "unique" in row:
             defaults["unique"] = row["unique"]
         try:
-            _, created = OrganizationAtlasReferenceCategory.objects.update_or_create(
+            _row, created = OrganizationAtlasReferenceCategory.objects.update_or_create(
                 name=category_name(row["name"]),
                 country_code=row["country_code"] or GLOBAL_COUNTRY_CODE,
                 defaults=defaults,
@@ -396,7 +407,9 @@ def import_category_rows(rows):
                 },
             )
         except ValidationError as error:
-            raise CommandError(f"Invalid category {row['name']!r}: {error}") from error
+            raise CommandError(
+                _("Invalid category %(name)s: %(error)s") % {"name": repr(row["name"]), "error": error}
+            ) from error
         if created:
             created_count += 1
         else:
@@ -409,7 +422,7 @@ def import_csv_file(path):
     if path.resolve().is_relative_to(fixtures_root().resolve()):
         suffix = _library_fixture_suffix(path)
         if suffix is None:
-            raise CommandError("Unknown fixture type")
+            raise CommandError(_("Unknown fixture type"))
         return import_library_fixture(path, suffix)
     if is_category_csv(path):
         return import_category_rows(read_category_csv(path))
@@ -421,14 +434,14 @@ def import_csv_file(path):
 def import_library_fixture(path, suffix):
     """Import a library fixture according to its expected suffix."""
     if not path.name.endswith(suffix):
-        raise CommandError("Unknown fixture")
+        raise CommandError(_("Unknown fixture"))
     if suffix == CATEGORY_FIXTURE_SUFFIX:
         return import_category_rows(read_category_csv(path))
     if suffix == REFERENCE_FIXTURE_SUFFIX:
         return import_reference_rows(read_csv(path))
     if suffix == REQUIREMENT_FIXTURE_SUFFIX:
         return import_requirement_rows(read_requirement_csv(path))
-    raise CommandError("Unknown fixture type")
+    raise CommandError(_("Unknown fixture type"))
 
 
 def _library_fixture_suffix(path):
@@ -445,7 +458,7 @@ def import_reference_from_path(path):
     importing_tree = Path(path).is_dir() or any(char in str(path) for char in "*?[")
 
     if not csv_paths:
-        raise CommandError(f"No CSV files found in: {path}")
+        raise CommandError(_("No CSV files found in: %(path)s") % {"path": path})
 
     imported_files = 0
     for csv_path in csv_paths:
@@ -465,7 +478,7 @@ def import_reference_from_path(path):
         imported_files += 1
 
     if imported_files == 0:
-        raise CommandError(f"No reference CSV files found in: {path}")
+        raise CommandError(_("No reference CSV files found in: %(path)s") % {"path": path})
 
     return total_created, total_updated, imported_files
 

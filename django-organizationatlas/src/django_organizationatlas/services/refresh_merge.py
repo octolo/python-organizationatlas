@@ -6,6 +6,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Q
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from ..category_names import category_name
 from ..helpers import (
@@ -85,7 +86,9 @@ def save_merged_data(organization, datatype, country, rows, observation_map, pro
     if current is not None:
         matches = [row for row in rows if row.source == source]
         if len(matches) > 1:
-            raise ValidationError(f"Existing {datatype.data_type} rows conflict with merging.")
+            raise ValidationError(
+                _("Existing %(datatype)s rows conflict with merging.") % {"datatype": datatype.data_type}
+            )
         if matches:
             current = matches[0]
     metadata = _merged_metadata(current, observation_map, winner)
@@ -324,7 +327,7 @@ def _merge_history_observation(organization, source, row, provider_priorities):
     observation_map = dict(merged.metadata[OBSERVATIONS_KEY])
     value = _history_row_value(row, merged.data_type, country)
     if observation_map[source]["value"] != value:
-        raise ValidationError(f"History conflicts with observed {row['field']} data.")
+        raise ValidationError(_("History conflicts with observed %(field)s data.") % {"field": row["field"]})
     return _update_merged_observation_date(
         organization,
         merged,
@@ -400,7 +403,7 @@ def _align_current_with_history(current, row, country):
     start = _as_date(row.get("valid_from"), field="valid_from")
     if current.value != value:
         if not start or not current.valid_from or start <= current.valid_from:
-            raise ValidationError(f"History conflicts with current {row['field']} data.")
+            raise ValidationError(_("History conflicts with current %(field)s data.") % {"field": row["field"]})
         return
     if start is not None and current.valid_from and start < current.valid_from:
         write_date(current, start)

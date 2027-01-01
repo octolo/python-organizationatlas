@@ -36,7 +36,7 @@ def organization_action_choices(country_code):
     for action in get_zone_actions(country_code):
         if zone_action_saver(action.get("fields")) is None:
             continue
-        choices.append((action["name"], action["label"]))
+        choices.append((action["name"], _(action["label"])))
     return choices
 
 
@@ -60,13 +60,13 @@ def run_organization_actions(organization_id, actions):
     allowed = {name for name, _label in organization_action_choices(organization.country_code)}
     unknown = [name for name in selected if name not in allowed]
     if not selected or unknown:
-        raise ValueError("Choose at least one available action.")
+        raise ValueError(_("Choose at least one available action."))
     errors = []
     if "refresh" in selected:
         result = refresh_from_providers(organization)
         errors.extend(result["errors"])
         if not result["refreshed"] and not result["errors"]:
-            errors.append("No provider refreshed the organization")
+            errors.append(_("No provider refreshed the organization"))
         organization.refresh_from_db()
     if "history" in selected:
         result = load_history_from_providers(organization)

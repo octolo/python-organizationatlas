@@ -1,0 +1,2888 @@
+# French translation.
+msgid ""
+msgstr ""
+"Language: fr\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n == 0 || n == 1) ? 0 : n != 0 && n % 1000000 == 0 ? 1 : 2;\n"
+
+#: admin/address.py admin/extraction.py
+msgid "source"
+msgstr "source"
+
+#: admin/address.py
+msgid "Owner"
+msgstr "Propriétaire"
+
+#: admin/address.py admin/organization.py library_texts.py models/address.py
+msgid "Address"
+msgstr "Adresse"
+
+#: admin/data.py
+msgid "Start date"
+msgstr "Date de début"
+
+#: admin/data.py
+msgid "recorded"
+msgstr "enregistré"
+
+#: admin/data.py admin/integration.py admin/organization.py
+#: forms/organization.py models/data.py models/integration.py
+msgid "Value"
+msgstr "Valeur"
+
+#: admin/data.py
+msgid "Value type"
+msgstr "Type de valeur"
+
+#: admin/data.py admin/match.py admin/organization.py admin/party.py
+#: admin/reference.py admin/relation.py admin/stakeholder.py
+#: forms/organization.py models/source.py models/virtuals/person.py
+msgid "Source"
+msgstr "Source"
+
+#: admin/data.py
+msgid "Older"
+msgstr "Plus ancien"
+
+#: admin/document.py models/document.py models/event.py
+msgid "Document"
+msgstr "Document"
+
+#: admin/document.py admin/organization.py library_texts.py models/document.py
+#: models/organization.py
+msgid "Resume"
+msgstr "Résumé"
+
+#: admin/document.py
+msgid "Coverage"
+msgstr "Couverture"
+
+#: admin/document.py admin/event.py models/document.py models/event.py
+msgid "Search data"
+msgstr "Données de recherche"
+
+#: admin/document.py admin/event.py admin/person.py library_texts.py
+#: models/source.py
+msgid "Metadata"
+msgstr "Métadonnées"
+
+#: admin/document.py admin/event.py
+msgid "Extract"
+msgstr "Extraire"
+
+#: admin/document.py
+#, python-format
+msgid "Extracted %(count)s document(s)."
+msgstr "%(count)s document(s) extrait(s)."
+
+#: admin/document.py admin/event.py
+msgid "Extract with erase"
+msgstr "Extraire en effaçant l’existant"
+
+#: admin/document.py
+msgid "Document extracted."
+msgstr "Document extrait."
+
+#: admin/document.py
+msgid "Extract this document?"
+msgstr "Extraire ce document ?"
+
+#: admin/document.py admin/event.py
+msgid "Confirm with erase"
+msgstr "Confirmer en effaçant l’existant"
+
+#: admin/document.py admin/event.py admin/organization.py library_texts.py
+#: models/document.py models/event.py models/extraction.py models/party_role.py
+msgid "Title"
+msgstr "Titre"
+
+#: admin/document.py admin/event.py admin/party.py models/address.py
+#: models/document.py models/event.py models/extraction.py models/feature.py
+#: models/integration.py models/organization.py models/proof.py
+#: models/related_object.py
+msgid "Organization"
+msgstr "Organisation"
+
+#: admin/document.py
+#, python-format
+msgid "%(pages)s page(s), %(blocks)s block(s), %(facts)s fact(s), %(review)s page(s) to review, %(uncertain)s non-actual event(s), %(proposals)s proposal(s), %(applied)s applied unchanged, %(corrected)s corrected, %(rejected)s rejected, %(review_ms)s ms average review time."
+msgstr "%(pages)s page(s), %(blocks)s bloc(s), %(facts)s fait(s), %(review)s page(s) à vérifier, %(uncertain)s événement(s) non avéré(s), %(proposals)s proposition(s), %(applied)s appliquée(s) telle(s) quelle(s), %(corrected)s corrigée(s), %(rejected)s rejetée(s), %(review_ms)s ms de vérification en moyenne."
+
+#: admin/document.py admin/event.py models/event.py
+msgid "Event"
+msgstr "Événement"
+
+#: admin/event.py admin/organization.py forms/organization.py library_texts.py
+#: models/event.py models/reference.py models/virtuals/person.py
+msgid "Description"
+msgstr "Description"
+
+#: admin/event.py
+#, python-format
+msgid "Extracted %(count)s event(s)."
+msgstr "%(count)s événement(s) extrait(s)."
+
+#: admin/event.py
+msgid "Event extracted."
+msgstr "Événement extrait."
+
+#: admin/event.py
+msgid "Extract this event?"
+msgstr "Extraire cet événement ?"
+
+#: admin/extraction.py
+msgid "Original"
+msgstr "Original"
+
+#: admin/extraction.py
+msgid "Target"
+msgstr "Cible"
+
+#: admin/extraction.py
+msgid "Apply"
+msgstr "Appliquer"
+
+#: admin/extraction.py
+msgid "Proposal applied."
+msgstr "Proposition appliquée."
+
+#: admin/extraction.py
+msgid "Reapply this proposal?"
+msgstr "Appliquer de nouveau cette proposition ?"
+
+#: admin/extraction.py
+msgid "Apply this proposal?"
+msgstr "Appliquer cette proposition ?"
+
+#: admin/extraction.py
+msgid "Reject"
+msgstr "Rejeter"
+
+#: admin/extraction.py
+msgid "Proposal rejected."
+msgstr "Proposition rejetée."
+
+#: admin/extraction.py
+msgid "Choose person"
+msgstr "Choisir la personne"
+
+#: admin/extraction.py
+msgid "Person chosen."
+msgstr "Personne choisie."
+
+#: admin/extraction.py
+msgid "Change destination"
+msgstr "Changer la destination"
+
+#: admin/extraction.py
+msgid "Destination updated."
+msgstr "Destination modifiée."
+
+#: admin/extraction.py
+msgid "Apply selected proposals"
+msgstr "Appliquer les propositions sélectionnées"
+
+#: admin/extraction.py
+#, python-format
+msgid "Applied %(count)s proposal(s)."
+msgstr "%(count)s proposition(s) appliquée(s)."
+
+#: admin/extraction.py
+#, python-format
+msgid "Skipped %(count)s proposal(s) that still need review."
+msgstr "%(count)s proposition(s) ignorée(s), encore à vérifier."
+
+#: admin/extraction.py
+msgid "Reject selected proposals"
+msgstr "Rejeter les propositions sélectionnées"
+
+#: admin/extraction.py
+#, python-format
+msgid "Rejected %(count)s proposal(s)."
+msgstr "%(count)s proposition(s) rejetée(s)."
+
+#: admin/extraction.py
+msgid "Review"
+msgstr "Examen"
+
+#: admin/extraction.py
+#, python-format
+msgid "Rejected: %(reason)s"
+msgstr "Rejetée : %(reason)s"
+
+#: admin/extraction.py
+msgid "Rejected"
+msgstr "Rejeté"
+
+#: admin/extraction.py
+msgid "Blocked"
+msgstr "Bloquée"
+
+#: admin/extraction.py
+msgid "Conflict"
+msgstr "Conflit"
+
+#: admin/extraction.py
+msgid "Ambiguous identity"
+msgstr "Identité ambiguë"
+
+#: admin/extraction.py
+msgid "Matched"
+msgstr "Rapprochée"
+
+#: admin/extraction.py
+msgid "Pending"
+msgstr "En attente"
+
+#: admin/extraction.py forms/extraction.py
+msgid "Destination"
+msgstr "Destination"
+
+#: admin/extraction.py
+msgid "Diff"
+msgstr "Différences"
+
+#: admin/extraction.py
+#, python-format
+msgid "Current %(current)s / proposed %(proposed)s"
+msgstr "Actuel : %(current)s / proposé : %(proposed)s"
+
+#: admin/extraction.py
+msgid "Create"
+msgstr "Créer"
+
+#: admin/extraction.py
+msgid "Match existing record"
+msgstr "Rapprocher d’une fiche existante"
+
+#: admin/extraction.py
+msgid "Dependencies"
+msgstr "Dépendances"
+
+#: admin/extraction.py
+msgid "Extracted from"
+msgstr "Extrait de"
+
+#: admin/extraction.py
+#, python-format
+msgid "Open original, page %(page)s"
+msgstr "Ouvrir l’original, page %(page)s"
+
+#: admin/extraction.py
+msgid "Open original"
+msgstr "Ouvrir l’original"
+
+#: admin/feature.py admin/integration.py
+msgid "Audit"
+msgstr "Suivi"
+
+#: admin/feature.py
+msgid "Load features"
+msgstr "Charger les fonctionnalités"
+
+#: admin/feature.py
+msgid "No features are configured in ORGANIZATIONATLAS_FEATURES."
+msgstr "Aucune fonctionnalité n’est configurée dans ORGANIZATIONATLAS_FEATURES."
+
+#: admin/feature.py
+#, python-format
+msgid "Loaded %(created)s created and %(updated)s updated features."
+msgstr "Fonctionnalités chargées : %(created)s créées, %(updated)s mises à jour."
+
+#: admin/feature.py
+#, python-format
+msgid "Load or update features from settings: %(codes)s?"
+msgstr "Charger ou mettre à jour les fonctionnalités de la configuration : %(codes)s ?"
+
+#: admin/match.py
+msgid "Same: link the records"
+msgstr "Identiques : relier les fiches"
+
+#: admin/match.py
+#, python-format
+msgid "%(count)s matches confirmed."
+msgstr "%(count)s rapprochements confirmés."
+
+#: admin/match.py
+msgid "Different: do not suggest again"
+msgstr "Différentes : ne plus proposer"
+
+#: admin/match.py
+msgid "Answer saved."
+msgstr "Réponse enregistrée."
+
+#: admin/match.py models/organization_match.py models/person_match.py
+msgid "First record"
+msgstr "Première fiche"
+
+#: admin/match.py models/organization_match.py models/person_match.py
+msgid "Second record"
+msgstr "Seconde fiche"
+
+#: admin/organization.py
+msgid "Associated data"
+msgstr "Données associées"
+
+#: admin/organization.py
+msgid "Actions"
+msgstr "Actions"
+
+#: admin/organization.py
+msgid "Shared code"
+msgstr "Code partagé"
+
+#: admin/organization.py
+msgid "Shared by multiple organizations"
+msgstr "Partagé par plusieurs organisations"
+
+#: admin/organization.py
+msgid "Used by one organization"
+msgstr "Utilisé par une seule organisation"
+
+#: admin/organization.py library_texts.py models/organization.py
+#: models/person.py
+msgid "Denomination"
+msgstr "Dénomination"
+
+#: admin/organization.py models/organization.py
+msgid "Duplicate"
+msgstr "Doublon"
+
+#: admin/organization.py
+msgid "No organization found."
+msgstr "Aucune organisation trouvée."
+
+#: admin/organization.py
+msgid "Search external organizations to create one."
+msgstr "Cherchez dans les sources externes pour en créer une."
+
+#: admin/organization.py
+msgid "Access"
+msgstr "Accès"
+
+#: admin/organization.py
+msgid "Visual identity"
+msgstr "Identité visuelle"
+
+#: admin/organization.py
+msgid "Preferred data"
+msgstr "Données préférées"
+
+#: admin/organization.py
+msgid "Headquarters Address"
+msgstr "Adresse du siège"
+
+#: admin/organization.py
+msgid "Search identity"
+msgstr "Chercher l’identité visuelle"
+
+#: admin/organization.py
+msgid "Zone action"
+msgstr "Action du pays"
+
+#: admin/organization.py
+msgid "Unknown zone action."
+msgstr "Action du pays inconnue."
+
+#: admin/organization.py
+msgid "Select at least one identity element."
+msgstr "Sélectionnez au moins un élément d’identité."
+
+#: admin/organization.py
+#, python-format
+msgid "Saved %(created)s identity element(s). %(skipped)s skipped."
+msgstr "%(created)s élément(s) d’identité enregistré(s), %(skipped)s ignoré(s)."
+
+#: admin/organization.py
+#, python-format
+msgid "No new identity element was saved. %(skipped)s skipped."
+msgstr "Aucun nouvel élément d’identité enregistré, %(skipped)s ignoré(s)."
+
+#: admin/organization.py
+msgid "No identity element could be saved."
+msgstr "Aucun élément d’identité n’a pu être enregistré."
+
+#: admin/organization.py
+msgid "Save selected"
+msgstr "Enregistrer la sélection"
+
+#: admin/organization.py
+msgid "This action cannot be saved."
+msgstr "Le résultat de cette action ne peut pas être enregistré."
+
+#: admin/organization.py
+msgid "Save all"
+msgstr "Tout enregistrer"
+
+#: admin/organization.py services/actions.py
+msgid "Refresh"
+msgstr "Actualiser"
+
+#: admin/organization.py
+msgid "Organization refresh queued."
+msgstr "Actualisation de l’organisation mise en file d’attente."
+
+#: admin/organization.py
+msgid "Organization refresh failed."
+msgstr "L’actualisation de l’organisation a échoué."
+
+#: admin/organization.py
+msgid "Organization refreshed."
+msgstr "Organisation actualisée."
+
+#: admin/organization.py services/actions.py
+msgid "Load history"
+msgstr "Charger l’historique"
+
+#: admin/organization.py
+msgid "Organization history load queued."
+msgstr "Chargement de l’historique mis en file d’attente."
+
+#: admin/organization.py
+msgid "Organization history load failed."
+msgstr "Le chargement de l’historique a échoué."
+
+#: admin/organization.py
+msgid "Organization history loaded."
+msgstr "Historique de l’organisation chargé."
+
+#: admin/organization.py
+msgid "Run actions"
+msgstr "Lancer des actions"
+
+#: admin/organization.py
+msgid "Run"
+msgstr "Exécuter"
+
+#: admin/organization.py
+msgid "Selected actions queued."
+msgstr "Actions sélectionnées mises en file d’attente."
+
+#: admin/organization.py
+msgid "Select at least one organization."
+msgstr "Sélectionnez au moins une organisation."
+
+#: admin/organization.py
+#, python-format
+msgid "Selected actions queued for %(count)s organization(s)."
+msgstr "Actions sélectionnées mises en file d’attente pour %(count)s organisation(s)."
+
+#: admin/organization.py
+msgid "Load test organizations"
+msgstr "Charger les organisations de test"
+
+#: admin/organization.py
+#, python-format
+msgid "Create the %(count)s test organizations from public identifiers? Existing organizations are skipped. Actions are not run."
+msgstr "Créer les %(count)s organisations de test à partir d’identifiants publics ? Celles qui existent déjà sont ignorées. Aucune action n’est lancée."
+
+#: admin/organization.py
+#, python-format
+msgid "Created %(count)s test organization(s)."
+msgstr "%(count)s organisation(s) de test créée(s)."
+
+#: admin/organization.py
+#, python-format
+msgid "Skipped %(count)s organization(s) already stored."
+msgstr "%(count)s organisation(s) déjà enregistrée(s), ignorée(s)."
+
+#: admin/organization.py
+#, python-format
+msgid "No provider result for: %(codes)s"
+msgstr "Aucun résultat des fournisseurs pour : %(codes)s"
+
+#: admin/organization.py models/timeline.py
+msgid "Timeline"
+msgstr "Chronologie"
+
+#: admin/organization.py
+msgid "Invalid list filter parameters."
+msgstr "Les filtres de la liste ne sont pas valides."
+
+#: admin/organization.py models/data.py
+msgid "Data"
+msgstr "Données"
+
+#: admin/organization.py models/relation.py
+msgid "Relations"
+msgstr "Relations"
+
+#: admin/organization.py models/event.py
+msgid "Events"
+msgstr "Événements"
+
+#: admin/organization.py models/document.py
+msgid "Documents"
+msgstr "Documents"
+
+#: admin/organization.py models/person.py
+msgid "Persons"
+msgstr "Personnes"
+
+#: admin/organization.py
+msgid "Person addresses"
+msgstr "Adresses de personnes"
+
+#: admin/organization.py
+msgid "Stakeholders"
+msgstr "Parties prenantes"
+
+#: admin/organization.py models/feature.py
+msgid "Feature managers"
+msgstr "Droits sur les fonctionnalités"
+
+#: admin/organization.py
+msgid "Integrations"
+msgstr "Intégrations"
+
+#: admin/organization.py
+msgid "Integration values"
+msgstr "Valeurs d’intégration"
+
+#: admin/organization.py
+msgid "Related objects"
+msgstr "Objets liés"
+
+#: admin/organization.py models/extraction.py
+msgid "Extraction proposals"
+msgstr "Propositions d’extraction"
+
+#: admin/organization.py
+msgid "Search Organization"
+msgstr "Chercher une organisation"
+
+#: admin/organization.py
+msgid "You do not have permission to add data."
+msgstr "Vous n’avez pas le droit d’ajouter des données."
+
+#: admin/organization.py
+msgid "Data type name is too long."
+msgstr "Le nom du type de donnée est trop long."
+
+#: admin/organization.py
+msgid "An open data of this type already exists for this organization."
+msgstr "Une donnée en cours de ce type existe déjà pour cette organisation."
+
+#: admin/organization.py
+msgid "Data added."
+msgstr "Donnée ajoutée."
+
+#: admin/organization.py
+msgid "Add data"
+msgstr "Ajouter une donnée"
+
+#: admin/organization.py admin/reference.py forms/organization.py
+#: models/organization.py models/person.py models/reference.py
+#: models/virtuals/person.py
+#: templates/django_organizationatlas/organization_detail.html
+msgid "Code"
+msgstr "Code"
+
+#: admin/organization.py forms/organization.py models/reference.py
+msgid "Category"
+msgstr "Catégorie"
+
+#: admin/organization.py
+msgid "Add"
+msgstr "Ajouter"
+
+#: admin/organization.py
+msgid "Unknown reference."
+msgstr "Référence inconnue."
+
+#: admin/organization.py
+msgid "Favicon"
+msgstr "Favicon"
+
+#: admin/organization.py
+msgid "Logo"
+msgstr "Logo"
+
+#: admin/organization.py
+msgid "Primary color"
+msgstr "Couleur principale"
+
+#: admin/organization.py
+msgid "Secondary color"
+msgstr "Couleur secondaire"
+
+#: admin/organization.py
+msgid "Element"
+msgstr "Élément"
+
+#: admin/organization.py
+#, python-format
+msgid "Saved %(created)s events. %(updated)s updated. %(skipped)s already stored."
+msgstr "%(created)s événements enregistrés, %(updated)s mis à jour, %(skipped)s déjà présents."
+
+#: admin/organization.py
+#, python-format
+msgid "Saved %(created)s documents. %(updated)s updated. %(skipped)s already stored."
+msgstr "%(created)s documents enregistrés, %(updated)s mis à jour, %(skipped)s déjà présents."
+
+#: admin/organization.py
+#, python-format
+msgid "Saved %(created)s persons. %(updated)s updated. %(skipped)s already stored."
+msgstr "%(created)s personnes enregistrées, %(updated)s mises à jour, %(skipped)s déjà présentes."
+
+#: admin/organization.py
+msgid "Officer"
+msgstr "Dirigeant"
+
+#: admin/organization.py library_texts.py models/data.py models/document.py
+#: models/event.py models/timeline.py
+msgid "Date"
+msgstr "Date"
+
+#: admin/organization.py forms/organization.py library_texts.py
+#: models/temporal.py
+msgid "Valid from"
+msgstr "Valide depuis"
+
+#: admin/organization.py forms/organization.py library_texts.py
+#: models/temporal.py
+msgid "Valid to"
+msgstr "Valide jusqu’au"
+
+#: admin/organization.py admin/person.py admin/virtuals/person.py
+#: library_texts.py models/virtuals/person.py
+msgid "Birth date"
+msgstr "Date de naissance"
+
+#: admin/organization.py models/virtuals/provider.py
+msgid "Provider"
+msgstr "Fournisseur"
+
+#: admin/party.py
+msgid "To complete"
+msgstr "À compléter"
+
+#: admin/party.py
+msgid "Known"
+msgstr "Connu"
+
+#: admin/party.py
+msgid "Party"
+msgstr "Partie"
+
+#: admin/party.py
+msgid "What the source says of the place"
+msgstr "Ce que la source dit du lieu"
+
+#: admin/person.py forms/person.py models/person.py
+msgid "Gender"
+msgstr "Genre"
+
+#: admin/person.py
+#, python-format
+msgid "%(created)s created and %(updated)s updated records."
+msgstr "%(created)s fiches créées, %(updated)s mises à jour."
+
+#: admin/person.py
+#, python-format
+msgid "%(count)s roles have no clear organization. Find them in the party roles, with the filter “To complete”."
+msgstr "%(count)s rôles n’ont pas d’organisation certaine. Retrouvez-les dans les rôles des parties, avec le filtre « À compléter »."
+
+#: admin/person.py
+msgid "Role held"
+msgstr "Rôle exercé"
+
+#: admin/person.py
+msgid "Roles held"
+msgstr "Rôles exercés"
+
+#: admin/person.py
+msgid "Refresh from sources"
+msgstr "Actualiser depuis les sources"
+
+#: admin/person.py forms/extraction.py models/person.py
+msgid "Person"
+msgstr "Personne"
+
+#: admin/person.py
+msgid "To tell namesakes apart"
+msgstr "Pour distinguer les homonymes"
+
+#: admin/person.py
+msgid "No source knows this person. Add an identifier, such as its Wikidata code, to the data."
+msgstr "Aucune source ne connaît cette personne. Ajoutez un identifiant aux données, par exemple son code Wikidata."
+
+#: admin/person.py models/organization.py
+#: templates/django_organizationatlas/organization_list.html
+msgid "Organizations"
+msgstr "Organisations"
+
+#: admin/reference.py
+#, python-format
+msgid "Imported %(created)s created and %(updated)s updated rows."
+msgstr "Import terminé : %(created)s lignes créées, %(updated)s mises à jour."
+
+#: admin/reference.py
+msgid "Import from library"
+msgstr "Importer depuis la bibliothèque"
+
+#: admin/reference.py admin/virtuals/reference.py
+msgid "You do not have permission to import data."
+msgstr "Vous n’avez pas le droit d’importer des données."
+
+#: admin/reference.py
+msgid "Unknown fixture."
+msgstr "Jeu de données inconnu."
+
+#: admin/reference.py
+#, python-format
+msgid "Load or reload %(path)s?"
+msgstr "Charger ou recharger %(path)s ?"
+
+#: admin/reference.py models/reference.py
+msgid "References"
+msgstr "Références"
+
+#: admin/reference.py
+#, python-format
+msgid "%(count)s roles follow the new variants."
+msgstr "%(count)s rôles suivent les nouvelles variantes."
+
+#: admin/reference.py forms/organization.py
+msgid "Used count"
+msgstr "Nombre d’utilisations"
+
+#: admin/reference.py
+msgid "Catalog"
+msgstr "Catalogue"
+
+#: admin/reference.py
+msgid "Import from CSV"
+msgstr "Importer un CSV"
+
+#: admin/reference.py
+msgid "CSV file must be encoded in UTF-8."
+msgstr "Le fichier CSV doit être encodé en UTF-8."
+
+#: admin/related_object.py
+msgid "Object"
+msgstr "Objet"
+
+#: admin/related_object.py
+msgid "Timestamps"
+msgstr "Horodatage"
+
+#: admin/virtuals/organization.py
+msgid "Create Organization"
+msgstr "Créer l’organisation"
+
+#: admin/virtuals/organization.py
+msgid "Duplicate Organization"
+msgstr "Dupliquer l’organisation"
+
+#: admin/virtuals/organization.py
+msgid "Show Organization"
+msgstr "Voir l’organisation"
+
+#: admin/virtuals/organization.py
+msgid "Show Organizations"
+msgstr "Voir les organisations"
+
+#: admin/virtuals/organization.py
+msgid "Backend"
+msgstr "Moteur"
+
+#: admin/virtuals/organization.py
+msgid "Backend name"
+msgstr "Nom du moteur"
+
+#: admin/virtuals/person.py
+msgid "Search a name in every source of persons."
+msgstr "Cherchez un nom dans toutes les sources de personnes."
+
+#: admin/virtuals/person.py
+msgid "Import this person"
+msgstr "Importer cette personne"
+
+#: admin/virtuals/person.py
+msgid "Show Person"
+msgstr "Voir la personne"
+
+#: admin/virtuals/person.py
+msgid "Page"
+msgstr "Page"
+
+#: admin/virtuals/reference.py
+msgid "Load"
+msgstr "Charger"
+
+#: apps.py
+msgid "Organization Atlas"
+msgstr "Atlas des organisations"
+
+#: forms/extraction.py
+msgid "Reject reason"
+msgstr "Motif du rejet"
+
+#: forms/extraction.py
+msgid "Why this proposal should not be applied."
+msgstr "Pourquoi cette proposition ne doit pas être appliquée."
+
+#: forms/organization.py models/virtuals/provider.py
+msgid "Providers"
+msgstr "Fournisseurs"
+
+#: forms/organization.py
+msgid "Leave empty to use all available providers."
+msgstr "Laissez vide pour utiliser tous les fournisseurs disponibles."
+
+#: forms/organization.py
+msgid "Run as a task"
+msgstr "Lancer en tâche de fond"
+
+#: forms/organization.py
+msgid "Queue the operation instead of running it now."
+msgstr "Met l’opération en file d’attente au lieu de la lancer maintenant."
+
+#: forms/organization.py models/reference.py
+msgid "Source category"
+msgstr "Catégorie source"
+
+#: forms/organization.py models/reference.py
+msgid "Default value"
+msgstr "Valeur par défaut"
+
+#: forms/organization.py models/reference.py
+msgid "Characteristics"
+msgstr "Caractéristiques"
+
+#: forms/organization.py models/reference.py
+msgid "Priority"
+msgstr "Priorité"
+
+#: forms/organization.py models/source.py
+msgid "Country Code"
+msgstr "Code pays"
+
+#: forms/organization.py models/data.py models/document.py
+#: models/virtuals/reference.py
+msgid "File"
+msgstr "Fichier"
+
+#: forms/organization.py models/data.py
+msgid "Main"
+msgstr "Principal"
+
+#: forms/organization.py models/temporal.py
+msgid "Date from which the information is valid (depuis)"
+msgstr "Date à partir de laquelle l’information est valide (depuis)"
+
+#: forms/organization.py models/temporal.py
+msgid "Date until which the information was valid (jusqu'au, empty = still current)"
+msgstr "Date jusqu’à laquelle l’information était valide (vide = toujours en cours)"
+
+#: forms/organization.py models/temporal.py
+msgid "'Valid to' cannot be earlier than 'Valid from'."
+msgstr "« Valide jusqu’au » ne peut pas précéder « Valide depuis »."
+
+#: forms/organization.py
+msgid "Select at least one action."
+msgstr "Sélectionnez au moins une action."
+
+#: forms/person.py models/person.py
+msgid "Type"
+msgstr "Type"
+
+#: forms/person.py
+msgid "Not specified"
+msgstr "Non précisé"
+
+#: forms/reference.py
+msgid "CSV file"
+msgstr "Fichier CSV"
+
+#: forms/reference.py
+msgid "Expected columns: category;code;description;country_code;source"
+msgstr "Colonnes attendues : category;code;description;country_code;source"
+
+#: library_texts.py
+msgid "Data source"
+msgstr "Source des données"
+
+#: library_texts.py models/data.py models/reference.py
+msgid "Reference"
+msgstr "Référence"
+
+#: library_texts.py
+msgid "Source field"
+msgstr "Champ source"
+
+#: library_texts.py models/reference.py
+msgid "Country code"
+msgstr "Code pays"
+
+#: library_texts.py
+msgid "Address JSON"
+msgstr "Adresse (JSON)"
+
+#: library_texts.py
+msgid "Organizationatlas ID"
+msgstr "Identifiant Organizationatlas"
+
+#: library_texts.py
+msgid "Backend display name"
+msgstr "Nom affiché du moteur"
+
+#: library_texts.py
+msgid "Simple backend name (e.g., insee)"
+msgstr "Nom court du moteur (par exemple insee)"
+
+#: library_texts.py
+msgid "SIREN"
+msgstr "SIREN"
+
+#: library_texts.py
+msgid "SIREN number (9 digits, French organization identifier)"
+msgstr "Numéro SIREN (9 chiffres, identifiant d’une organisation française)"
+
+#: library_texts.py
+msgid "SIRET"
+msgstr "SIRET"
+
+#: library_texts.py
+msgid "SIRET number (14 digits, French establishment identifier)"
+msgstr "Numéro SIRET (14 chiffres, identifiant d’un établissement français)"
+
+#: library_texts.py
+msgid "NIC"
+msgstr "NIC"
+
+#: library_texts.py
+msgid "Establishment NIC, the last five digits of the SIRET"
+msgstr "NIC de l’établissement : les cinq derniers chiffres du SIRET"
+
+#: library_texts.py
+msgid "RNA"
+msgstr "RNA"
+
+#: library_texts.py
+msgid "RNA number (W + 9 digits, French association identifier)"
+msgstr "Numéro RNA (W + 9 chiffres, identifiant d’une association française)"
+
+#: library_texts.py
+msgid "ISIN"
+msgstr "ISIN"
+
+#: library_texts.py
+msgid "ISIN code of a listed organization"
+msgstr "Code ISIN d’une organisation cotée"
+
+#: library_texts.py
+msgid "Ticker"
+msgstr "Mnémonique boursier"
+
+#: library_texts.py
+msgid "Market ticker of a listed organization"
+msgstr "Mnémonique boursier d’une organisation cotée"
+
+#: library_texts.py
+msgid "Core business"
+msgstr "Activité principale"
+
+#: library_texts.py
+msgid "APE code (French activity code, NAF)"
+msgstr "Code APE (activité, nomenclature NAF)"
+
+#: library_texts.py
+msgid "Ape noun"
+msgstr "Nomenclature APE"
+
+#: library_texts.py
+msgid "APE nomenclature (e.g., NAFRev2)"
+msgstr "Nomenclature APE (par exemple NAFRev2)"
+
+#: library_texts.py
+msgid "Legal form"
+msgstr "Forme juridique"
+
+#: library_texts.py
+msgid "Legal form code or description"
+msgstr "Code ou libellé de la forme juridique"
+
+#: library_texts.py
+msgid "Organization category"
+msgstr "Catégorie d’organisation"
+
+#: library_texts.py
+msgid "Organization size category (PME, ETI, GE, MIC)"
+msgstr "Catégorie de taille (PME, ETI, GE, MIC)"
+
+#: library_texts.py
+msgid "Headcount bracket"
+msgstr "Tranche d’effectifs"
+
+#: library_texts.py
+msgid "Employee headcount bracket code (INSEE tranche d'effectifs)"
+msgstr "Code de la tranche d’effectifs salariés (INSEE)"
+
+#: library_texts.py
+msgid "Registry type"
+msgstr "Type de registre"
+
+#: library_texts.py
+msgid "Registry authority"
+msgstr "Autorité du registre"
+
+#: library_texts.py
+msgid "Since"
+msgstr "Depuis"
+
+#: library_texts.py
+msgid "Organization creation date"
+msgstr "Date de création de l’organisation"
+
+#: library_texts.py
+msgid "Headquarters"
+msgstr "Siège"
+
+#: library_texts.py
+msgid "Whether the returned address is the registered headquarters"
+msgstr "Indique si l’adresse renvoyée est celle du siège"
+
+#: library_texts.py
+msgid "Organization type"
+msgstr "Type d’organisation"
+
+#: library_texts.py
+msgid "Functional type inferred from the registry, such as association"
+msgstr "Type fonctionnel déduit du registre, par exemple association"
+
+#: library_texts.py
+msgid "Stakeholder kind"
+msgstr "Nature des parties prenantes"
+
+#: library_texts.py
+msgid "Name of the holders inferred from the legal form, such as shareholder or associate"
+msgstr "Nom des détenteurs déduit de la forme juridique, par exemple actionnaire ou associé"
+
+#: library_texts.py
+msgid "Stock kind"
+msgstr "Nature des titres"
+
+#: library_texts.py
+msgid "Instrument inferred from the legal form, such as shares or voice"
+msgstr "Titre déduit de la forme juridique, par exemple actions ou voix"
+
+#: library_texts.py
+msgid "Regulated financial publications"
+msgstr "Publications financières réglementées"
+
+#: library_texts.py
+msgid "Document type"
+msgstr "Type de document"
+
+#: library_texts.py
+msgid "Document type, such as balo"
+msgstr "Type de document, par exemple balo"
+
+#: library_texts.py
+msgid "Date the source published the document"
+msgstr "Date de publication du document par la source"
+
+#: library_texts.py models/document.py
+msgid "Short resume of the document"
+msgstr "Court résumé du document"
+
+#: library_texts.py
+msgid "Publisher identifier of the document"
+msgstr "Identifiant du document chez l’éditeur"
+
+#: library_texts.py
+msgid "Filename"
+msgstr "Nom du fichier"
+
+#: library_texts.py
+msgid "File URL"
+msgstr "URL du fichier"
+
+#: library_texts.py
+msgid "Address used to download the document file"
+msgstr "Adresse de téléchargement du document"
+
+#: library_texts.py
+msgid "Legal publications"
+msgstr "Publications légales"
+
+#: library_texts.py
+msgid "Event type"
+msgstr "Type d’événement"
+
+#: library_texts.py
+msgid "Event type, such as collective or modification"
+msgstr "Type d’événement, par exemple collective ou modification"
+
+#: library_texts.py
+msgid "Date the source published the event"
+msgstr "Date de publication de l’événement par la source"
+
+#: library_texts.py
+msgid "Publisher identifier of the event"
+msgstr "Identifiant de l’événement chez l’éditeur"
+
+#: library_texts.py models/event.py models/virtuals/person.py
+msgid "URL"
+msgstr "URL"
+
+#: library_texts.py models/event.py
+msgid "Public page of the event"
+msgstr "Page publique de l’événement"
+
+#: library_texts.py
+msgid "Address used to download the event document"
+msgstr "Adresse de téléchargement du document de l’événement"
+
+#: library_texts.py
+msgid "Legal documents"
+msgstr "Actes juridiques"
+
+#: library_texts.py
+msgid "Accounting documents"
+msgstr "Documents comptables"
+
+#: library_texts.py
+msgid "Officers"
+msgstr "Dirigeants"
+
+#: library_texts.py models/feature.py models/party_role.py
+msgid "Role"
+msgstr "Rôle"
+
+#: library_texts.py
+msgid "Office held, such as chair or manager"
+msgstr "Fonction exercée, par exemple président ou gérant"
+
+#: library_texts.py
+msgid "Role code"
+msgstr "Code du rôle"
+
+#: library_texts.py
+msgid "Provider code of the office"
+msgstr "Code de la fonction chez le fournisseur"
+
+#: library_texts.py
+msgid "First name"
+msgstr "Prénom"
+
+#: library_texts.py
+msgid "Last name"
+msgstr "Nom de famille"
+
+#: library_texts.py
+msgid "Entity name"
+msgstr "Nom de l’entité"
+
+#: library_texts.py
+msgid "Name when the officer is a legal entity"
+msgstr "Nom lorsque le dirigeant est une personne morale"
+
+#: library_texts.py
+msgid "Date the office took effect"
+msgstr "Date de prise de fonction"
+
+#: library_texts.py
+msgid "Date the office ended. Empty while the mandate is current"
+msgstr "Date de fin de fonction. Vide tant que le mandat est en cours"
+
+#: library_texts.py
+msgid "Active"
+msgstr "Actif"
+
+#: library_texts.py
+msgid "Represented SIREN"
+msgstr "SIREN représenté"
+
+#: library_texts.py
+msgid "SIREN when the officer is a legal entity"
+msgstr "SIREN lorsque le dirigeant est une personne morale"
+
+#: library_texts.py
+msgid "Ultimate beneficial owners"
+msgstr "Bénéficiaires effectifs"
+
+#: library_texts.py
+msgid "Date the beneficial ownership started"
+msgstr "Date de début de la qualité de bénéficiaire effectif"
+
+#: library_texts.py
+msgid "Date the ownership ended. Empty while it is current"
+msgstr "Date de fin. Vide tant que la situation est en cours"
+
+#: library_texts.py models/party_role.py models/stakeholder.py
+msgid "Percentage"
+msgstr "Pourcentage"
+
+#: library_texts.py
+msgid "Share of capital held, from 0 to 100"
+msgstr "Part du capital détenue, de 0 à 100"
+
+#: library_texts.py
+msgid "Voting percentage"
+msgstr "Pourcentage de vote"
+
+#: library_texts.py
+msgid "Share of voting rights held, from 0 to 100"
+msgstr "Part des droits de vote détenue, de 0 à 100"
+
+#: managers/data.py
+msgid "Associate the existing data type with a category or create the category-specific type first."
+msgstr "Associez d’abord le type de donnée existant à une catégorie, ou créez le type propre à cette catégorie."
+
+#: managers/timeline.py
+msgid "Mandate start"
+msgstr "Début du mandat"
+
+#: managers/timeline.py
+msgid "Mandate end"
+msgstr "Fin du mandat"
+
+#: models/address.py
+msgid "Organization this address belongs to"
+msgstr "Organisation à laquelle appartient cette adresse"
+
+#: models/address.py models/data.py
+msgid "Owner type"
+msgstr "Type de propriétaire"
+
+#: models/address.py
+msgid "Organization or person this address belongs to"
+msgstr "Organisation ou personne à laquelle appartient cette adresse"
+
+#: models/address.py models/data.py
+msgid "Owner ID"
+msgstr "Identifiant du propriétaire"
+
+#: models/address.py
+msgid "ID of the organization or person this address belongs to"
+msgstr "Identifiant de l’organisation ou de la personne à laquelle appartient cette adresse"
+
+#: models/address.py
+msgid "Organization or person address"
+msgstr "Adresse d’organisation ou de personne"
+
+#: models/address.py
+msgid "Is headquarters"
+msgstr "Siège"
+
+#: models/address.py
+msgid "Whether this address is the organization's headquarters"
+msgstr "Indique si cette adresse est le siège de l’organisation"
+
+#: models/address.py
+msgid "Addresses"
+msgstr "Adresses"
+
+#: models/address.py
+msgid "The person has no role in this organization."
+msgstr "Cette personne n’a aucun rôle dans cette organisation."
+
+#: models/address.py
+msgid "A person address is not a headquarters."
+msgstr "L’adresse d’une personne n’est pas un siège."
+
+#: models/address.py
+msgid "Address owner must be an organization or a person."
+msgstr "Le propriétaire de l’adresse doit être une organisation ou une personne."
+
+#: models/address.py
+msgid "Address owner must be this organization."
+msgstr "Le propriétaire de l’adresse doit être cette organisation."
+
+#: models/address.py models/temporal.py
+msgid "An open record already exists for this key. Close it (set 'Valid to') before inserting a new version."
+msgstr "Une fiche en cours existe déjà pour cette clé. Clôturez-la (renseignez « Valide jusqu’au ») avant d’ajouter une nouvelle version."
+
+#: models/data.py
+msgid "String"
+msgstr "Texte"
+
+#: models/data.py
+msgid "Integer"
+msgstr "Entier"
+
+#: models/data.py
+msgid "Float"
+msgstr "Nombre décimal"
+
+#: models/data.py
+msgid "Boolean"
+msgstr "Booléen"
+
+#: models/data.py
+msgid "JSON"
+msgstr "JSON"
+
+#: models/data.py
+msgid "Image"
+msgstr "Image"
+
+#: models/data.py
+msgid "Data Type"
+msgstr "Type de donnée"
+
+#: models/data.py
+msgid "Type of data (e.g., denomination, siren, capital, employees)"
+msgstr "Type de donnée (par exemple dénomination, siren, capital, effectif)"
+
+#: models/data.py
+msgid "Value Type"
+msgstr "Type de valeur"
+
+#: models/data.py
+msgid "Type of the value (str, int, float, bool, date, json, image, file)"
+msgstr "Type de la valeur (str, int, float, bool, date, json, image, file)"
+
+#: models/data.py models/reference.py
+msgid "Reference category"
+msgstr "Catégorie de référence"
+
+#: models/data.py
+msgid "Data Types"
+msgstr "Types de données"
+
+#: models/data.py
+msgid "Resolve conflicting active data before assigning this category."
+msgstr "Corrigez les données en cours qui se contredisent avant d’attribuer cette catégorie."
+
+#: models/data.py
+msgid "Type of the object this data belongs to"
+msgstr "Type de l’objet auquel appartient cette donnée"
+
+#: models/data.py
+msgid "ID of the object this data belongs to"
+msgstr "Identifiant de l’objet auquel appartient cette donnée"
+
+#: models/data.py
+msgid "Shared data type. Its value type applies to every record."
+msgstr "Type de donnée partagé. Son type de valeur s’applique à toutes les fiches."
+
+#: models/data.py
+msgid "Data value"
+msgstr "Valeur de la donnée"
+
+#: models/data.py
+msgid "File or image associated with this data."
+msgstr "Fichier ou image associé à cette donnée."
+
+#: models/data.py
+msgid "Whether this data is marked as main."
+msgstr "Indique si cette donnée est la principale."
+
+#: models/data.py
+msgid "Reference this data belongs to"
+msgstr "Référence à laquelle appartient cette donnée"
+
+#: models/data.py
+msgid "A file is required."
+msgstr "Un fichier est obligatoire."
+
+#: models/data.py
+msgid "Leave value empty for files."
+msgstr "Laissez la valeur vide pour un fichier."
+
+#: models/data.py
+msgid "Files require a file or image type."
+msgstr "Un fichier demande un type « fichier » ou « image »."
+
+#: models/data.py models/integration.py
+msgid "A value is required."
+msgstr "Une valeur est obligatoire."
+
+#: models/data.py
+msgid "Value does not match the declared data type."
+msgstr "La valeur ne correspond pas au type de donnée déclaré."
+
+#: models/data.py
+msgid "This value is already saved for the current period."
+msgstr "Cette valeur est déjà enregistrée pour la période en cours."
+
+#: models/data.py
+msgid "This data belongs to another type of object."
+msgstr "Cette donnée appartient à un autre type d’objet."
+
+#: models/data.py
+msgid "The owner of this data does not exist."
+msgstr "Le propriétaire de cette donnée n’existe pas."
+
+#: models/data.py
+msgid "Cannot close a data period before its start date."
+msgstr "Une période ne peut pas être clôturée avant sa date de début."
+
+#: models/data.py
+msgid "Organization data"
+msgstr "Donnée d’organisation"
+
+#: models/data.py
+msgid "Person data"
+msgstr "Donnée de personne"
+
+#: models/document.py
+msgid "Organization this document belongs to"
+msgstr "Organisation à laquelle appartient ce document"
+
+#: models/document.py
+msgid "Document Type"
+msgstr "Type de document"
+
+#: models/document.py
+msgid "Type of document (e.g., bodacc, kbis, balo)"
+msgstr "Type de document (par exemple bodacc, kbis, balo)"
+
+#: models/document.py
+msgid "Document title"
+msgstr "Titre du document"
+
+#: models/document.py
+msgid "Document date"
+msgstr "Date du document"
+
+#: models/document.py
+msgid "Stored document file"
+msgstr "Fichier du document enregistré"
+
+#: models/document.py
+msgid "Names, dates, figures and events kept for search"
+msgstr "Noms, dates, chiffres et événements conservés pour la recherche"
+
+#: models/event.py
+msgid "Organization this event belongs to"
+msgstr "Organisation concernée par cet événement"
+
+#: models/event.py
+msgid "Event Type"
+msgstr "Type d’événement"
+
+#: models/event.py
+msgid "Type of event (e.g., status_change, modification, capital_change)"
+msgstr "Type d’événement (par exemple status_change, modification, capital_change)"
+
+#: models/event.py
+msgid "Event title"
+msgstr "Titre de l’événement"
+
+#: models/event.py
+msgid "Event date"
+msgstr "Date de l’événement"
+
+#: models/event.py
+msgid "Event description"
+msgstr "Description de l’événement"
+
+#: models/event.py
+msgid "Document published with the event"
+msgstr "Document publié avec l’événement"
+
+#: models/event.py
+msgid "Names, dates, figures and officer mandates kept for search"
+msgstr "Noms, dates, chiffres et mandats des dirigeants conservés pour la recherche"
+
+#: models/extraction.py
+msgid "Add person"
+msgstr "Ajouter une personne"
+
+#: models/extraction.py
+msgid "Add event"
+msgstr "Ajouter un événement"
+
+#: models/extraction.py
+msgid "Add officer"
+msgstr "Ajouter un dirigeant"
+
+#: models/extraction.py
+msgid "Close officer"
+msgstr "Clôturer un mandat de dirigeant"
+
+#: models/extraction.py
+msgid "Update officer"
+msgstr "Mettre à jour un dirigeant"
+
+#: models/extraction.py
+msgid "Add stakeholder"
+msgstr "Ajouter une partie prenante"
+
+#: models/extraction.py
+msgid "Keep unclassified fact"
+msgstr "Conserver un fait non classé"
+
+#: models/extraction.py
+msgid "Organization concerned by the proposal"
+msgstr "Organisation concernée par la proposition"
+
+#: models/extraction.py models/proof.py
+msgid "Extracted from type"
+msgstr "Type de l’objet source"
+
+#: models/extraction.py
+msgid "Document or event this proposal was extracted from"
+msgstr "Document ou événement dont cette proposition est extraite"
+
+#: models/extraction.py models/proof.py
+msgid "Extracted from ID"
+msgstr "Identifiant de l’objet source"
+
+#: models/extraction.py
+msgid "ID of the document or event this proposal was extracted from"
+msgstr "Identifiant du document ou de l’événement dont cette proposition est extraite"
+
+#: models/extraction.py
+msgid "Action"
+msgstr "Action"
+
+#: models/extraction.py
+msgid "What applying the proposal would do"
+msgstr "Ce que ferait l’application de la proposition"
+
+#: models/extraction.py
+msgid "Applied"
+msgstr "Appliquée"
+
+#: models/extraction.py
+msgid "Whether the proposal has been applied"
+msgstr "Indique si la proposition a été appliquée"
+
+#: models/extraction.py
+msgid "Short description of the proposal"
+msgstr "Courte description de la proposition"
+
+#: models/extraction.py
+msgid "Payload"
+msgstr "Contenu"
+
+#: models/extraction.py
+msgid "Values that would be written if the proposal is applied"
+msgstr "Valeurs qui seraient enregistrées si la proposition est appliquée"
+
+#: models/extraction.py
+msgid "Source page"
+msgstr "Page source"
+
+#: models/extraction.py
+msgid "Page of the document where the fact was found"
+msgstr "Page du document où le fait a été trouvé"
+
+#: models/extraction.py
+msgid "Source text"
+msgstr "Texte source"
+
+#: models/extraction.py
+msgid "Excerpt that supports the proposal"
+msgstr "Extrait qui appuie la proposition"
+
+#: models/extraction.py
+msgid "Fingerprint"
+msgstr "Empreinte"
+
+#: models/extraction.py
+msgid "Stable key used to avoid proposing the same action twice"
+msgstr "Clé stable qui évite de proposer deux fois la même action"
+
+#: models/extraction.py
+msgid "Target type"
+msgstr "Type de la cible"
+
+#: models/extraction.py
+msgid "Model that applying the proposal would create or update"
+msgstr "Modèle que la proposition créerait ou modifierait"
+
+#: models/extraction.py
+msgid "Target ID"
+msgstr "Identifiant de la cible"
+
+#: models/extraction.py
+msgid "Existing record to update, empty when applying would create one"
+msgstr "Fiche existante à modifier, vide si la proposition en crée une"
+
+#: models/extraction.py
+msgid "Extraction proposal"
+msgstr "Proposition d’extraction"
+
+#: models/extraction.py
+msgid "A proposal needs a document or an event."
+msgstr "Une proposition doit avoir un document ou un événement."
+
+#: models/extraction.py
+msgid "A target ID needs a target type."
+msgstr "Un identifiant de cible demande un type de cible."
+
+#: models/feature.py
+msgid "Administrator"
+msgstr "Administrateur"
+
+#: models/feature.py
+msgid "Manager"
+msgstr "Gestionnaire"
+
+#: models/feature.py
+msgid "User"
+msgstr "Utilisateur"
+
+#: models/feature.py
+msgid "No access"
+msgstr "Aucun accès"
+
+#: models/feature.py
+msgid "Only the data concerning me"
+msgstr "Seulement les données qui me concernent"
+
+#: models/feature.py
+msgid "Read all data"
+msgstr "Lire toutes les données"
+
+#: models/feature.py
+msgid "Create and edit"
+msgstr "Créer et modifier"
+
+#: models/feature.py
+msgid "Export data"
+msgstr "Exporter les données"
+
+#: models/feature.py
+msgid "Full management"
+msgstr "Gestion complète"
+
+#: models/feature.py
+msgid "Organization this feature belongs to"
+msgstr "Organisation à laquelle appartient cette fonctionnalité"
+
+#: models/feature.py
+msgid "Feature"
+msgstr "Fonctionnalité"
+
+#: models/feature.py
+msgid "Reference tagged as a feature"
+msgstr "Référence de la catégorie fonctionnalité"
+
+#: models/feature.py
+msgid "Role this configuration applies to"
+msgstr "Rôle auquel s’applique cette configuration"
+
+#: models/feature.py models/integration.py
+msgid "Enabled"
+msgstr "Activé"
+
+#: models/feature.py
+msgid "Whether this feature is enabled for the role"
+msgstr "Indique si cette fonctionnalité est activée pour le rôle"
+
+#: models/feature.py
+msgid "Level"
+msgstr "Niveau"
+
+#: models/feature.py
+msgid "10 involved, 20 viewer, 30 contributor, 40 exporter, 50 manager. A higher level includes the lower ones."
+msgstr "10 personne concernée, 20 lecteur, 30 contributeur, 40 exportateur, 50 gestionnaire. Un niveau inclut ceux qui le précèdent."
+
+#: models/feature.py
+msgid "Feature manager"
+msgstr "Droit sur une fonctionnalité"
+
+#: models/feature.py
+msgid "Reference must belong to the 'feature' category."
+msgstr "La référence doit appartenir à la catégorie « feature »."
+
+#: models/grouping.py models/reference.py models/virtuals/provider.py
+msgid "Name"
+msgstr "Nom"
+
+#: models/grouping.py
+msgid "Name of the grouping, for example Indivision Durand"
+msgstr "Nom du groupement, par exemple Indivision Durand"
+
+#: models/grouping.py
+msgid "Kind"
+msgstr "Nature"
+
+#: models/grouping.py
+msgid "Kind of grouping, for example an indivision"
+msgstr "Nature du groupement, par exemple une indivision"
+
+#: models/grouping.py
+msgid "Grouping"
+msgstr "Groupement"
+
+#: models/grouping.py
+msgid "Groupings"
+msgstr "Groupements"
+
+#: models/grouping.py
+msgid "Reference must belong to the 'Grouping' category."
+msgstr "La référence doit appartenir à la catégorie « Grouping »."
+
+#: models/integration.py
+msgid "Organization this integration belongs to"
+msgstr "Organisation à laquelle appartient cette intégration"
+
+#: models/integration.py models/reference.py
+msgid "Integration"
+msgstr "Intégration"
+
+#: models/integration.py
+msgid "Integration used by the organization"
+msgstr "Intégration utilisée par l’organisation"
+
+#: models/integration.py
+msgid "Whether this integration is enabled for the organization"
+msgstr "Indique si cette intégration est activée pour l’organisation"
+
+#: models/integration.py
+msgid "Organization integration"
+msgstr "Intégration d’organisation"
+
+#: models/integration.py
+msgid "Organization integrations"
+msgstr "Intégrations d’organisation"
+
+#: models/integration.py models/reference.py
+msgid "Reference must belong to the 'Integration' category."
+msgstr "La référence doit appartenir à la catégorie « Integration »."
+
+#: models/integration.py
+msgid "Organization integration this value belongs to"
+msgstr "Intégration à laquelle appartient cette valeur"
+
+#: models/integration.py models/reference.py
+msgid "Field"
+msgstr "Champ"
+
+#: models/integration.py
+msgid "Configuration field this value fills"
+msgstr "Champ de configuration rempli par cette valeur"
+
+#: models/integration.py
+msgid "Value configured by the organization"
+msgstr "Valeur configurée par l’organisation"
+
+#: models/integration.py
+msgid "Organization integration value"
+msgstr "Valeur d’intégration d’organisation"
+
+#: models/integration.py
+msgid "Organization integration values"
+msgstr "Valeurs d’intégration d’organisation"
+
+#: models/integration.py models/reference.py
+msgid "Reference must belong to the 'Integration field' category."
+msgstr "La référence doit appartenir à la catégorie « Integration field »."
+
+#: models/integration.py
+msgid "This field is not required by the selected integration."
+msgstr "L’intégration choisie ne demande pas ce champ."
+
+#: models/match.py
+msgid "To review"
+msgstr "À vérifier"
+
+#: models/match.py
+msgid "Same"
+msgstr "Identiques"
+
+#: models/match.py
+msgid "Different"
+msgstr "Différentes"
+
+#: models/match.py
+msgid "Status"
+msgstr "Statut"
+
+#: models/match.py
+msgid "Answer given for these two records"
+msgstr "Réponse donnée pour ces deux fiches"
+
+#: models/match.py
+msgid "Automatic"
+msgstr "Automatique"
+
+#: models/match.py
+msgid "Confirmed from a shared identifier, without a review"
+msgstr "Confirmé par un identifiant commun, sans vérification"
+
+#: models/match.py
+msgid "Reasons"
+msgstr "Raisons"
+
+#: models/match.py
+msgid "What the two records have in common"
+msgstr "Ce que les deux fiches ont en commun"
+
+#: models/match.py
+msgid "Records already linked to these two are known to be different."
+msgstr "Des fiches déjà reliées à ces deux-là sont connues comme différentes."
+
+#: models/organization.py models/person.py
+msgid "UUID"
+msgstr "UUID"
+
+#: models/organization.py models/person.py
+msgid "Stable public identifier"
+msgstr "Identifiant public stable"
+
+#: models/organization.py models/person.py
+msgid "Same as"
+msgstr "Identique à"
+
+#: models/organization.py
+msgid "First record of the same organization, computed from the confirmed matches"
+msgstr "Première fiche de la même organisation, calculée à partir des rapprochements confirmés"
+
+#: models/organization.py
+msgid "Organization denomination"
+msgstr "Dénomination de l’organisation"
+
+#: models/organization.py
+msgid "Short denomination"
+msgstr "Dénomination courte"
+
+#: models/organization.py
+msgid "Short organization denomination"
+msgstr "Dénomination courte de l’organisation"
+
+#: models/organization.py
+msgid "Abbreviation"
+msgstr "Sigle"
+
+#: models/organization.py
+msgid "Generated from the denomination when left empty. You can replace it."
+msgstr "Généré à partir de la dénomination s’il est laissé vide. Vous pouvez le remplacer."
+
+#: models/organization.py
+msgid "Organization code"
+msgstr "Code de l’organisation"
+
+#: models/organization.py
+msgid "Created as a separate copy of an organization."
+msgstr "Créée comme copie distincte d’une organisation."
+
+#: models/organization.py
+msgid "Named ID"
+msgstr "Identifiant nommé"
+
+#: models/organization.py
+msgid "Organization Type"
+msgstr "Type d’organisation"
+
+#: models/organization.py
+msgid "Functional classification of the legal entity"
+msgstr "Classement fonctionnel de la personne morale"
+
+#: models/organization.py
+#: templates/django_organizationatlas/organization_detail.html
+msgid "Website"
+msgstr "Site web"
+
+#: models/organization.py
+msgid "Organization website"
+msgstr "Site web de l’organisation"
+
+#: models/organization.py
+msgid "Organization resume"
+msgstr "Résumé de l’organisation"
+
+#: models/organization.py
+msgid "Involved access"
+msgstr "Accès des personnes concernées"
+
+#: models/organization.py
+msgid "Authentication options required for involved or guest access. Empty means login is enough."
+msgstr "Options d’authentification exigées pour l’accès des personnes concernées ou invitées. Vide : la connexion suffit."
+
+#: models/organization.py
+msgid "Manager access"
+msgstr "Accès des gestionnaires"
+
+#: models/organization.py
+msgid "Authentication options required for administrators and managers. Empty means login is enough."
+msgstr "Options d’authentification exigées pour les administrateurs et les gestionnaires. Vide : la connexion suffit."
+
+#: models/organization.py
+msgid "Reference must belong to the 'organization_type' category."
+msgstr "La référence doit appartenir à la catégorie « organization_type »."
+
+#: models/organization_match.py models/person_match.py
+msgid "Older of the two records"
+msgstr "La plus ancienne des deux fiches"
+
+#: models/organization_match.py models/person_match.py
+msgid "Newer of the two records"
+msgstr "La plus récente des deux fiches"
+
+#: models/organization_match.py
+msgid "Organization match"
+msgstr "Rapprochement d’organisations"
+
+#: models/organization_match.py
+msgid "Organization matches"
+msgstr "Rapprochements d’organisations"
+
+#: models/party_role.py
+msgid "Subject type"
+msgstr "Type du sujet"
+
+#: models/party_role.py
+msgid "Type of the person, legal entity, or grouping that has this role"
+msgstr "Type de la personne physique, de la personne morale ou du groupement auprès duquel le rôle est exercé"
+
+#: models/party_role.py
+msgid "Subject ID"
+msgstr "Identifiant du sujet"
+
+#: models/party_role.py
+msgid "ID of the subject. Leave the type and the ID empty while it is not known."
+msgstr "Identifiant du sujet. Laissez le type et l’identifiant vides tant qu’il n’est pas connu."
+
+#: models/party_role.py
+msgid "Party type"
+msgstr "Type de la partie"
+
+#: models/party_role.py
+msgid "Type of the natural person, legal entity, or grouping that holds the role"
+msgstr "Type de la personne physique, de la personne morale ou du groupement qui exerce le rôle"
+
+#: models/party_role.py
+msgid "Party ID"
+msgstr "Identifiant de la partie"
+
+#: models/party_role.py
+msgid "ID of the party"
+msgstr "Identifiant de la partie"
+
+#: models/party_role.py
+msgid "Role of the party toward the subject, for example member or representative"
+msgstr "Rôle de la partie envers le sujet, par exemple membre ou représentant"
+
+#: models/party_role.py
+msgid "Main role"
+msgstr "Rôle principal"
+
+#: models/party_role.py
+msgid "Shown before the others. Uncheck it for a committee or a study group, for example."
+msgstr "Affiché avant les autres. Décochez-le pour une commission ou un groupe d’études, par exemple."
+
+#: models/party_role.py
+msgid "Exact title given by the source, such as chair of the board or king of the Belgians"
+msgstr "Titre exact donné par la source, par exemple président du conseil ou roi des Belges"
+
+#: models/party_role.py
+msgid "Share of the party in the subject, from 0 to 100. Empty when the role has no quota."
+msgstr "Part de la partie dans le sujet, de 0 à 100. Vide si le rôle n’a pas de quote-part."
+
+#: models/party_role.py
+msgid "Party role"
+msgstr "Rôle d’une partie"
+
+#: models/party_role.py
+msgid "Party roles"
+msgstr "Rôles des parties"
+
+#: models/party_role.py
+msgid "Give both the type and the ID of the subject, or neither."
+msgstr "Indiquez à la fois le type et l’identifiant du sujet, ou aucun des deux."
+
+#: models/party_role.py
+msgid "A party cannot be linked to itself."
+msgstr "Une partie ne peut pas être liée à elle-même."
+
+#: models/party_role.py
+msgid "Reference must belong to the 'Party role' category."
+msgstr "La référence doit appartenir à la catégorie « Party role »."
+
+#: models/party_role.py
+msgid "Party must be a natural person, a legal entity, or a grouping."
+msgstr "La partie doit être une personne physique, une personne morale ou un groupement."
+
+#: models/person.py
+msgid "Natural person"
+msgstr "Personne physique"
+
+#: models/person.py
+msgid "Legal entity"
+msgstr "Personne morale"
+
+#: models/person.py
+msgid "First record of the same person, computed from the confirmed matches"
+msgstr "Première fiche de la même personne, calculée à partir des rapprochements confirmés"
+
+#: models/person.py
+msgid "Code of the person in the source of this record. Codes of other registers are data."
+msgstr "Code de la personne dans la source de cette fiche. Les codes des autres registres sont des données."
+
+#: models/person.py
+msgid "Natural person or legal entity"
+msgstr "Personne physique ou personne morale"
+
+#: models/person.py
+msgid "Name of the legal entity"
+msgstr "Nom de la personne morale"
+
+#: models/person.py models/virtuals/person.py
+msgid "Usual name"
+msgstr "Nom d’usage"
+
+#: models/person.py
+msgid "Full name to show, when it is not the first name followed by the last name"
+msgstr "Nom complet à afficher, s’il n’est pas le prénom suivi du nom de famille"
+
+#: models/person.py
+msgid "First Name"
+msgstr "Prénom"
+
+#: models/person.py
+msgid "First name of the person"
+msgstr "Prénom de la personne"
+
+#: models/person.py
+msgid "Last Name"
+msgstr "Nom de famille"
+
+#: models/person.py
+msgid "Last name of the person"
+msgstr "Nom de famille de la personne"
+
+#: models/person.py
+msgid "Birth Date"
+msgstr "Date de naissance"
+
+#: models/person.py
+msgid "Birth date of the person, or first day of the period it lies in"
+msgstr "Date de naissance de la personne, ou premier jour de la période où elle se situe"
+
+#: models/person.py models/virtuals/person.py
+msgid "Birth date precision"
+msgstr "Précision de la date de naissance"
+
+#: models/person.py
+msgid "How precisely the birth date is known. Empty means an exact day."
+msgstr "Précision avec laquelle la date de naissance est connue. Vide : jour exact."
+
+#: models/person.py models/virtuals/person.py
+msgid "Death date"
+msgstr "Date de décès"
+
+#: models/person.py
+msgid "Death date of the person, or first day of the period it lies in"
+msgstr "Date de décès de la personne, ou premier jour de la période où elle se situe"
+
+#: models/person.py
+msgid "Death date precision"
+msgstr "Précision de la date de décès"
+
+#: models/person.py
+msgid "How precisely the death date is known. Empty means an exact day."
+msgstr "Précision avec laquelle la date de décès est connue. Vide : jour exact."
+
+#: models/person.py
+msgid "Gender of the natural person."
+msgstr "Genre de la personne physique."
+
+#: models/person.py
+msgid "A legal entity needs a denomination."
+msgstr "Une personne morale doit avoir une dénomination."
+
+#: models/person.py
+msgid "Gender applies to a natural person."
+msgstr "Le genre ne s’applique qu’à une personne physique."
+
+#: models/person.py
+msgid "Reference must belong to a gender category."
+msgstr "La référence doit appartenir à une catégorie de genre."
+
+#: models/person_match.py
+msgid "Person match"
+msgstr "Rapprochement de personnes"
+
+#: models/person_match.py
+msgid "Person matches"
+msgstr "Rapprochements de personnes"
+
+#: models/proof.py
+msgid "Organization this representation belongs to"
+msgstr "Organisation à laquelle appartient cette représentation"
+
+#: models/proof.py
+msgid "Document or event this representation was built from"
+msgstr "Document ou événement dont cette représentation est issue"
+
+#: models/proof.py
+msgid "ID of the document or event this representation was built from"
+msgstr "Identifiant du document ou de l’événement dont cette représentation est issue"
+
+#: models/proof.py
+msgid "Representation ID"
+msgstr "Identifiant de la représentation"
+
+#: models/proof.py
+msgid "Stable identifier of the canonical representation"
+msgstr "Identifiant stable de la représentation canonique"
+
+#: models/proof.py
+msgid "Run ID"
+msgstr "Identifiant d’exécution"
+
+#: models/proof.py
+msgid "Extraction run that produced this representation"
+msgstr "Extraction qui a produit cette représentation"
+
+#: models/proof.py
+msgid "File hash"
+msgstr "Empreinte du fichier"
+
+#: models/proof.py
+msgid "Hash of the source file or event text"
+msgstr "Empreinte du fichier source ou du texte de l’événement"
+
+#: models/proof.py
+msgid "Engine version"
+msgstr "Version du moteur"
+
+#: models/proof.py
+msgid "Extraction engine version that stored this representation"
+msgstr "Version du moteur d’extraction qui a enregistré cette représentation"
+
+#: models/proof.py
+msgid "Representation"
+msgstr "Représentation"
+
+#: models/proof.py
+msgid "Canonical pages stored once for this representation"
+msgstr "Pages canoniques enregistrées une seule fois pour cette représentation"
+
+#: models/proof.py
+msgid "Evidence"
+msgstr "Preuves"
+
+#: models/proof.py
+msgid "Located spans that refer to this representation"
+msgstr "Passages localisés qui renvoient à cette représentation"
+
+#: models/proof.py
+msgid "Extraction representation"
+msgstr "Représentation d’extraction"
+
+#: models/proof.py
+msgid "Extraction representations"
+msgstr "Représentations d’extraction"
+
+#: models/proof.py
+msgid "A representation needs a document or an event."
+msgstr "Une représentation doit avoir un document ou un événement."
+
+#: models/proof.py
+msgid "A representation needs an identifier."
+msgstr "Une représentation doit avoir un identifiant."
+
+#: models/proof.py
+msgid "Saved extraction representations cannot be changed."
+msgstr "Une représentation d’extraction enregistrée ne peut pas être modifiée."
+
+#: models/reference.py
+msgid "Category name, for example ape or legalform"
+msgstr "Nom de la catégorie, par exemple ape ou legalform"
+
+#: models/reference.py
+msgid "ISO country code this category belongs to"
+msgstr "Code pays ISO de cette catégorie"
+
+#: models/reference.py
+msgid "Category label"
+msgstr "Libellé de la catégorie"
+
+#: models/reference.py
+msgid "Unique"
+msgstr "Unique"
+
+#: models/reference.py
+msgid "Whether this category allows only one value."
+msgstr "Indique si cette catégorie n’admet qu’une seule valeur."
+
+#: models/reference.py
+msgid "Reference categories"
+msgstr "Catégories de référence"
+
+#: models/reference.py
+msgid "Resolve active data duplicates before enabling uniqueness."
+msgstr "Corrigez les doublons parmi les données en cours avant d’activer l’unicité."
+
+#: models/reference.py
+msgid "Category this code belongs to"
+msgstr "Catégorie à laquelle appartient ce code"
+
+#: models/reference.py
+msgid "Optional source category, for example law, articles or a shareholders' agreement"
+msgstr "Catégorie source facultative, par exemple la loi, les statuts ou un pacte d’associés"
+
+#: models/reference.py
+msgid "Reference code"
+msgstr "Code de la référence"
+
+#: models/reference.py
+msgid "Display code"
+msgstr "Code affiché"
+
+#: models/reference.py
+msgid "Display form of the reference code."
+msgstr "Forme affichée du code de la référence."
+
+#: models/reference.py
+msgid "Reference description"
+msgstr "Description de la référence"
+
+#: models/reference.py
+msgid "Reference characteristics"
+msgstr "Caractéristiques de la référence"
+
+#: models/reference.py
+msgid "Reference priority"
+msgstr "Priorité de la référence"
+
+#: models/reference.py
+#, python-format
+msgid "Optional default value. Empty when the reference has none, for example 50% for a majority."
+msgstr "Valeur par défaut facultative, par exemple 50% en cas de majorité. Vide si la référence n’en a pas."
+
+#: models/reference.py
+msgid "Variants"
+msgstr "Variantes"
+
+#: models/reference.py
+msgid "Codes and words that sources use for this reference, one per line. Case and accents do not matter. Start with a source for a variant that only holds there, for example wikidata:Q30185."
+msgstr "Codes et mots que les sources emploient pour cette référence, un par ligne. La casse et les accents ne comptent pas. Commencez par une source si la variante ne vaut que pour elle, par exemple wikidata:Q30185."
+
+#: models/reference.py
+msgid "Requirements"
+msgstr "Champs requis"
+
+#: models/reference.py
+msgid "Configuration fields this integration needs."
+msgstr "Champs de configuration dont cette intégration a besoin."
+
+#: models/reference.py
+msgid "Invalid reference code."
+msgstr "Code de référence non valide."
+
+#: models/reference.py
+msgid "Display code must match the reference code."
+msgstr "Le code affiché doit correspondre au code de la référence."
+
+#: models/reference.py
+#, python-format
+msgid "“%(variant)s” already stands for %(reference)s."
+msgstr "« %(variant)s » désigne déjà %(reference)s."
+
+#: models/reference.py
+msgid "A reference used by data cannot change its category or code."
+msgstr "Une référence utilisée par des données ne peut pas changer de catégorie ni de code."
+
+#: models/reference.py
+msgid "Integration that needs this field"
+msgstr "Intégration qui a besoin de ce champ"
+
+#: models/reference.py
+msgid "Configuration field required by the integration"
+msgstr "Champ de configuration requis par l’intégration"
+
+#: models/reference.py
+msgid "Required"
+msgstr "Obligatoire"
+
+#: models/reference.py
+msgid "Whether the organization must fill this field."
+msgstr "Indique si l’organisation doit remplir ce champ."
+
+#: models/reference.py
+msgid "Secret"
+msgstr "Secret"
+
+#: models/reference.py
+msgid "Whether the stored value is a secret, such as an API key."
+msgstr "Indique si la valeur enregistrée est un secret, comme une clé d’API."
+
+#: models/reference.py
+msgid "Order"
+msgstr "Ordre"
+
+#: models/reference.py
+msgid "Display order of this field for the integration."
+msgstr "Ordre d’affichage de ce champ pour l’intégration."
+
+#: models/reference.py
+msgid "Optional default value for this integration field."
+msgstr "Valeur par défaut facultative de ce champ d’intégration."
+
+#: models/reference.py
+msgid "Reference requirement"
+msgstr "Champ requis"
+
+#: models/reference.py
+msgid "Reference requirements"
+msgstr "Champs requis"
+
+#: models/reference.py
+msgid "A reference cannot require itself."
+msgstr "Une référence ne peut pas se requérir elle-même."
+
+#: models/related_object.py
+msgid "Organization to which this object is related"
+msgstr "Organisation à laquelle cet objet est lié"
+
+#: models/related_object.py
+msgid "Content Type"
+msgstr "Type de contenu"
+
+#: models/related_object.py
+msgid "Type of the related object"
+msgstr "Type de l’objet lié"
+
+#: models/related_object.py
+msgid "Object ID"
+msgstr "Identifiant de l’objet"
+
+#: models/related_object.py
+msgid "ID of the related object (integer pk as well as UUID)"
+msgstr "Identifiant de l’objet lié (entier ou UUID)"
+
+#: models/related_object.py
+msgid "Object String Representation"
+msgstr "Libellé de l’objet"
+
+#: models/related_object.py
+msgid "String representation of the related object (saved for reference if object is deleted)"
+msgstr "Libellé de l’objet lié (conservé au cas où l’objet serait supprimé)"
+
+#: models/related_object.py
+msgid "Comment"
+msgstr "Commentaire"
+
+#: models/related_object.py
+msgid "Internal comment or note"
+msgstr "Commentaire ou note interne"
+
+#: models/related_object.py
+msgid "Related Object"
+msgstr "Objet lié"
+
+#: models/related_object.py
+msgid "Related Objects"
+msgstr "Objets liés"
+
+#: models/relation.py
+msgid "From Organization"
+msgstr "Organisation de départ"
+
+#: models/relation.py
+msgid "Subject of the relation. The code is read from this organization toward the other."
+msgstr "Sujet de la relation. Le code se lit de cette organisation vers l’autre."
+
+#: models/relation.py models/stakeholder.py
+msgid "To Organization"
+msgstr "Organisation d’arrivée"
+
+#: models/relation.py
+msgid "Object of the relation."
+msgstr "Objet de la relation."
+
+#: models/relation.py models/stakeholder.py
+msgid "Relation Type"
+msgstr "Type de relation"
+
+#: models/relation.py
+msgid "Type of relationship between the two organizations"
+msgstr "Type de relation entre les deux organisations"
+
+#: models/relation.py models/stakeholder.py
+msgid "Other"
+msgstr "Autre"
+
+#: models/relation.py models/stakeholder.py
+msgid "Free description when relation type is 'Other'"
+msgstr "Description libre lorsque le type de relation est « Autre »"
+
+#: models/relation.py
+msgid "Relation"
+msgstr "Relation"
+
+#: models/relation.py
+msgid "Reference must belong to the 'organization_relation' category."
+msgstr "La référence doit appartenir à la catégorie « organization_relation »."
+
+#: models/source.py
+msgid "Backend name, or the user id when the record is entered manually."
+msgstr "Nom du moteur, ou identifiant de l’utilisateur si la fiche est saisie à la main."
+
+#: models/source.py
+msgid "ISO country code. XX means the record was entered by a user."
+msgstr "Code pays ISO. XX indique une fiche saisie par un utilisateur."
+
+#: models/source.py
+msgid "Additional metadata"
+msgstr "Métadonnées supplémentaires"
+
+#: models/stakeholder.py
+msgid "Stakeholder Type"
+msgstr "Type de partie prenante"
+
+#: models/stakeholder.py
+msgid "Type of the stakeholder (natural person, legal entity, or grouping)"
+msgstr "Type de la partie prenante (personne physique, personne morale ou groupement)"
+
+#: models/stakeholder.py
+msgid "Stakeholder ID"
+msgstr "Identifiant de la partie prenante"
+
+#: models/stakeholder.py
+msgid "ID of the stakeholder"
+msgstr "Identifiant de la partie prenante"
+
+#: models/stakeholder.py
+msgid "Organization targeted by this stakeholder relation"
+msgstr "Organisation visée par cette relation"
+
+#: models/stakeholder.py
+msgid "Nature of the stakeholder relationship"
+msgstr "Nature de la relation avec la partie prenante"
+
+#: models/stakeholder.py
+msgid "Ownership interest held in the organization, from 0 to 100."
+msgstr "Participation détenue dans l’organisation, de 0 à 100."
+
+#: models/stakeholder.py
+msgid "Shares count"
+msgstr "Nombre de titres"
+
+#: models/stakeholder.py
+msgid "Number of shares or equity interests held. Empty when unknown."
+msgstr "Nombre d’actions ou de parts détenues. Vide s’il n’est pas connu."
+
+#: models/stakeholder.py
+msgid "Stakeholder Relation"
+msgstr "Relation de partie prenante"
+
+#: models/stakeholder.py
+msgid "Stakeholder Relations"
+msgstr "Relations de parties prenantes"
+
+#: models/stakeholder.py
+msgid "Stakeholder must be a natural person, a legal entity, or a grouping."
+msgstr "La partie prenante doit être une personne physique, une personne morale ou un groupement."
+
+#: models/stakeholder.py
+msgid "Reference must belong to the 'stakeholder_relation' category."
+msgstr "La référence doit appartenir à la catégorie « stakeholder_relation »."
+
+#: models/temporal.py
+msgid "Start precision"
+msgstr "Précision du début"
+
+#: models/temporal.py
+msgid "How precisely the start is known. Empty means an exact day."
+msgstr "Précision avec laquelle le début est connu. Vide : jour exact."
+
+#: models/temporal.py
+msgid "Latest start"
+msgstr "Début au plus tard"
+
+#: models/temporal.py
+msgid "Last possible day of an approximate start"
+msgstr "Dernier jour possible d’un début approximatif"
+
+#: models/temporal.py
+msgid "End precision"
+msgstr "Précision de la fin"
+
+#: models/temporal.py
+msgid "How precisely the end is known. Empty means an exact day."
+msgstr "Précision avec laquelle la fin est connue. Vide : jour exact."
+
+#: models/temporal.py
+msgid "Earliest end"
+msgstr "Fin au plus tôt"
+
+#: models/temporal.py
+msgid "First possible last day of an approximate end"
+msgstr "Premier jour possible d’une fin approximative"
+
+#: models/temporal.py
+msgid "This precision cannot be used with a date."
+msgstr "Cette précision ne peut pas accompagner une date."
+
+#: models/temporal.py
+msgid "This precision needs a date."
+msgstr "Cette précision demande une date."
+
+#: models/temporal.py
+msgid "An approximate date needs two limits in order."
+msgstr "Une date approximative demande deux limites dans l’ordre."
+
+#: models/virtuals/organization.py
+msgid "Virtual Organization"
+msgstr "Organisation des sources"
+
+#: models/virtuals/organization.py
+msgid "Virtual Organizations"
+msgstr "Organisations des sources"
+
+#: models/virtuals/person.py
+msgid "Birth place"
+msgstr "Lieu de naissance"
+
+#: models/virtuals/person.py
+msgid "Person of the sources"
+msgstr "Personne des sources"
+
+#: models/virtuals/person.py
+msgid "Persons of the sources"
+msgstr "Personnes des sources"
+
+#: models/virtuals/provider.py
+msgid "Provider name (e.g., insee)"
+msgstr "Nom du fournisseur (par exemple insee)"
+
+#: models/virtuals/reference.py
+msgid "Path"
+msgstr "Chemin"
+
+#: models/virtuals/reference.py
+msgid "Directory"
+msgstr "Répertoire"
+
+#: models/virtuals/reference.py
+msgid "Reference fixture"
+msgstr "Jeu de références"
+
+#: models/virtuals/reference.py
+msgid "Reference fixtures"
+msgstr "Jeux de références"
+
+#: partial_dates.py
+msgid "Day"
+msgstr "Jour"
+
+#: partial_dates.py
+msgid "Month"
+msgstr "Mois"
+
+#: partial_dates.py
+msgid "Year"
+msgstr "Année"
+
+#: partial_dates.py
+msgid "Decade"
+msgstr "Décennie"
+
+#: partial_dates.py
+msgid "Century"
+msgstr "Siècle"
+
+#: partial_dates.py
+msgid "Approximate"
+msgstr "Approximatif"
+
+#: partial_dates.py
+msgid "No limit"
+msgstr "Sans limite"
+
+#: partial_dates.py
+msgid "Unknown"
+msgstr "Inconnu"
+
+#: services/actions.py
+msgid "Choose at least one available action."
+msgstr "Choisissez au moins une action disponible."
+
+#: services/actions.py
+msgid "No provider refreshed the organization"
+msgstr "Aucun fournisseur n’a actualisé l’organisation"
+
+#: services/person_sources.py
+#, python-format
+msgid "%(source)s is not a source of persons."
+msgstr "%(source)s n’est pas une source de personnes."
+
+#: services/person_sources.py
+#, python-format
+msgid "%(code)s is unknown."
+msgstr "%(code)s est inconnu."
+
+#: services/proposals.py
+msgid "An applied proposal cannot be rejected."
+msgstr "Une proposition appliquée ne peut pas être rejetée."
+
+#: services/proposals.py
+msgid "An applied proposal cannot change destination."
+msgstr "Une proposition appliquée ne peut pas changer de destination."
+
+#: services/proposals.py
+msgid "This destination is not compatible with the proposal."
+msgstr "Cette destination n’est pas compatible avec la proposition."
+
+#: services/proposals.py
+msgid "An applied proposal cannot change identity."
+msgstr "Une proposition appliquée ne peut pas changer d’identité."
+
+#: services/proposals.py
+msgid "The chosen person is not a candidate for this proposal."
+msgstr "La personne choisie ne fait pas partie des candidats de cette proposition."
+
+#: services/proposals.py
+msgid "This fact is not supported by the source."
+msgstr "La source n’appuie pas ce fait."
+
+#: services/proposals.py
+msgid "A rejected proposal cannot be applied."
+msgstr "Une proposition rejetée ne peut pas être appliquée."
+
+#: services/proposals.py
+msgid "A blocked proposal cannot be applied."
+msgstr "Une proposition bloquée ne peut pas être appliquée."
+
+#: services/proposals.py
+msgid "A conflicting proposal cannot be applied."
+msgstr "Une proposition en conflit ne peut pas être appliquée."
+
+#: services/proposals.py
+msgid "A superseded proposal cannot be applied."
+msgstr "Une proposition remplacée ne peut pas être appliquée."
+
+#: services/proposals.py
+msgid "This fact needs a located citation before it can be applied."
+msgstr "Ce fait demande une citation localisée avant d’être appliqué."
+
+#: services/proposals.py
+msgid "An ambiguous identity needs a chosen person before it can be applied."
+msgstr "Une identité ambiguë demande de choisir une personne avant d’être appliquée."
+
+#: services/proposals.py
+msgid "The matched business record changed after the proposal was generated."
+msgstr "La fiche rapprochée a changé depuis la création de la proposition."
+
+#: services/proposals.py
+msgid "A dependent proposal cannot be applied after a prerequisite was rejected."
+msgstr "Une proposition ne peut pas être appliquée si une proposition dont elle dépend a été rejetée."
+
+#: services/proposals.py
+msgid "Apply dependent proposals first."
+msgstr "Appliquez d’abord les propositions dont celle-ci dépend."
+
+#: services/proposals.py
+msgid "This fact is not an attested realized event."
+msgstr "Ce fait n’est pas un événement réalisé et attesté."
+
+#: services/proposals.py
+msgid "Closing a mandate needs a known end date."
+msgstr "Clôturer un mandat demande une date de fin connue."
+
+#: services/proposals.py
+msgid "The proposed ownership percentage conflicts with the current record."
+msgstr "Le pourcentage de détention proposé contredit la fiche actuelle."
+
+#: services/proposals.py
+msgid "Proposal dependencies contain a cycle."
+msgstr "Les dépendances entre propositions forment une boucle."
+
+#: services/reference.py
+msgid "Unknown fixture"
+msgstr "Jeu de données inconnu"
+
+#: services/reference.py
+msgid "A path is required"
+msgstr "Un chemin est obligatoire"
+
+#: services/reference.py
+#, python-format
+msgid "Invalid reference %(category)s/%(code)s: %(error)s"
+msgstr "Référence %(category)s/%(code)s non valide : %(error)s"
+
+#: services/reference.py
+#, python-format
+msgid "%(label)s must be a code or a mapping with a code."
+msgstr "%(label)s doit être un code ou un dictionnaire avec un code."
+
+#: services/reference.py
+#, python-format
+msgid "%(label)s needs a code."
+msgstr "%(label)s doit avoir un code."
+
+#: services/reference.py
+msgid "ORGANIZATIONATLAS_FEATURES must be a list."
+msgstr "ORGANIZATIONATLAS_FEATURES doit être une liste."
+
+#: services/reference.py
+#, python-format
+msgid "Invalid feature %(code)s: %(error)s"
+msgstr "Fonctionnalité %(code)s non valide : %(error)s"
+
+#: services/reference.py
+#, python-format
+msgid "Unknown %(category_name)s reference %(code)s."
+msgstr "Référence %(code)s inconnue dans la catégorie %(category_name)s."
+
+#: services/reference.py
+#, python-format
+msgid "Invalid requirement %(integration)s/%(field)s: %(error)s"
+msgstr "Champ requis %(integration)s/%(field)s non valide : %(error)s"
+
+#: services/reference.py
+#, python-format
+msgid "Invalid category %(name)s: %(error)s"
+msgstr "Catégorie %(name)s non valide : %(error)s"
+
+#: services/reference.py
+msgid "Unknown fixture type"
+msgstr "Type de jeu de données inconnu"
+
+#: services/reference.py
+#, python-format
+msgid "No CSV files found in: %(path)s"
+msgstr "Aucun fichier CSV trouvé dans : %(path)s"
+
+#: services/reference.py
+#, python-format
+msgid "No reference CSV files found in: %(path)s"
+msgstr "Aucun fichier CSV de références trouvé dans : %(path)s"
+
+#: services/reference_csv.py
+#, python-format
+msgid "Missing required CSV columns: %(missing_list)s"
+msgstr "Colonnes CSV obligatoires manquantes : %(missing_list)s"
+
+#: services/reference_csv.py
+#, python-format
+msgid "%(name)s must be true or false."
+msgstr "%(name)s doit valoir true ou false."
+
+#: services/reference_csv.py
+msgid "Category unique must be true or false."
+msgstr "La colonne unique de la catégorie doit valoir true ou false."
+
+#: services/reference_csv.py
+#, python-format
+msgid "CSV file not found: %(csv_path)s"
+msgstr "Fichier CSV introuvable : %(csv_path)s"
+
+#: services/refresh.py
+#, python-format
+msgid "Unknown providers: %(unknown)s"
+msgstr "Fournisseurs inconnus : %(unknown)s"
+
+#: services/refresh.py
+#, python-format
+msgid "Provider %(provider)s has conflicting source labels."
+msgstr "Le fournisseur %(provider)s a des libellés de source contradictoires."
+
+#: services/refresh_merge.py
+#, python-format
+msgid "Existing %(datatype)s rows conflict with merging."
+msgstr "Des lignes %(datatype)s existantes empêchent la fusion."
+
+#: services/refresh_merge.py
+#, python-format
+msgid "History conflicts with observed %(field)s data."
+msgstr "L’historique contredit les données %(field)s observées."
+
+#: services/refresh_merge.py
+#, python-format
+msgid "History conflicts with current %(field)s data."
+msgstr "L’historique contredit les données %(field)s en cours."
+
+#: templates/django_organizationatlas/organization_detail.html
+msgid "Country"
+msgstr "Pays"
+
+#: templates/django_organizationatlas/organization_detail.html
+#: templates/django_organizationatlas/organization_enrich.html
+msgid "Enrich organization"
+msgstr "Enrichir l’organisation"
+
+#: templates/django_organizationatlas/organization_enrich.html
+#, python-format
+msgid "Enrich %(name)s"
+msgstr "Enrichir %(name)s"
+
+#: templates/django_organizationatlas/organization_enrich.html
+#, python-format
+msgid "The current organization data will be refreshed from %(source)s."
+msgstr "Les données actuelles de l’organisation seront actualisées depuis %(source)s."
+
+#: templates/django_organizationatlas/organization_enrich.html
+msgid "Cancel"
+msgstr "Annuler"
+
+#: templates/django_organizationatlas/organization_list.html
+msgid "No organization available."
+msgstr "Aucune organisation disponible."
+
+#: templates/django_organizationatlas/organization_list.html
+msgid "Pagination"
+msgstr "Pagination"
+
+#: templates/django_organizationatlas/organization_list.html
+msgid "Previous"
+msgstr "Précédent"
+
+#: templates/django_organizationatlas/organization_list.html
+#, python-format
+msgid "Page %(number)s of %(total)s"
+msgstr "Page %(number)s sur %(total)s"
+
+#: templates/django_organizationatlas/organization_list.html
+msgid "Next"
+msgstr "Suivant"
+
+#: templates/django_organizationatlas/timeline.html
+msgid "Oldest first"
+msgstr "Plus anciens d’abord"
+
+#: templates/django_organizationatlas/timeline.html
+msgid "Newest first"
+msgstr "Plus récents d’abord"
+
+#: templates/django_organizationatlas/timeline.html
+msgid "Scroll to load more"
+msgstr "Faites défiler pour en charger plus"
+
+#: templates/django_organizationatlas/timeline.html
+msgid "No timeline entry matches this search."
+msgstr "Aucun élément de la chronologie ne correspond à cette recherche."
+
+#: templates/django_organizationatlas/timeline.html
+msgid "No data for this organization."
+msgstr "Aucune donnée pour cette organisation."
+
+#: templates/django_organizationatlas/timeline_groups.html
+msgid "No start date"
+msgstr "Sans date de début"
+
+#: templates/django_organizationatlas/timeline_groups.html
+msgid "Previous date"
+msgstr "Date précédente"
+
+#: templates/django_organizationatlas/timeline_groups.html
+msgid "Next date"
+msgstr "Date suivante"
+
+#: templates/django_organizationatlas/timeline_groups.html
+msgid "Recorded"
+msgstr "Enregistré"
+
+#: templates/django_organizationatlas/timeline_groups.html
+#, python-format
+msgid "until %(end)s"
+msgstr "jusqu’au %(end)s"
+
+#: templates/django_organizationatlas/timeline_groups.html
+msgid "Current"
+msgstr "En cours"
+
+#: views.py
+#, python-format
+msgid "Successfully enriched %(organization)s"
+msgstr "%(organization)s a été enrichie"
+
+#: views.py
+#, python-format
+msgid "Failed to enrich %(organization)s"
+msgstr "%(organization)s n’a pas pu être enrichie"

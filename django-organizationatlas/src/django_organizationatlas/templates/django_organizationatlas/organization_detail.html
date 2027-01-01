@@ -1,5 +1,5 @@
-<!doctype html>
-<html lang="en">
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
     <title>{{ organization.pref_denomination }}</title>
@@ -8,11 +8,11 @@
     <main>
         <h1>{{ organization.pref_denomination }}</h1>
         <dl>
-            <dt>Code</dt>
+            <dt>{% translate "Code" %}</dt>
             <dd>{{ organization.code }}</dd>
-            <dt>Country</dt>
+            <dt>{% translate "Country" %}</dt>
             <dd>{{ organization.country_code }}</dd>
-            <dt>Website</dt>
+            <dt>{% translate "Website" %}</dt>
             <dd>
                 {% if organization.website %}
                     <a href="{{ organization.website }}">{{ organization.website }}</a>
@@ -23,7 +23,7 @@
         </dl>
         {% if perms.django_organizationatlas.change_organizationatlasorganization %}
             <a href="{% url 'django_organizationatlas:organization-enrich' organization.pk %}">
-                Enrich organization
+                {% translate "Enrich organization" %}
             </a>
         {% endif %}
     </main>
