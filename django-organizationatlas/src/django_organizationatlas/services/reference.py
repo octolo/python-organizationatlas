@@ -77,7 +77,7 @@ def list_fixtures() -> list[dict]:
         ):
             continue
         relative = path.relative_to(root).as_posix()
-        directory, _, name = relative.rpartition("/")
+        directory, _separator, name = relative.rpartition("/")
         rows.append({"path": relative, "directory": directory or ".", "name": name})
     return rows
 
@@ -224,7 +224,7 @@ def import_reference_rows(rows):
         if row.get("variants"):
             defaults["variants"] = _with_variants(category, code, existing, row["variants"])
         try:
-            _, created = OrganizationAtlasReference.objects.update_or_create(
+            _row, created = OrganizationAtlasReference.objects.update_or_create(
                 category=category,
                 code=code,
                 defaults=defaults,
@@ -397,7 +397,7 @@ def import_category_rows(rows):
         if "unique" in row:
             defaults["unique"] = row["unique"]
         try:
-            _, created = OrganizationAtlasReferenceCategory.objects.update_or_create(
+            _row, created = OrganizationAtlasReferenceCategory.objects.update_or_create(
                 name=category_name(row["name"]),
                 country_code=row["country_code"] or GLOBAL_COUNTRY_CODE,
                 defaults=defaults,

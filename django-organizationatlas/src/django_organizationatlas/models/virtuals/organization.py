@@ -22,8 +22,8 @@ class OrganizationAtlasVirtualOrganization(VirtualModel):
 
     organizationatlas_id: models.CharField = models.CharField(
         max_length=500,
-        verbose_name=organizationatlas_id_config["label"],
-        help_text=organizationatlas_id_config["description"],
+        verbose_name=_(organizationatlas_id_config["label"]),
+        help_text=_(organizationatlas_id_config["description"]),
         primary_key=True,
     )
 
