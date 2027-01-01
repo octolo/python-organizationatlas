@@ -1,4 +1,7 @@
-"""The questions that ``wikidata.py`` asks, in SPARQL. ``CODE`` and ``QUERY`` stand for the argument."""
+"""The questions that ``wikidata.py`` asks, in SPARQL. ``ITEMS`` and ``QUERY`` stand for the argument.
+
+A question about persons gives the ``?item`` of each line, so that it can be asked for several at once.
+"""
 
 _LABELS = 'SERVICE wikibase:label { bd:serviceParam wikibase:language "fr,en,mul" .'
 
@@ -52,10 +55,10 @@ SELECT {_PERSON_COLUMNS} WHERE {{
 """
 
 PERSON = f"""
-SELECT {_PERSON_COLUMNS} WHERE {{
-  VALUES ?item {{ wd:CODE }}
+SELECT ?item {_PERSON_COLUMNS} WHERE {{
+  VALUES ?item {{ ITEMS }}
   {_PERSON}
-}} LIMIT 20
+}}
 """
 
 # When the statement was true.
@@ -89,13 +92,14 @@ def _details(numbers: dict[str, str]) -> str:
 
 # The organization comes from the most explicit link. A class of organizations is not one.
 ROLES = f"""
-SELECT
-  ?reference ?title ?role ?role_code ?body_type ?organization_code ?organization_name
+SELECT DISTINCT
+  ?item ?reference ?title ?role ?role_code ?body_type ?organization_code ?organization_name
   {_PERIOD_COLUMNS}
   {" ".join(f"?{name}" for name in _NAMED)} ?graduated_on ?graduated_on_precision
 WHERE {{
   {{
-    wd:CODE p:P39 ?s .
+    VALUES ?item {{ ITEMS }}
+    ?item p:P39 ?s .
     ?s ps:P39 ?office .
     BIND("office" AS ?body_type)
     OPTIONAL {{ ?s pq:P642 ?of }}
@@ -119,15 +123,18 @@ WHERE {{
       ?office wdt:P279* ?class
     }}
   }} UNION {{
-    wd:CODE p:P102 ?s .
+    VALUES ?item {{ ITEMS }}
+    ?item p:P102 ?s .
     ?s ps:P102 ?org .
     BIND("party" AS ?body_type) BIND("member" AS ?role) BIND(wd:P102 AS ?office)
   }} UNION {{
-    wd:CODE p:P463 ?s .
+    VALUES ?item {{ ITEMS }}
+    ?item p:P463 ?s .
     ?s ps:P463 ?org .
     BIND("membership" AS ?body_type) BIND("member" AS ?role) BIND(wd:P463 AS ?office)
   }} UNION {{
-    wd:CODE p:P69 ?s .
+    VALUES ?item {{ ITEMS }}
+    ?item p:P69 ?s .
     ?s ps:P69 ?org .
     BIND("education" AS ?body_type) BIND("student" AS ?role) BIND(wd:P69 AS ?office)
     {_details(_STUDY_DETAILS)}
@@ -143,7 +150,7 @@ WHERE {{
     ?org rdfs:label ?organization_name .
     {" ".join(f"?q_{name} rdfs:label ?{name} ." for name in _NAMED)}
   }}
-}} LIMIT 5000
+}}
 """
 
 # What is said of the person, by property. The service refuses questions about Instagram (P2003).
@@ -169,24 +176,26 @@ _FACTS = {
 }
 
 DATA = f"""
-SELECT ?reference ?field ?value ?value_code {_PERIOD_COLUMNS} WHERE {{
+SELECT ?item ?reference ?field ?value ?value_code {_PERIOD_COLUMNS} WHERE {{
   VALUES (?p ?ps ?field) {{ {" ".join(f'(p:{number} ps:{number} "{name}")' for name, number in _FACTS.items())} }}
-  wd:CODE ?p ?s .
+  VALUES ?item {{ ITEMS }}
+  ?item ?p ?s .
   ?s ?ps ?v .
   {_PERIOD}
   BIND(STRAFTER(STR(?s), "statement/") AS ?reference)
   BIND(STRAFTER(STR(?v), "entity/") AS ?value_code)
   {_LABELS} ?v rdfs:label ?value }}
-}} LIMIT 2000
+}}
 """
 
 IDENTIFIERS = f"""
-SELECT ?identifier_type ?code ?label ?formatter WHERE {{
-  wd:CODE ?direct ?code .
+SELECT ?item ?identifier_type ?code ?label ?formatter WHERE {{
+  VALUES ?item {{ ITEMS }}
+  ?item ?direct ?code .
   ?property wikibase:directClaim ?direct ; wikibase:propertyType wikibase:ExternalId .
   FILTER NOT EXISTS {{ ?property wdt:P31 wd:Q105388954 }}
   OPTIONAL {{ ?property wdt:P1630 ?formatter }}
   BIND(STRAFTER(STR(?property), "entity/") AS ?identifier_type)
   {_LABELS} ?property rdfs:label ?label }}
-}} LIMIT 2000
+}}
 """
