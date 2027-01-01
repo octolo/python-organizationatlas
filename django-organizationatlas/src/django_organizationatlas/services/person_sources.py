@@ -14,6 +14,7 @@ from typing import Any
 
 from django.db import IntegrityError, transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 from django_providerkit.models import ApiSource
 from organizationatlas.helpers import call_person_service, get_organizationatlas_providers
 from organizationatlas.providers import PERSON_SERVICES
@@ -124,7 +125,7 @@ def import_person(source: str, code: str, *, follow: bool = True) -> PersonImpor
     """
     providers = person_providers(_BY_REFERENCE)
     if source not in providers:
-        raise UnknownPerson(f"{source} is not a source of persons.")
+        raise UnknownPerson(_("%(source)s is not a source of persons.") % {"source": source})
     result = _import_from(providers[source], code)
     if follow:
         assert result.person is not None
@@ -141,7 +142,7 @@ def import_persons(source: str, codes: Iterable[str]) -> Iterator[tuple[str, Per
     """
     provider = person_providers(_BY_REFERENCE).get(source)
     if provider is None:
-        raise UnknownPerson(f"{source} is not a source of persons.")
+        raise UnknownPerson(_("%(source)s is not a source of persons.") % {"source": source})
     read_ahead = getattr(provider, "read_ahead", None)
     remaining = iter(codes)
     while group := list(islice(remaining, _GROUP)):
@@ -203,7 +204,7 @@ def _import_from(provider, code: str) -> PersonImport:
     result = PersonImport()
     rows = call_person_service(provider, _BY_REFERENCE, code)
     if not rows:
-        raise UnknownPerson(f"{code} is unknown.")
+        raise UnknownPerson(_("%(code)s is unknown.") % {"code": code})
     # Everything is read before anything is stored: no lock is held while a source answers.
     found: dict[str, list[dict] | None] = {}
     for service in (_ROLES, _DATA, _IDENTIFIERS):

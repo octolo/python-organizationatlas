@@ -8,6 +8,7 @@ from graphlib import CycleError, TopologicalSorter
 from django.contrib.contenttypes.models import ContentType
 from django.db import transaction
 from django.utils import timezone
+from django.utils.translation import gettext as _
 
 from ..models import (
     OrganizationAtlasDocument,
@@ -128,7 +129,7 @@ def reject_proposal(
 ) -> OrganizationAtlasExtractionProposal:
     """Mark a proposal as rejected without writing business records."""
     if proposal.applied:
-        raise ProposalReviewError("An applied proposal cannot be rejected.")
+        raise ProposalReviewError(_("An applied proposal cannot be rejected."))
     payload = _stamp_review(proposal)
     payload["review_status"] = "rejected"
     if reason:
@@ -148,9 +149,9 @@ def change_destination(
     from .capabilities import compatible_destinations
 
     if proposal.applied:
-        raise ProposalReviewError("An applied proposal cannot change destination.")
+        raise ProposalReviewError(_("An applied proposal cannot change destination."))
     if action not in compatible_destinations(proposal.action):
-        raise ProposalReviewError("This destination is not compatible with the proposal.")
+        raise ProposalReviewError(_("This destination is not compatible with the proposal."))
     _ensure_destination_supported(proposal, action)
     payload = _stamp_review(proposal)
     payload["previous_action"] = proposal.action
@@ -254,13 +255,13 @@ def prompt_review_examples(*, organization, exclude=None, limit: int = _PROMPT_E
 def choose_person(proposal: OrganizationAtlasExtractionProposal, person_id: int) -> OrganizationAtlasExtractionProposal:
     """Confirm the identity candidate chosen during review."""
     if proposal.applied:
-        raise ProposalReviewError("An applied proposal cannot change identity.")
+        raise ProposalReviewError(_("An applied proposal cannot change identity."))
     payload = _stamp_review(proposal)
     candidates = payload.get("candidates") or []
     allowed = {int(item["id"]) for item in candidates if item.get("id")}
     person = _organization_person(proposal.organization, person_id)
     if person is None or (allowed and person.pk not in allowed):
-        raise ProposalReviewError("The chosen person is not a candidate for this proposal.")
+        raise ProposalReviewError(_("The chosen person is not a candidate for this proposal."))
     payload["chosen_person_id"] = person.pk
     payload["identity"] = "matched"
     payload["matched_person_id"] = person.pk
@@ -1053,7 +1054,7 @@ def _ensure_destination_supported(proposal: OrganizationAtlasExtractionProposal,
     payload.setdefault("event_type", payload.get("subject") or payload.get("event_type") or proposal.title)
     proof = resolve_proposal_proof(proposal)
     if proof.get("status") != "located":
-        raise ProposalReviewError("This fact is not supported by the source.")
+        raise ProposalReviewError(_("This fact is not supported by the source."))
     decision = evaluate_promotion(
         action,
         payload,
@@ -1063,24 +1064,24 @@ def _ensure_destination_supported(proposal: OrganizationAtlasExtractionProposal,
         attested_dates=_proposal_attested_dates(proposal),
     )
     if decision["decision"] != "eligible":
-        raise ProposalReviewError("This fact is not supported by the source.")
+        raise ProposalReviewError(_("This fact is not supported by the source."))
 
 
 def _ensure_review_status(status) -> None:
     if status == "rejected":
-        raise ProposalReviewError("A rejected proposal cannot be applied.")
+        raise ProposalReviewError(_("A rejected proposal cannot be applied."))
     if status == "blocked":
-        raise ProposalReviewError("A blocked proposal cannot be applied.")
+        raise ProposalReviewError(_("A blocked proposal cannot be applied."))
     if status == "conflict":
-        raise ProposalReviewError("A conflicting proposal cannot be applied.")
+        raise ProposalReviewError(_("A conflicting proposal cannot be applied."))
     if status in {"superseded", "obsolete"}:
-        raise ProposalReviewError("A superseded proposal cannot be applied.")
+        raise ProposalReviewError(_("A superseded proposal cannot be applied."))
 
 
 def _ensure_promotion_allowed(proposal: OrganizationAtlasExtractionProposal, payload: dict) -> None:
     proof = resolve_proposal_proof(proposal)
     if proof.get("status") != "located":
-        raise ProposalReviewError("This fact needs a located citation before it can be applied.")
+        raise ProposalReviewError(_("This fact needs a located citation before it can be applied."))
     decision = evaluate_promotion(
         proposal.action,
         payload,
@@ -1090,9 +1091,9 @@ def _ensure_promotion_allowed(proposal: OrganizationAtlasExtractionProposal, pay
         attested_dates=_proposal_attested_dates(proposal),
     )
     if decision["decision"] != "eligible":
-        raise ProposalReviewError("This fact is not supported by the source.")
+        raise ProposalReviewError(_("This fact is not supported by the source."))
     if payload.get("location_status") in {"ambiguous", "unlocated"}:
-        raise ProposalReviewError("This fact needs a located citation before it can be applied.")
+        raise ProposalReviewError(_("This fact needs a located citation before it can be applied."))
 
 
 def _ensure_ambiguous_identity(proposal: OrganizationAtlasExtractionProposal, payload: dict) -> None:
@@ -1100,7 +1101,7 @@ def _ensure_ambiguous_identity(proposal: OrganizationAtlasExtractionProposal, pa
         return
     resolved = proposal.action in {"add_officer", "close_officer", "update_officer", "add_stakeholder"}
     if not resolved or _applied_person(proposal) is None:
-        raise ProposalReviewError("An ambiguous identity needs a chosen person before it can be applied.")
+        raise ProposalReviewError(_("An ambiguous identity needs a chosen person before it can be applied."))
 
 
 def _ensure_matched_person(proposal: OrganizationAtlasExtractionProposal, payload: dict) -> None:
@@ -1109,16 +1110,16 @@ def _ensure_matched_person(proposal: OrganizationAtlasExtractionProposal, payloa
     payload["review_status"] = "conflict"
     proposal.payload = payload
     proposal.save(update_fields=["payload", "updated_at"])
-    raise ProposalReviewError("The matched business record changed after the proposal was generated.")
+    raise ProposalReviewError(_("The matched business record changed after the proposal was generated."))
 
 
 def _ensure_dependencies_applied(proposal: OrganizationAtlasExtractionProposal) -> None:
     for dependency in _dependency_proposals(proposal):
         dep_status = (dependency.payload or {}).get("review_status")
         if dep_status in {"rejected", "blocked"}:
-            raise ProposalReviewError("A dependent proposal cannot be applied after a prerequisite was rejected.")
+            raise ProposalReviewError(_("A dependent proposal cannot be applied after a prerequisite was rejected."))
         if not dependency.applied:
-            raise ProposalReviewError("Apply dependent proposals first.")
+            raise ProposalReviewError(_("Apply dependent proposals first."))
 
 
 def _ensure_applicable(proposal: OrganizationAtlasExtractionProposal) -> None:
@@ -1268,7 +1269,7 @@ def _apply(proposal: OrganizationAtlasExtractionProposal):
         return None
     if proposal.action == "add_event":
         if str((proposal.payload or {}).get("modality") or "actual") != "actual":
-            raise ProposalReviewError("This fact is not an attested realized event.")
+            raise ProposalReviewError(_("This fact is not an attested realized event."))
         return _apply_event(proposal)
     if proposal.action == "add_officer":
         return _apply_officer(proposal, close=False)
@@ -1409,7 +1410,7 @@ def _apply_officer(proposal: OrganizationAtlasExtractionProposal, *, close: bool
     valid_from = _as_date(payload.get("valid_from"))
     valid_to = _as_date(payload.get("valid_to"))
     if close and not valid_to:
-        raise ProposalReviewError("Closing a mandate needs a known end date.")
+        raise ProposalReviewError(_("Closing a mandate needs a known end date."))
     if existing and close:
         return _close_existing_officer(existing, valid_to)
     if existing:
@@ -1439,7 +1440,7 @@ def _apply_stakeholder(proposal: OrganizationAtlasExtractionProposal) -> Organiz
     if existing:
         proposed = _percentage(proposal.payload.get("percentage"))
         if existing.percentage is not None and proposed is not None and existing.percentage != proposed:
-            raise ProposalReviewError("The proposed ownership percentage conflicts with the current record.")
+            raise ProposalReviewError(_("The proposed ownership percentage conflicts with the current record."))
         return existing
     relation = OrganizationAtlasStakeholderRelation(
         content_type=content_type,
@@ -1899,7 +1900,7 @@ def _ordered_proposals(
     try:
         return list(sorter.static_order())
     except CycleError as exc:
-        raise ProposalReviewError("Proposal dependencies contain a cycle.") from exc
+        raise ProposalReviewError(_("Proposal dependencies contain a cycle.")) from exc
 
 
 def _percentage(value) -> Decimal | None:
@@ -2111,7 +2112,7 @@ def _upsert_proposal(
     if existing.applied:
         if _proposal_signature(existing) != _proposal_signature(proposal):
             revision = f"{proposal['fingerprint']}:correction:{_proposal_signature(proposal)}"[:255]
-            _, created = OrganizationAtlasExtractionProposal.objects.get_or_create(
+            _row, created = OrganizationAtlasExtractionProposal.objects.get_or_create(
                 content_type=content_type,
                 object_id=extracted_from.pk,
                 fingerprint=revision,

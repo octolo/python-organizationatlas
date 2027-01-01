@@ -1,6 +1,7 @@
 """Django app configuration."""
 
 from django.apps import AppConfig
+from django.utils.translation import gettext_lazy as _
 from django.core.exceptions import ImproperlyConfigured
 from django.db.models.signals import post_delete, post_migrate, post_save, pre_delete
 
@@ -10,7 +11,7 @@ class DjangoOrganizationatlasConfig(AppConfig):
 
     default_auto_field = "django.db.models.BigAutoField"
     name = "django_organizationatlas"
-    verbose_name = "Organization Atlas"
+    verbose_name = _("Organization Atlas")
 
     def ready(self):
         self.register_simple_history()

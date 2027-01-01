@@ -5,6 +5,7 @@ from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
+from django.utils.translation import gettext as _
 from providerkit.helpers import get_providerkit
 from providerkit.kit.retry import RateLimitError
 
@@ -66,7 +67,7 @@ def _selected_providers(organization, names):
     by_name = {provider.name: provider for provider in providers}
     unknown = set(names or ()) - by_name.keys()
     if unknown:
-        raise ValidationError(f"Unknown providers: {', '.join(sorted(unknown))}")
+        raise ValidationError(_("Unknown providers: %(unknown)s") % {"unknown": ", ".join(sorted(unknown))})
     return [
         provider
         for provider in providers
@@ -99,7 +100,7 @@ def _provider_source(organization, provider):
     for metadata in organization.to_organizationatlasdata.values_list("metadata", flat=True):
         sources.update(names.intersection((metadata or {}).get(OBSERVATIONS_KEY, {})))
     if len(sources) > 1:
-        raise ValidationError(f"Provider {provider.name} has conflicting source labels.")
+        raise ValidationError(_("Provider %(provider)s has conflicting source labels.") % {"provider": provider.name})
     return next(iter(sources), display)
 
 

@@ -325,7 +325,7 @@ class OrganizationAtlasOrganizationAdmin(with_history(AdminBoostModel)):
         for action in get_zone_actions(obj.country_code):
             items.append(
                 {
-                    "label": action["label"],
+                    "label": _(action["label"]),
                     "url": self._organization_admin_url(
                         "zone_action",
                         obj.pk,
@@ -1250,7 +1250,7 @@ def _zone_action_columns(service, action, rows):
             columns.append(_zone_display_resume)
         columns.append(_zone_display_backend)
         return columns
-    _zone_title_link.short_description = action["label"]
+    _zone_title_link.short_description = _(action["label"])
     return [
         _zone_title_link,
         *_available_date_columns(
@@ -1276,7 +1276,7 @@ def _zone_action_list(request, obj, service, action, can_save, provider_kwargs):
     for error in provider_errors:
         messages.warning(request, error)
     return {
-        "title": action["label"],
+        "title": _(action["label"]),
         "queryset": VirtualQuerySet(model=OrganizationAtlasOrganization, data=rows),
         "list_display": _zone_action_columns(service, action, rows),
         "list_filter": [_zone_action_backend_filter(obj.country_code)],

@@ -69,7 +69,7 @@ include = ["django_organizationatlas*"]
 exclude = ["tests*", "docs*"]
 
 [tool.setuptools.package-data]
-django_organizationatlas = ["templates/**/*", "fixtures/**/*.csv"]
+django_organizationatlas = ["templates/**/*", "locale/**/*", "fixtures/**/*.csv"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "tests.settings"

@@ -62,6 +62,20 @@ Reviewers can open the original file at the source page, choose an identity, cha
 
 Python 3.11+ and Django 5.2+ (CI covers Django 5.2, 6.0, and 6.1).
 
+## Translations
+
+The admin texts are in English, with a French translation. Django chooses the language as usual, from `LANGUAGE_CODE` or `LocaleMiddleware`.
+
+After changing a text, update the translation with gettext installed, fill in the new entries of `django.po`, then compile it:
+
+```bash
+cd src/django_organizationatlas
+django-admin makemessages -l fr --add-location file --no-wrap --no-obsolete
+django-admin compilemessages
+```
+
+The labels that come from `organizationatlas` are listed in `library_texts.py`, because that package does not depend on Django. Reference data and the titles of extraction proposals are stored as they were written, so they are not translated.
+
 ## Organization data files
 
 `ORGANIZATIONATLAS_DATA_FILE_STORAGE` selects an alias from Django's

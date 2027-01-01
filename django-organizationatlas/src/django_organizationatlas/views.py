@@ -11,6 +11,7 @@ from django.core.exceptions import PermissionDenied
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.utils.translation import gettext as _
 
 from .helpers import catalog_request_types, catalog_rows
 from .models import OrganizationAtlasOrganization
@@ -93,9 +94,13 @@ def organization_enrich(request, pk):
             )
             enriched = False
         if enriched:
-            messages.success(request, f"Successfully enriched {organization.denomination}")
+            messages.success(
+                request, _("Successfully enriched %(organization)s") % {"organization": organization.denomination}
+            )
         else:
-            messages.error(request, f"Failed to enrich {organization.denomination}")
+            messages.error(
+                request, _("Failed to enrich %(organization)s") % {"organization": organization.denomination}
+            )
         return redirect("django_organizationatlas:organization-detail", pk=pk)
 
     return render(request, "django_organizationatlas/organization_enrich.html", {"organization": organization})

@@ -2,6 +2,7 @@ import csv
 from pathlib import Path
 
 from django.core.management.base import CommandError
+from django.utils.translation import gettext as _
 
 REFERENCE_COLUMNS = ("category", "code", "description", "country_code", "source")
 # Between the variants of one cell.
@@ -26,7 +27,7 @@ def _require_columns(fieldnames, required):
     if not missing:
         return
     missing_list = ", ".join(sorted(missing))
-    raise CommandError(f"Missing required CSV columns: {missing_list}")
+    raise CommandError(_("Missing required CSV columns: %(missing_list)s") % {"missing_list": missing_list})
 
 
 def _open_reader(csv_file):
@@ -70,7 +71,7 @@ def _bool_cell(row, name, default):
     if not value:
         return default
     if value not in {"true", "false"}:
-        raise CommandError(f"{name} must be true or false.")
+        raise CommandError(_("%(name)s must be true or false.") % {"name": name})
     return value == "true"
 
 
@@ -103,7 +104,7 @@ def _category_row(row, _fieldnames):
     unique = _cell(row, "unique").lower()
     if unique:
         if unique not in {"true", "false"}:
-            raise CommandError("Category unique must be true or false.")
+            raise CommandError(_("Category unique must be true or false."))
         item["unique"] = unique == "true"
     return item
 
@@ -123,7 +124,7 @@ def read_requirement_csv_file(csv_file):
 def read_csv(path):
     csv_path = Path(path)
     if not csv_path.exists():
-        raise CommandError(f"CSV file not found: {csv_path}")
+        raise CommandError(_("CSV file not found: %(csv_path)s") % {"csv_path": csv_path})
     with csv_path.open(encoding="utf-8", newline="") as csv_file:
         return read_csv_file(csv_file)
 
@@ -136,7 +137,7 @@ def read_category_csv(path):
 def read_requirement_csv(path):
     csv_path = Path(path)
     if not csv_path.exists():
-        raise CommandError(f"CSV file not found: {csv_path}")
+        raise CommandError(_("CSV file not found: %(csv_path)s") % {"csv_path": csv_path})
     with csv_path.open(encoding="utf-8", newline="") as csv_file:
         return read_requirement_csv_file(csv_file)
 

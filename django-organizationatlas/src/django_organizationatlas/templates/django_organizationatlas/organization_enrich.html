@@ -1,18 +1,18 @@
-<!doctype html>
-<html lang="en">
+{% load i18n %}{% get_current_language as LANGUAGE_CODE %}<!doctype html>
+<html lang="{{ LANGUAGE_CODE }}">
 <head>
     <meta charset="utf-8">
-    <title>Enrich {{ organization.pref_denomination }}</title>
+    <title>{% blocktranslate with name=organization.pref_denomination %}Enrich {{ name }}{% endblocktranslate %}</title>
 </head>
 <body>
     <main>
-        <h1>Enrich {{ organization.pref_denomination }}</h1>
-        <p>The current organization data will be refreshed from {{ organization.source }}.</p>
+        <h1>{% blocktranslate with name=organization.pref_denomination %}Enrich {{ name }}{% endblocktranslate %}</h1>
+        <p>{% blocktranslate with source=organization.source %}The current organization data will be refreshed from {{ source }}.{% endblocktranslate %}</p>
         <form method="post">
             {% csrf_token %}
-            <button type="submit">Enrich organization</button>
+            <button type="submit">{% translate "Enrich organization" %}</button>
         </form>
-        <a href="{% url 'django_organizationatlas:organization-detail' organization.pk %}">Cancel</a>
+        <a href="{% url 'django_organizationatlas:organization-detail' organization.pk %}">{% translate "Cancel" %}</a>
     </main>
 </body>
 </html>
